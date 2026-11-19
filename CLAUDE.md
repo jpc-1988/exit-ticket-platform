@@ -33,3 +33,7 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 - Students have RLS read access to their own rows only, and **no** access to `items`, `exercise_sets` or `rechecks` (answer keys). Serve that content from the server with `createAdminClient()` after stripping answers.
 - `createAdminClient()` (secret key) is server-only and bypasses RLS: use it only for student sign-in, serving stripped content, and the AI pipeline.
 - After every migration: run the Supabase security advisor and regenerate `src/lib/supabase/database.types.ts`.
+
+## Materials
+- PDF decks are stored as page chunks (`materials.metadata.chunks`); the PDF pages are what the AI reads, images included. PPTX decks are parsed in the browser and not stored.
+- Raw slide text keeps everything pdf.js extracted. Always pass it through `meaningfulText()` (`src/lib/materials/text.ts`) before display or AI context: it drops decorative label lines such as grid/frame letters and numbers.

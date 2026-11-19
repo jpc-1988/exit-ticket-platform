@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Breadcrumb, Button, Card } from "@/components/ui";
+import { meaningfulText, previewLine } from "@/lib/materials/text";
 import { requireTeacher } from "@/lib/teacher";
 import { deleteMaterial, saveSlideTranscript } from "./actions";
 import { DeckUploader, DocumentUploader } from "./uploader";
@@ -125,8 +126,24 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
                 <div className="flex gap-3">
                   <span className="w-8 shrink-0 text-right font-mono text-sm text-neutral-400">{s.number}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{firstLine(s.text) || <em className="text-neutral-400">(pas de texte)</em>}</p>
+                    <p className="truncate text-sm font-medium">
+                      {previewLine(s.text) || <em className="font-normal text-neutral-400">(pas de texte : l&apos;IA lira l&apos;image)</em>}
+                    </p>
                     {s.notes && <p className="mt-0.5 truncate text-xs text-neutral-500">Notes : {s.notes}</p>}
+                    {(meaningfulText(s.text) || s.notes) && (
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-xs text-neutral-500 hover:text-neutral-800">Voir le texte lu</summary>
+                        <div className="mt-2 space-y-2 rounded-md bg-neutral-50 p-3 text-xs whitespace-pre-line text-neutral-700">
+                          {meaningfulText(s.text) && <p>{meaningfulText(s.text)}</p>}
+                          {s.notes && (
+                            <p>
+                              <span className="font-medium">Notes : </span>
+                              {s.notes}
+                            </p>
+                          )}
+                        </div>
+                      </details>
+                    )}
                     {s.video_urls.map((url) => (
                       <a key={url} href={url} target="_blank" rel="noreferrer" className="mt-1 block truncate text-xs text-blue-700 underline">
                         🎬 {url}
@@ -190,8 +207,4 @@ function deckDetail(metadata: unknown) {
   const m = metadata as Meta;
   const parts = [m?.format?.toUpperCase(), m?.page_count && `${m.page_count} diapositives`, m?.size && `${(m.size / 1024 / 1024).toFixed(1)} Mo`];
   return parts.filter(Boolean).join(" · ");
-}
-
-function firstLine(text: string | null) {
-  return text?.split("\n").find((l) => l.trim())?.trim() ?? "";
 }
