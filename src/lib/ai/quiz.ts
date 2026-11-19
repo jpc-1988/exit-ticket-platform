@@ -57,6 +57,12 @@ const quizSchema = z.object({
 
 export type QuizError = z.infer<typeof errorSchema>;
 
+/** Replacement of rejected items: the items, and only errors added to the catalogue. */
+const replacementSchema = z.object({
+  items: z.array(itemSchema),
+  new_errors: z.array(errorSchema),
+});
+
 export type GeneratedItem = z.infer<typeof itemSchema>;
 export type GeneratedQuiz = z.infer<typeof quizSchema>;
 
@@ -158,12 +164,24 @@ export type QuizResult = {
  * re-check → drop what still fails (keeping at least `minItems`).
  */
 export async function generateQuiz(ctx: LessonContext, opts: QuizOptions): Promise<QuizResult> {
+  const track = { step: "" };
+  try {
+    return await generateQuizSteps(ctx, opts, track);
+  } catch (e) {
+    // Say which step failed, so a recurring failure can be traced.
+    if (e instanceof Error && track.step) e.message = `${e.message} (étape : ${track.step})`;
+    throw e;
+  }
+}
+
+async function generateQuizSteps(ctx: LessonContext, opts: QuizOptions, track: { step: string }): Promise<QuizResult> {
   // Spaced review is a separate, teacher-chosen option (lib/ai/review.ts).
   const hasEarlier = false;
   const usage: Usage[] = [];
   const itemCount = opts.itemCount;
   const shortCount = Math.min(opts.shortItems, itemCount);
 
+  track.step = "rédaction";
   const first = await generateObject({
     model: MODELS.design,
     system: generationSystem({ ...opts, count: itemCount, shortCount }, ctx.gradeLevel, hasEarlier),
@@ -181,11 +199,13 @@ export async function generateQuiz(ctx: LessonContext, opts: QuizOptions): Promi
   let items = first.data.items.filter((it) => isWellFormed(it, keys)).slice(0, itemCount);
 
   // ---- check
+  track.step = "vérification";
   let verdicts = await check(ctx, items, usage, opts.language);
   const failing = verdicts.filter((v) => !v.ok);
 
   // ---- regenerate failing items once
   if (failing.length) {
+    track.step = "réécriture des questions refusées";
     const replacement = await generateObject({
       model: MODELS.design,
       system: generationSystem(
@@ -203,22 +223,24 @@ Items that stay (the replacements must not give away their answers, nor theirs y
 ${items.filter((_, i) => !failing.some((v) => v.index === i)).map((it) => `- ${it.prompt}`).join("\n")}
 Rejected items and reasons:
 ${failing.map((v) => `- ${JSON.stringify(items[v.index])}\n  Problem: ${v.problem ?? "unspecified"}`).join("\n")}
-Write ${failing.length} replacement item(s), one per rejected item, same objective and type, fixing the problem. Return the same objectives and the error catalogue.`,
+Write ${failing.length} replacement item(s), one per rejected item, same objective and type, fixing the problem. In "new_errors", list only errors you add to the catalogue (usually none): do not repeat the catalogue or the objectives.`,
         },
       ],
-      schema: quizSchema,
-      maxTokens: itemBudget(failing.length),
+      schema: replacementSchema,
+      // Room for the items plus a margin: a cut-off answer loses the whole quiz.
+      maxTokens: itemBudget(failing.length) + 3_000,
       toolName: "save_exit_ticket",
       toolDescription: "Save the objectives and the replacement items.",
     });
     usage.push(replacement.usage);
-    errors = cleanErrors([...errors, ...replacement.data.errors.filter((e) => !errors.some((x) => x.key === e.key))], keys);
+    errors = cleanErrors([...errors, ...replacement.data.new_errors.filter((e) => !errors.some((x) => x.key === e.key))], keys);
     const fresh = replacement.data.items.filter((it) => isWellFormed(it, keys));
     const failingIdx = failing.map((v) => v.index);
     items = items.map((it, i) => {
       const k = failingIdx.indexOf(i);
       return k >= 0 && fresh[k] ? fresh[k] : it;
     });
+    track.step = "seconde vérification";
     verdicts = await check(ctx, items, usage, opts.language);
   }
 
