@@ -2,11 +2,18 @@ import { notFound } from "next/navigation";
 import { Breadcrumb, Button, Card, Notice } from "@/components/ui";
 import { requireTeacher } from "@/lib/teacher";
 import { deleteSession } from "../../classes/[sectionId]/quiz-actions";
+import { getLiveStatus } from "./actions";
+import { LivePanel } from "./live-panel";
+import { Results } from "./results";
+
+// Closing a quiz grades short answers and computes tiers in this route's Server Action.
+export const maxDuration = 300;
+export const dynamic = "force-dynamic";
 
 type Objective = { key: string; label: string };
 type Misconception = { option: number; misconception: string };
 type Rubric = { expected: string; full_credit: string; partial_credit: string };
-type Generation = { ms?: number; cost_usd?: number; dropped_items?: number; has_pdf?: boolean };
+type Generation = { ms?: number; cost_usd?: number; has_pdf?: boolean; finalize?: { cost_usd?: number } };
 
 export default async function SessionPage({ params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = await params;
@@ -15,7 +22,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const { data: session } = await supabase
     .from("sessions")
     .select(
-      "id, status, slide_from, slide_to, voice_note, join_code, duration_seconds, objectives, error, generation, created_at, section:sections(id, name, course:courses(id, name)), unit:units(id, title), items(*)",
+      "id, status, slide_from, slide_to, voice_note, join_code, objectives, error, generation, section:sections(id, name, course:courses(id, name)), unit:units(id, title), items(*)",
     )
     .eq("id", sessionId)
     .maybeSingle();
@@ -25,6 +32,31 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const items = [...session.items].sort((a, b) => a.position - b.position);
   const gen = (session.generation as Generation) ?? {};
   const unverified = items.filter((i) => !i.checker_passed).length;
+
+  let results: React.ReactNode = null;
+  if (session.status === "closed") {
+    const [{ data: scores }, { data: responses }, { data: students }, { data: absences }, { data: subs }] = await Promise.all([
+      supabase.from("objective_scores").select("*").eq("session_id", session.id),
+      supabase.from("responses").select("item_id, student_id, answer, score").in("item_id", items.map((i) => i.id)),
+      supabase.from("students").select("id, first_name, last_initial").eq("section_id", session.section.id),
+      supabase.from("session_absences").select("student_id").eq("session_id", session.id),
+      supabase.from("submissions").select("student_id").eq("session_id", session.id),
+    ]);
+    results = (
+      <Results
+        sessionId={session.id}
+        objectives={objectives}
+        items={items}
+        scores={scores ?? []}
+        responses={responses ?? []}
+        students={students ?? []}
+        absentIds={(absences ?? []).map((a) => a.student_id)}
+        participantIds={(subs ?? []).map((s) => s.student_id)}
+        error={session.error}
+        scoringCost={gen.finalize?.cost_usd}
+      />
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -45,22 +77,15 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       {session.status === "failed" && <Notice tone="error">La génération a échoué : {session.error}</Notice>}
       {session.status === "generating" && <Notice tone="info">Préparation en cours. Rechargez la page dans une minute.</Notice>}
 
-      {session.status === "ready" && (
+      {(session.status === "ready" || session.status === "open") && (
         <Card>
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-sm text-neutral-600">Code à afficher au tableau</p>
-              <p className="font-mono text-4xl font-semibold tracking-widest">{session.join_code}</p>
-            </div>
-            <p className="max-w-sm text-sm text-neutral-600">
-              Le lancement du quiz côté élèves arrive à la prochaine étape. Pour l&apos;instant, relisez les questions
-              générées ci-dessous.
-            </p>
-          </div>
+          <LivePanel sessionId={session.id} initial={await getLiveStatus(session.id)} joinCode={session.join_code} />
         </Card>
       )}
 
-      {objectives.length > 0 && (
+      {results}
+
+      {objectives.length > 0 && session.status !== "closed" && (
         <Card title="Objectifs mesurés">
           <ul className="flex flex-col gap-1 text-sm">
             {objectives.map((o) => (
@@ -74,22 +99,21 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       )}
 
       {items.length > 0 && (
-        <Card
-          title={`Questions (${items.length})`}
-          action={
-            <span className="text-xs text-neutral-500">
-              {unverified ? `${unverified} non validée(s) par le vérificateur · ` : "Toutes validées par le vérificateur · "}
-              {gen.cost_usd !== undefined && `coût ≈ ${gen.cost_usd.toFixed(3)} $ · `}
+        <details className="rounded-lg border border-neutral-200 bg-white p-5" open={session.status === "ready"}>
+          <summary className="cursor-pointer font-semibold">
+            Questions et corrigé ({items.length})
+            <span className="ml-3 text-xs font-normal text-neutral-500">
+              {unverified ? `${unverified} non validée(s) par le vérificateur · ` : "toutes validées par le vérificateur · "}
+              {gen.cost_usd !== undefined && `génération ≈ ${gen.cost_usd.toFixed(3)} $ · `}
               {gen.ms !== undefined && `${Math.round(gen.ms / 1000)} s`}
             </span>
-          }
-        >
-          {!gen.has_pdf && (
-            <div className="mb-4">
+          </summary>
+          {gen.has_pdf === false && (
+            <div className="mt-4">
               <Notice tone="error">Généré sans PDF : seul le texte des diapositives a été lu, pas les images.</Notice>
             </div>
           )}
-          <ol className="flex flex-col gap-5">
+          <ol className="mt-4 flex flex-col gap-5">
             {items.map((it) => {
               const options = (it.options as string[] | null) ?? [];
               const misconceptions = (it.misconceptions as Misconception[] | null) ?? [];
@@ -102,7 +126,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
                     {it.is_spaced_review && <span className="rounded bg-blue-50 px-2 py-0.5 text-blue-800">Révision</span>}
                     <span className="rounded bg-neutral-100 px-2 py-0.5">diapo {it.source_slides.join(", ")}</span>
                     {!it.checker_passed && (
-                      <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800" title={it.checker_note ?? ""}>
+                      <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800">
                         Non validée{it.checker_note ? ` : ${it.checker_note}` : ""}
                       </span>
                     )}
@@ -134,7 +158,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
                   )}
                   {it.explanation && (
                     <p className="mt-3 border-t border-neutral-100 pt-2 text-sm text-neutral-600">
-                      <span className="font-medium">Explication montrée à l&apos;élève : </span>
+                      <span className="font-medium">Explication pour l&apos;élève : </span>
                       {it.explanation}
                     </p>
                   )}
@@ -142,7 +166,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
               );
             })}
           </ol>
-        </Card>
+        </details>
       )}
 
       {session.status !== "open" && (
