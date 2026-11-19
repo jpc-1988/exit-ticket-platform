@@ -67,11 +67,18 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       return st ? `${st.first_name}${st.last_initial ? ` ${st.last_initial}.` : ""}` : "?";
     };
     const nowMs = requestTime();
+    const { data: seenFlags } = await supabase
+      .from("flags")
+      .select("student_id")
+      .eq("kind", "recheck_failed")
+      .eq("session_id", session.id)
+      .not("resolved_at", "is", null);
+    const seen = new Set((seenFlags ?? []).map((f) => f.student_id));
     // Each student's practice for this quiz (mandatory first), for the "Par élève" table.
     const practiceOf = new Map<string, ReturnType<typeof practiceStatus>>();
     for (const set of sets ?? []) {
       for (const a of [...set.assignments].sort((x, y) => Number(x.optional) - Number(y.optional))) {
-        if (!practiceOf.has(a.student_id)) practiceOf.set(a.student_id, practiceStatus(a, nowMs));
+        if (!practiceOf.has(a.student_id)) practiceOf.set(a.student_id, practiceStatus(a, nowMs, seen.has(a.student_id)));
       }
     }
     const panelSets: PanelSet[] = (sets ?? []).map((x) => ({
@@ -86,7 +93,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       checker_note: x.checker_note,
       content: x.content as unknown as ExerciseContent,
       students: x.assignments
-        .map((a) => ({ id: a.student_id, name: nameOf(a.student_id), optional: a.optional, ...practiceStatus(a, nowMs) }))
+        .map((a) => ({ id: a.student_id, name: nameOf(a.student_id), optional: a.optional, ...practiceStatus(a, nowMs, seen.has(a.student_id)) }))
         .sort((a, b) => Number(a.optional) - Number(b.optional) || a.name.localeCompare(b.name, "fr")),
     }));
     exercises = (

@@ -90,7 +90,7 @@ export function ExercisesPanel({
   const due = dueAt ? new Date(dueAt).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" }) : null;
   const mandatory = sets.flatMap((s) => s.students.filter((x) => !x.optional));
   const assigned = mandatory.length;
-  const completed = mandatory.filter((x) => x.label === "terminé" || x.label === "à revoir avec vous").length;
+  const completed = mandatory.filter((x) => ["terminé", "à revoir avec vous", "vu avec vous"].includes(x.label)).length;
 
   return (
     <div className="flex flex-col gap-4">

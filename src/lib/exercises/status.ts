@@ -4,9 +4,13 @@ export type PracticeStatus = { label: string; tone: "green" | "red" | "amber" | 
 export function practiceStatus(
   a: { status: string; round: number; optional: boolean; due_at: string | null; rechecks: { round: number; passed: boolean | null }[] },
   nowMs: number,
+  /** The teacher marked the follow-up as seen with the student. */
+  seen = false,
 ): PracticeStatus {
   if (a.optional) return a.status === "completed" ? { label: "facultatif · fait", tone: "green" } : { label: "facultatif", tone: "grey" };
-  if (a.rechecks.some((r) => r.round === 2 && r.passed === false)) return { label: "à revoir avec vous", tone: "red" };
+  if (a.rechecks.some((r) => r.round === 2 && r.passed === false)) {
+    return seen ? { label: "vu avec vous", tone: "grey" } : { label: "à revoir avec vous", tone: "red" };
+  }
   if (a.status === "completed") return { label: "terminé", tone: "green" };
   const late = a.due_at !== null && Date.parse(a.due_at) < nowMs;
   const started = a.status === "in_progress";
