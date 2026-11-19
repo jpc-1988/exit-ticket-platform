@@ -13,24 +13,25 @@ export function anthropic() {
 export type Usage = { model: string; input: number; output: number; ms: number };
 
 /**
- * Ask a model for one structured object: the model must call a single tool
- * whose input is the object; the result is validated with zod.
+ * Ask a model for one JSON object matching a zod schema, using the API's
+ * structured outputs (output_config.format). The schema constrains the
+ * model's output; zod then validates it (and enforces anything the API's
+ * schema subset cannot express).
  */
 export async function generateObject<T extends z.ZodType>({
   model,
   system,
   content,
   schema,
-  toolName,
-  toolDescription,
   maxTokens = 8000,
 }: {
   model: string;
   system: string;
   content: Anthropic.Messages.ContentBlockParam[];
   schema: T;
-  toolName: string;
-  toolDescription: string;
+  /** Kept for call-site readability; not sent. */
+  toolName?: string;
+  toolDescription?: string;
   maxTokens?: number;
 }): Promise<{ data: z.infer<T>; usage: Usage }> {
   const started = Date.now();
@@ -39,23 +40,34 @@ export async function generateObject<T extends z.ZodType>({
     max_tokens: maxTokens,
     system,
     messages: [{ role: "user", content }],
-    tools: [
-      {
-        name: toolName,
-        description: toolDescription,
-        input_schema: toolSchema(schema),
-      },
-    ],
-    tool_choice: { type: "tool", name: toolName },
+    output_config: { format: { type: "json_schema", schema: apiSchema(schema) } },
   });
 
-  const block = response.content.find((b) => b.type === "tool_use");
-  if (!block || block.type !== "tool_use") {
-    throw new Error(`Model returned no structured output (stop: ${response.stop_reason}).`);
+  if (response.stop_reason === "max_tokens") {
+    throw new Error("Réponse de l'IA tronquée (trop longue). Réduisez le nombre de diapositives.");
   }
-  const parsed = schema.safeParse(block.input);
+  if (response.stop_reason === "refusal") {
+    throw new Error("L'IA a refusé de répondre pour ce contenu.");
+  }
+  const text = response.content
+    .filter((b): b is Anthropic.Messages.TextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("");
+
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error("Réponse de l'IA illisible (JSON invalide).");
+  }
+  const parsed = schema.safeParse(json);
   if (!parsed.success) {
-    throw new Error(`Model output failed validation: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+    throw new Error(
+      `Réponse de l'IA non conforme : ${parsed.error.issues
+        .slice(0, 3)
+        .map((i) => `${i.path.join(".")}: ${i.message}`)
+        .join("; ")}`,
+    );
   }
   return {
     data: parsed.data,
@@ -68,8 +80,20 @@ export async function generateObject<T extends z.ZodType>({
   };
 }
 
-function toolSchema(schema: z.ZodType): Anthropic.Messages.Tool.InputSchema {
-  const { $schema: _ignored, ...json } = z.toJSONSchema(schema, { target: "draft-7" }) as Record<string, unknown>;
-  void _ignored;
-  return json as Anthropic.Messages.Tool.InputSchema;
+// Keywords the structured-output schema subset does not accept. zod still
+// enforces them after parsing.
+const UNSUPPORTED = new Set(["$schema", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength", "minItems", "maxItems", "multipleOf"]);
+
+function strip(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(strip);
+  if (node && typeof node === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(node)) if (!UNSUPPORTED.has(k)) out[k] = strip(v);
+    return out;
+  }
+  return node;
+}
+
+function apiSchema(schema: z.ZodType): Record<string, unknown> {
+  return strip(z.toJSONSchema(schema, { target: "draft-7" })) as Record<string, unknown>;
 }
