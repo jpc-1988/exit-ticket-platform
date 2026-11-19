@@ -48,6 +48,13 @@ const fr = {
   titleHome: "Mon espace",
   titleQuiz: "Quiz",
   titleLogin: "Connexion élève",
+  projQuizCode: "Code du quiz",
+  projStarted: (a: number, b: number) => `${a} / ${b} élèves ont commencé`,
+  projDone: (n: number) => `${n} ont terminé`,
+  projStartingSoon: "Le quiz va commencer",
+  projPace: (m: number) => `${m} minutes · chacun à son rythme`,
+  projOver: "Quiz terminé. Merci !",
+  projClassCode: "code de la classe",
 };
 
 type Dict = typeof fr;
@@ -98,6 +105,13 @@ const en: Dict = {
   titleHome: "My page",
   titleQuiz: "Quiz",
   titleLogin: "Student sign-in",
+  projQuizCode: "Quiz code",
+  projStarted: (a, b) => `${a} / ${b} students have started`,
+  projDone: (n) => `${n} finished`,
+  projStartingSoon: "The quiz is about to start",
+  projPace: (m) => `${m} minutes · at your own pace`,
+  projOver: "Quiz over. Thank you!",
+  projClassCode: "class code",
 };
 
 const es: Dict = {
@@ -146,6 +160,13 @@ const es: Dict = {
   titleHome: "Mi espacio",
   titleQuiz: "Cuestionario",
   titleLogin: "Acceso del alumno",
+  projQuizCode: "Código del cuestionario",
+  projStarted: (a, b) => `${a} / ${b} alumnos han empezado`,
+  projDone: (n) => `${n} han terminado`,
+  projStartingSoon: "El cuestionario va a empezar",
+  projPace: (m) => `${m} minutos · cada uno a su ritmo`,
+  projOver: "Cuestionario terminado. ¡Gracias!",
+  projClassCode: "código de la clase",
 };
 
 const DICTS: Record<UiLanguage, Dict> = { fr, en, es };

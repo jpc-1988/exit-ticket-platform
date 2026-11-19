@@ -13,7 +13,7 @@ const STATE_LABEL = {
 } as const;
 
 /**
- * Teacher-only live view (never projected): launch, who has joined and
+ * Teacher-only live view (never projected; the projector uses /projection): launch, who has joined and
  * finished, success per question, absences, close.
  */
 export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string; initial: LiveStatus; joinCode: string | null }) {
@@ -60,6 +60,9 @@ export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string;
         <div>
           <p className="text-sm text-neutral-600">Code à afficher au tableau</p>
           <p className="font-mono text-5xl font-semibold tracking-widest">{joinCode}</p>
+          <a href={`/projection/${sessionId}`} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm underline">
+            Ouvrir l&apos;écran à projeter ↗
+          </a>
         </div>
         {live.status === "ready" && (
           <Button onClick={() => startTransition(async () => { await openSession(sessionId); refresh(); })} disabled={pending}>

@@ -5,6 +5,7 @@ import { requireTeacher } from "@/lib/teacher";
 import { deleteSession } from "../../classes/[sectionId]/quiz-actions";
 import { getLiveStatus } from "./actions";
 import { LivePanel } from "./live-panel";
+import { DuplicateForm } from "./duplicate-form";
 import { QuizEditor } from "./quiz-editor";
 import { Results } from "./results";
 
@@ -24,7 +25,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const { data: session } = await supabase
     .from("sessions")
     .select(
-      "id, status, slide_from, slide_to, voice_note, join_code, objectives, error, generation, settings, duration_seconds, section:sections(id, name, course:courses(id, name)), unit:units(id, title), items(*)",
+      "id, status, slide_from, slide_to, voice_note, join_code, objectives, error, generation, settings, duration_seconds, section:sections(id, name, course:courses(id, name, sections(id, name))), unit:units(id, title), items(*)",
     )
     .eq("id", sessionId)
     .maybeSingle();
@@ -141,6 +142,18 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
                 checker_note: it.checker_note,
                 excluded: it.excluded,
               }))}
+            />
+          </div>
+        </details>
+      )}
+
+      {items.length > 0 && session.status !== "generating" && session.status !== "failed" && (
+        <details className="rounded-lg border border-neutral-200 bg-white p-5">
+          <summary className="cursor-pointer text-sm font-medium">Réutiliser ce quiz dans une autre classe</summary>
+          <div className="mt-4">
+            <DuplicateForm
+              sessionId={session.id}
+              sections={session.section.course.sections.filter((s) => s.id !== session.section!.id).sort((a, b) => a.name.localeCompare(b.name, "fr"))}
             />
           </div>
         </details>

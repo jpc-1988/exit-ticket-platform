@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { Json } from "@/lib/supabase/database.types";
 import { finalizeSession } from "@/lib/scoring";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireTeacher } from "@/lib/teacher";
@@ -124,4 +125,77 @@ export async function getLiveStatus(sessionId: string): Promise<LiveStatus> {
       };
     }),
   };
+}
+
+// ---------------------------------------------------------------- reuse in another class
+
+export type DuplicateResult = { ok: true; sessionId: string } | { ok: false; error: string };
+
+/**
+ * Copy a quiz (objectives, items, answer keys, settings) to another class of
+ * the same level, ready to launch with its own join code. No AI call.
+ */
+export async function duplicateSession(sessionId: string, targetSectionId: string): Promise<DuplicateResult> {
+  const { supabase } = await requireTeacher();
+  const { data: source } = await supabase
+    .from("sessions")
+    .select("*, section:sections(course_id), items(*)")
+    .eq("id", sessionId)
+    .maybeSingle();
+  if (!source || !source.items.length) return { ok: false, error: "Quiz introuvable." };
+  const { data: target } = await supabase.from("sections").select("id, course_id").eq("id", targetSectionId).maybeSingle();
+  if (!target || target.course_id !== source.section?.course_id) return { ok: false, error: "Classe cible introuvable dans ce niveau." };
+
+  const { randomInt } = await import("node:crypto");
+  let created: { id: string } | null = null;
+  for (let attempt = 0; attempt < 6 && !created; attempt++) {
+    const { data, error } = await supabase
+      .from("sessions")
+      .insert({
+        section_id: target.id,
+        unit_id: source.unit_id,
+        slide_from: source.slide_from,
+        slide_to: source.slide_to,
+        voice_note: source.voice_note,
+        duration_seconds: source.duration_seconds,
+        objectives: source.objectives,
+        settings: source.settings,
+        generation: { duplicated_from: source.id } as Json,
+        status: "ready",
+        join_code: String(randomInt(100000, 1000000)),
+      })
+      .select("id")
+      .single();
+    if (data) created = data;
+    else if (error?.code !== "23505") return { ok: false, error: error?.message ?? "Copie impossible." };
+  }
+  if (!created) return { ok: false, error: "Copie impossible." };
+
+  const { error: itemsError } = await supabase.from("items").insert(
+    source.items
+      .filter((it) => !it.excluded)
+      .sort((a, b) => a.position - b.position)
+      .map((it, i) => ({
+        session_id: created!.id,
+        position: i + 1,
+        objective_key: it.objective_key,
+        type: it.type,
+        prompt: it.prompt,
+        options: it.options,
+        correct_option: it.correct_option,
+        rubric: it.rubric,
+        misconceptions: it.misconceptions,
+        source_slides: it.source_slides,
+        is_spaced_review: it.is_spaced_review,
+        explanation: it.explanation,
+        checker_passed: it.checker_passed,
+        checker_note: it.checker_note,
+      })),
+  );
+  if (itemsError) {
+    await supabase.from("sessions").delete().eq("id", created.id);
+    return { ok: false, error: itemsError.message };
+  }
+  revalidatePath(`/enseignant/classes/${target.id}`);
+  return { ok: true, sessionId: created.id };
 }
