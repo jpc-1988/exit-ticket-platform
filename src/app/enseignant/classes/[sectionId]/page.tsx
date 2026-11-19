@@ -3,7 +3,20 @@ import { notFound } from "next/navigation";
 import { Breadcrumb, Button, Card, DangerZone } from "@/components/ui";
 import { requireTeacher } from "@/lib/teacher";
 import { deleteSection, regenerateStudentCode, removeStudent } from "../../actions";
+import { PrepareQuizForm } from "./prepare-quiz-form";
 import { RosterImportForm } from "./roster-import-form";
+
+// Quiz generation (two model passes + checks) runs in this route's Server Action.
+export const maxDuration = 300;
+
+const STATUS_LABELS = {
+  draft: "Brouillon",
+  generating: "En préparation…",
+  ready: "Prêt à lancer",
+  open: "En cours",
+  closed: "Terminé",
+  failed: "Échec",
+} as const;
 
 export default async function SectionPage({ params }: { params: Promise<{ sectionId: string }> }) {
   const { sectionId } = await params;
@@ -11,7 +24,9 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
 
   const { data: section } = await supabase
     .from("sections")
-    .select("id, name, class_code, course:courses(id, name), students(id, first_name, last_initial, login_code)")
+    .select(
+      "id, name, class_code, current_unit_id, last_slide_covered, course:courses(id, name, units(id, title, position, slides(count))), students(id, first_name, last_initial, login_code), sessions(id, status, slide_from, slide_to, created_at, unit:units(title))",
+    )
     .eq("id", sectionId)
     .maybeSingle();
   if (!section || !section.course) notFound();
@@ -19,6 +34,13 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const students = [...section.students].sort((a, b) =>
     `${a.first_name} ${a.last_initial}`.localeCompare(`${b.first_name} ${b.last_initial}`, "fr"),
   );
+
+  const units = [...section.course.units]
+    .sort((a, b) => a.position - b.position)
+    .map((u) => ({ id: u.id, title: u.title, slideCount: u.slides[0]?.count ?? 0 }))
+    .filter((u) => u.slideCount > 0);
+  const defaultUnit = units.find((u) => u.id === section.current_unit_id) ?? units[0];
+  const sessions = [...section.sessions].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 10);
 
   return (
     <div className="flex flex-col gap-6">
@@ -37,6 +59,36 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
           </p>
         </div>
       </div>
+
+      <Card title="Quiz de fin de cours">
+        {defaultUnit ? (
+          <PrepareQuizForm
+            sectionId={section.id}
+            units={units}
+            defaultUnitId={defaultUnit.id}
+            defaultFrom={section.current_unit_id === defaultUnit.id ? section.last_slide_covered + 1 : 1}
+          />
+        ) : (
+          <p className="text-sm text-neutral-600">
+            Déposez d&apos;abord le diaporama d&apos;une unité (page du cours → unité).
+          </p>
+        )}
+        {sessions.length > 0 && (
+          <ul className="mt-6 divide-y divide-neutral-100 border-t border-neutral-100 text-sm">
+            {sessions.map((q) => (
+              <li key={q.id}>
+                <Link href={`/enseignant/sessions/${q.id}`} className="flex items-center justify-between gap-4 py-2 hover:text-neutral-600">
+                  <span>
+                    {new Date(q.created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "America/New_York" })} ·{" "}
+                    {q.unit?.title} · diapos {q.slide_from}–{q.slide_to}
+                  </span>
+                  <span className={q.status === "failed" ? "text-red-700" : "text-neutral-500"}>{STATUS_LABELS[q.status]}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
       <Card
         title={`Élèves (${students.length})`}

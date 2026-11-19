@@ -234,6 +234,8 @@ export type Database = {
       }
       items: {
         Row: {
+          checker_note: string | null
+          explanation: string | null
           checker_passed: boolean | null
           correct_option: number | null
           excluded: boolean
@@ -251,6 +253,8 @@ export type Database = {
           type: Database["public"]["Enums"]["item_type"]
         }
         Insert: {
+          checker_note?: string | null
+          explanation?: string | null
           checker_passed?: boolean | null
           correct_option?: number | null
           excluded?: boolean
@@ -268,6 +272,8 @@ export type Database = {
           type: Database["public"]["Enums"]["item_type"]
         }
         Update: {
+          checker_note?: string | null
+          explanation?: string | null
           checker_passed?: boolean | null
           correct_option?: number | null
           excluded?: boolean
@@ -595,6 +601,9 @@ export type Database = {
       }
       sessions: {
         Row: {
+          error: string | null
+          generation: Json
+          objectives: Json
           closed_at: string | null
           created_at: string
           duration_seconds: number
@@ -610,6 +619,9 @@ export type Database = {
           voice_note: string | null
         }
         Insert: {
+          error?: string | null
+          generation?: Json
+          objectives?: Json
           closed_at?: string | null
           created_at?: string
           duration_seconds?: number
@@ -625,6 +637,9 @@ export type Database = {
           voice_note?: string | null
         }
         Update: {
+          error?: string | null
+          generation?: Json
+          objectives?: Json
           closed_at?: string | null
           created_at?: string
           duration_seconds?: number

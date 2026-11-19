@@ -336,3 +336,44 @@ export async function saveSlideTranscript(slideId: string, unitId: string, formD
 }
 
 export type MaterialKind = Enums<"material_kind">;
+
+// ---------------------------------------------------------------- AI reading check
+
+export type UnderstandingState =
+  | { status: "idle" }
+  | { status: "error"; error: string }
+  | {
+      status: "done";
+      from: number;
+      to: number;
+      hasPdf: boolean;
+      costUsd: number;
+      result: import("@/lib/ai/understanding").Understanding;
+    };
+
+export async function checkUnderstanding(
+  unitId: string,
+  _: UnderstandingState,
+  formData: FormData,
+): Promise<UnderstandingState> {
+  const from = Number(formData.get("from"));
+  const to = Number(formData.get("to"));
+  const { MAX_UNDERSTANDING_SLIDES, describeSlides } = await import("@/lib/ai/understanding");
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from) {
+    return { status: "error", error: "Plage de diapositives invalide." };
+  }
+  if (to - from + 1 > MAX_UNDERSTANDING_SLIDES) {
+    return { status: "error", error: `${MAX_UNDERSTANDING_SLIDES} diapositives maximum pour cette vérification.` };
+  }
+  const { supabase } = await requireTeacher();
+  try {
+    const { buildLessonContext } = await import("@/lib/ai/lesson-context");
+    const { estimateCostUsd } = await import("@/lib/ai/cost");
+    const ctx = await buildLessonContext(supabase, { unitId, from, to });
+    const { understanding, usage } = await describeSlides(ctx);
+    return { status: "done", from, to, hasPdf: ctx.hasPdf, costUsd: estimateCostUsd([usage]), result: understanding };
+  } catch (e) {
+    console.error(e);
+    return { status: "error", error: e instanceof Error ? e.message : "Échec de la lecture." };
+  }
+}

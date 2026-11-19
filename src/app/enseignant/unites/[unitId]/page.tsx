@@ -3,6 +3,7 @@ import { Breadcrumb, Button, Card } from "@/components/ui";
 import { meaningfulText, previewLine } from "@/lib/materials/text";
 import { requireTeacher } from "@/lib/teacher";
 import { deleteMaterial, saveSlideTranscript } from "./actions";
+import { UnderstandingCheck } from "./understanding-check";
 import { DeckUploader, DocumentUploader } from "./uploader";
 
 // Reading a 100-page deck (10 chunks) can take a while.
@@ -103,6 +104,16 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
           ]}
         />
       </Card>
+
+      {slides.length > 0 && (
+        <Card title="Ce que l'IA comprend de vos diapositives">
+          <p className="mb-4 text-sm text-neutral-600">
+            Choisissez quelques diapositives : l&apos;IA décrit ce qu&apos;elle en retient, images comprises. Utile
+            pour vérifier qu&apos;elle lit bien vos cartes et documents avant de lui confier un quiz.
+          </p>
+          <UnderstandingCheck unitId={unit.id} slideCount={slides.length} />
+        </Card>
+      )}
 
       {slides.length > 0 && (
         <Card
