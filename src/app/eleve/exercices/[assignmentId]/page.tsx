@@ -20,7 +20,7 @@ export default async function ExercisePage({ params }: { params: Promise<{ assig
 
   const { data: a } = await admin
     .from("assignments")
-    .select("id, student_id, status, round, answers, release_at, set:exercise_sets(objective_key, group_key, mandatory, minutes, content, session:sessions(id, settings, errors, items(id, objective_key, type, prompt, options, correct_option, rubric, misconceptions, explanation, excluded, is_spaced_review)))")
+    .select("id, student_id, status, round, optional, answers, release_at, set:exercise_sets(objective_key, group_key, mandatory, minutes, content, session:sessions(id, settings, errors, items(id, objective_key, type, prompt, options, correct_option, rubric, misconceptions, explanation, excluded, is_spaced_review)))")
     .eq("id", assignmentId)
     .maybeSingle();
   if (!a || a.student_id !== student.id || !a.set || new Date(a.release_at) > new Date()) notFound();
@@ -86,7 +86,7 @@ export default async function ExercisePage({ params }: { params: Promise<{ assig
         lang={lang}
         assignmentId={a.id}
         round={a.round}
-        mandatory={a.set.mandatory}
+        mandatory={a.set.mandatory && !a.optional}
         title={round.title}
         intro={round.intro}
         steps={round.steps}

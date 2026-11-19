@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, Notice } from "@/components/ui";
 import type { ExerciseContent } from "@/lib/ai/exercises";
+import { TONE_CLASS, type PracticeStatus } from "@/lib/exercises/status";
 import { publishExercises } from "./actions";
 
 export type PanelSet = {
@@ -18,7 +20,7 @@ export type PanelSet = {
   checker_passed: boolean | null;
   checker_note: string | null;
   content: ExerciseContent;
-  students: { name: string; status: string; round: number; rechecks: { round: number; passed: boolean | null }[] }[];
+  students: { id: string; name: string; optional: boolean; label: string; tone: PracticeStatus["tone"] }[];
 };
 
 const TIER_LABEL = { fragile: "Fragile · facultatif", not_understood: "Non acquis · obligatoire" } as const;
@@ -86,8 +88,9 @@ export function ExercisesPanel({
   }, [status]);
 
   const due = dueAt ? new Date(dueAt).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" }) : null;
-  const assigned = sets.reduce((n, s) => n + s.students.length, 0);
-  const completed = sets.reduce((n, s) => n + s.students.filter((x) => x.status === "completed").length, 0);
+  const mandatory = sets.flatMap((s) => s.students.filter((x) => !x.optional));
+  const assigned = mandatory.length;
+  const completed = mandatory.filter((x) => x.label === "terminé" || x.label === "à revoir avec vous").length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -139,19 +142,13 @@ export function ExercisesPanel({
             </p>
             {s.checker_passed === false && <p className="mt-1 text-xs text-amber-800">Signalé par le vérificateur : {s.checker_note}</p>}
             <ul className="mt-2 flex flex-wrap gap-2">
-              {s.students.map((st) => {
-                const failed = st.rechecks.some((r) => r.round === 2 && r.passed === false);
-                const label =
-                  st.status === "completed" ? (failed ? "à revoir avec vous" : "terminé") : st.status === "in_progress" ? `en cours${st.round === 2 ? " · tour 2" : ""}` : "à faire";
-                return (
-                  <li
-                    key={st.name}
-                    className={`rounded px-2 py-0.5 text-xs ${failed ? "bg-red-50 text-red-800" : st.status === "completed" ? "bg-green-50 text-green-800" : "bg-neutral-100 text-neutral-700"}`}
-                  >
-                    {st.name} · {label}
-                  </li>
-                );
-              })}
+              {s.students.map((st) => (
+                <li key={st.id}>
+                  <Link href={`/enseignant/sessions/${sessionId}/eleves/${st.id}`} className={`rounded px-2 py-0.5 text-xs hover:underline ${TONE_CLASS[st.tone]}`}>
+                    {st.name} · {st.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
             <details className="mt-3">
               <summary className="cursor-pointer text-xs text-neutral-600">Voir l&apos;exercice et le corrigé</summary>

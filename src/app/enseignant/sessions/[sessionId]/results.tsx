@@ -1,5 +1,6 @@
 import { Card } from "@/components/ui";
 import { errorIndex } from "@/lib/errors";
+import type { PracticeStatus } from "@/lib/exercises/status";
 import type { Enums, Json, Tables } from "@/lib/supabase/database.types";
 import { RerunScoringButton } from "./rerun-button";
 import { StudentTable, type StudentRow } from "./student-table";
@@ -23,6 +24,7 @@ export function Results({
   absentIds,
   participantIds,
   error,
+  practice,
 }: {
   sessionId: string;
   objectives: Objective[];
@@ -37,6 +39,8 @@ export function Results({
   absentIds: string[];
   participantIds: string[];
   error: string | null;
+  /** Each student's practice status for this quiz. */
+  practice: Record<string, PracticeStatus>;
 }) {
   const name = (id: string) => {
     const s = students.find((x) => x.id === id);
@@ -81,6 +85,7 @@ export function Results({
     tier: tierOf(r),
     computed: r.tier,
     errors: r.errors.map((k) => ({ short: idx.short(k), label: idx.label(k) })),
+    practice: practice[r.student_id] ?? null,
   }));
 
   return (

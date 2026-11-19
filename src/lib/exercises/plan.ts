@@ -19,7 +19,10 @@ export type PlanEntry = {
   objective_key: string;
   /** Error keys the set targets (one for a shared error, the group's most common for a mixed one). */
   errorKeys: string[];
+  /** Mandatory: both rounds and the re-checks. */
   studentIds: string[];
+  /** Fragile students who made this group's error: round 1 as optional practice, no re-check. */
+  optionalStudentIds: string[];
 };
 
 /** Minimum students sharing an error to get their own exercise set. */
@@ -37,10 +40,14 @@ export const ANY_OBJECTIVE = "*";
  * 2. others join a group formed in step 1 if they also made that error;
  * 3. among the rest, any error shared by ≥2 forms a group (largest first);
  * 4. the remaining students of the level share one mixed set.
+ * Only "not understood" students get generated (mandatory) practice. A
+ * fragile student whose error matches a group gets that set's round 1 as
+ * optional practice; otherwise nothing now, spaced review later.
  */
 export function planExercises(results: ResultRow[], objectiveOf: (errorKey: string) => string | undefined): PlanEntry[] {
   const entries: PlanEntry[] = [];
-  for (const tier of ["not_understood", "fragile"] as const) {
+  // Only "not understood" gets generated practice; fragile students borrow round 1 of a matching set.
+  for (const tier of ["not_understood"] as const) {
     const rows = results
       .filter((r) => (r.tier_override ?? r.tier) === tier)
       .sort((a, b) => a.student_id.localeCompare(b.student_id));
@@ -74,7 +81,7 @@ export function planExercises(results: ResultRow[], objectiveOf: (errorKey: stri
     }
 
     for (const [key, ids] of [...groups.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))) {
-      entries.push({ tier, group_key: key, objective_key: objectiveOf(key) ?? ANY_OBJECTIVE, errorKeys: [key], studentIds: ids });
+      entries.push({ tier, group_key: key, objective_key: objectiveOf(key) ?? ANY_OBJECTIVE, errorKeys: [key], studentIds: ids, optionalStudentIds: [] });
     }
 
     // 4. the rest of the level
@@ -82,8 +89,14 @@ export function planExercises(results: ResultRow[], objectiveOf: (errorKey: stri
     if (rest.length) {
       const counts = tally(rest.map((r) => r.errors));
       const keys = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, MIXED_ERRORS).map(([k]) => k);
-      entries.push({ tier, group_key: MIXED, objective_key: ANY_OBJECTIVE, errorKeys: keys, studentIds: rest.map((r) => r.student_id) });
+      entries.push({ tier, group_key: MIXED, objective_key: ANY_OBJECTIVE, errorKeys: keys, studentIds: rest.map((r) => r.student_id), optionalStudentIds: [] });
     }
+  }
+
+  // Fragile: their first error that a mandatory group targets (no new generation).
+  for (const r of results.filter((r) => (r.tier_override ?? r.tier) === "fragile").sort((a, b) => a.student_id.localeCompare(b.student_id))) {
+    const entry = r.errors.map((k) => entries.find((e) => e.group_key === k)).find(Boolean);
+    entry?.optionalStudentIds.push(r.student_id);
   }
   return entries;
 }

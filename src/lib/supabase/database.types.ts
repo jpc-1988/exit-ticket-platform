@@ -23,6 +23,7 @@ export type Database = {
           due_at: string | null
           exercise_set_id: string
           id: string
+          optional: boolean
           release_at: string
           status: Database["public"]["Enums"]["assignment_status"]
           student_id: string
@@ -36,6 +37,7 @@ export type Database = {
           due_at?: string | null
           exercise_set_id: string
           id?: string
+          optional?: boolean
           release_at?: string
           status?: Database["public"]["Enums"]["assignment_status"]
           student_id: string
@@ -49,6 +51,7 @@ export type Database = {
           due_at?: string | null
           exercise_set_id?: string
           id?: string
+          optional?: boolean
           release_at?: string
           status?: Database["public"]["Enums"]["assignment_status"]
           student_id?: string
@@ -170,6 +173,8 @@ export type Database = {
       flags: {
         Row: {
           created_at: string
+          assignment_id: string | null
+          details: Json | null
           id: string
           item_id: string | null
           kind: Database["public"]["Enums"]["flag_kind"]
@@ -181,6 +186,8 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          assignment_id?: string | null
+          details?: Json | null
           id?: string
           item_id?: string | null
           kind: Database["public"]["Enums"]["flag_kind"]
@@ -192,6 +199,8 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          assignment_id?: string | null
+          details?: Json | null
           id?: string
           item_id?: string | null
           kind?: Database["public"]["Enums"]["flag_kind"]

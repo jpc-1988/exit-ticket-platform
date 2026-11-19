@@ -135,24 +135,28 @@ async function syncAssignments(
   if (!setIds.length) return;
   const { data: current } = await admin
     .from("assignments")
-    .select("id, exercise_set_id, student_id, status")
+    .select("id, exercise_set_id, student_id, status, optional")
     .in("exercise_set_id", setIds);
   const now = new Date().toISOString();
 
   const wanted = new Set<string>();
-  const inserts: { exercise_set_id: string; student_id: string; due_at: string | null; release_at: string }[] = [];
+  const inserts: { exercise_set_id: string; student_id: string; due_at: string | null; release_at: string; optional: boolean }[] = [];
   for (const entry of plan) {
     const setId = sets.get(key(entry));
     if (!setId) continue;
-    for (const studentId of entry.studentIds) {
-      wanted.add(`${setId}|${studentId}`);
-      if (!current?.some((a) => a.exercise_set_id === setId && a.student_id === studentId)) {
-        inserts.push({
-          exercise_set_id: setId,
-          student_id: studentId,
-          due_at: entry.tier === "not_understood" ? dueAt : null,
-          release_at: now,
-        });
+    const people = [
+      ...entry.studentIds.map((id) => ({ id, optional: false })),
+      ...entry.optionalStudentIds.map((id) => ({ id, optional: true })),
+    ];
+    for (const p of people) {
+      wanted.add(`${setId}|${p.id}`);
+      const existing = current?.find((a) => a.exercise_set_id === setId && a.student_id === p.id);
+      if (!existing) {
+        // Optional practice has no due date.
+        inserts.push({ exercise_set_id: setId, student_id: p.id, due_at: p.optional ? null : dueAt, release_at: now, optional: p.optional });
+      } else if (existing.optional !== p.optional && existing.status === "assigned") {
+        // The teacher moved the student between fragile and not understood.
+        await admin.from("assignments").update({ optional: p.optional, due_at: p.optional ? null : dueAt }).eq("id", existing.id);
       }
     }
   }

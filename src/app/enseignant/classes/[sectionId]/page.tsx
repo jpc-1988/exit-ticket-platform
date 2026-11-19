@@ -36,49 +36,57 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     `${a.first_name} ${a.last_initial}`.localeCompare(`${b.first_name} ${b.last_initial}`, "fr"),
   );
 
-  // To follow up: two failed re-checks, and mandatory practice past its due date.
+  // To follow up: students to see (two failed re-checks), mandatory practice not done, faulty exercises.
   const studentIds = section.students.map((st) => st.id);
   const sessionIds = section.sessions.map((q) => q.id);
-  const [{ data: flags }, { data: late }, { data: badExercises }] = await Promise.all([
+  const none = ["00000000-0000-0000-0000-000000000000"];
+  const [{ data: flags }, { data: pendingWork }, { data: badExercises }] = await Promise.all([
     supabase
       .from("flags")
-      .select("id, created_at, student_id")
+      .select("id, created_at, student_id, session_id, details")
       .eq("kind", "recheck_failed")
       .is("resolved_at", null)
-      .in("student_id", studentIds.length ? studentIds : ["00000000-0000-0000-0000-000000000000"]),
+      .in("student_id", studentIds.length ? studentIds : none)
+      .order("created_at", { ascending: false }),
     supabase
       .from("assignments")
-      .select("id, student_id, due_at, status, set:exercise_sets!inner(mandatory, objective_key, session:sessions(id, created_at))")
+      .select("id, student_id, due_at, status, set:exercise_sets!inner(mandatory, session:sessions(id, created_at))")
       .eq("set.mandatory", true)
+      .eq("optional", false)
       .neq("status", "completed")
-      .lt("due_at", new Date().toISOString())
-      .in("student_id", studentIds.length ? studentIds : ["00000000-0000-0000-0000-000000000000"]),
+      .in("student_id", studentIds.length ? studentIds : none),
     supabase
       .from("flags")
       .select("id, session_id, note")
       .eq("kind", "bad_exercise")
       .is("resolved_at", null)
-      .in("session_id", sessionIds.length ? sessionIds : ["00000000-0000-0000-0000-000000000000"]),
+      .in("session_id", sessionIds.length ? sessionIds : none),
   ]);
   const studentName = (id: string | null) => {
     const st = section.students.find((x) => x.id === id);
     return st ? `${st.first_name}${st.last_initial ? ` ${st.last_initial}.` : ""}` : "?";
   };
-  const followUps = [
-    ...(badExercises ?? []).map((f) => ({
-      id: f.id,
-      flag: true,
-      text: `Exercice publié malgré un signalement du vérificateur. ${f.note ?? ""}`,
-      href: f.session_id ? `/enseignant/sessions/${f.session_id}` : null,
-    })),
-    ...(flags ?? []).map((f) => ({ id: f.id, flag: true, text: `${studentName(f.student_id)} : deux vérifications échouées après les exercices obligatoires.`, href: null as string | null })),
-    ...(late ?? []).map((a) => ({
+  const quizDate = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "America/New_York" });
+  const dueFmt = (iso: string) =>
+    new Date(iso).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" });
+  const nowMs = nowTime();
+  const toSee = (flags ?? []).map((f) => ({
+    id: f.id,
+    name: studentName(f.student_id),
+    href: f.session_id ? `/enseignant/sessions/${f.session_id}/eleves/${f.student_id}` : null,
+    persistent: (f.details as { persistent?: string } | null)?.persistent ?? null,
+  }));
+  const notDone = (pendingWork ?? [])
+    .map((a) => ({
       id: a.id,
-      flag: false,
-      text: `${studentName(a.student_id)} : exercice obligatoire non terminé, échéance passée${a.set?.session ? ` (quiz du ${new Date(a.set.session.created_at).toLocaleDateString("fr-FR", { timeZone: "America/New_York" })})` : ""}.`,
-      href: a.set?.session ? `/enseignant/sessions/${a.set.session.id}` : null,
-    })),
-  ];
+      name: studentName(a.student_id),
+      started: a.status === "in_progress",
+      late: a.due_at ? Date.parse(a.due_at) < nowMs : false,
+      due: a.due_at,
+      quiz: a.set?.session ? quizDate(a.set.session.created_at) : null,
+      href: a.set?.session ? `/enseignant/sessions/${a.set.session.id}/eleves/${a.student_id}` : null,
+    }))
+    .sort((x, y) => Number(y.late) - Number(x.late) || x.name.localeCompare(y.name, "fr"));
 
   const units = [...section.course.units]
     .sort((a, b) => a.position - b.position)
@@ -133,24 +141,81 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
         </div>
       </details>
 
-      {followUps.length > 0 && (
-        <Card title={`À suivre (${followUps.length})`}>
-          <ul className="flex flex-col gap-2 text-sm">
-            {followUps.map((f) => (
-              <li key={f.id} className="flex items-center justify-between gap-4">
-                {f.href ? (
-                  <Link href={f.href} className="hover:underline">{f.text}</Link>
-                ) : (
-                  <span>{f.text}</span>
-                )}
-                {f.flag && (
-                  <form action={resolveFlag.bind(null, f.id, section.id)}>
-                    <Button variant="link" type="submit">Traité</Button>
-                  </form>
-                )}
-              </li>
-            ))}
-          </ul>
+      {(toSee.length > 0 || notDone.length > 0 || (badExercises ?? []).length > 0) && (
+        <Card title="À suivre">
+          <div className="flex flex-col gap-5 text-sm">
+            {toSee.length > 0 && (
+              <div>
+                <h3 className="font-medium text-red-800">À revoir avec vous ({toSee.length})</h3>
+                <p className="text-xs text-neutral-500">Deux vérifications échouées après l&apos;exercice obligatoire.</p>
+                <ul className="mt-2 flex flex-col gap-1.5">
+                  {toSee.map((f) => (
+                    <li key={f.id} className="flex items-baseline justify-between gap-4">
+                      <span>
+                        {f.href ? (
+                          <Link href={f.href} className="font-medium underline-offset-2 hover:underline">
+                            {f.name}
+                          </Link>
+                        ) : (
+                          <span className="font-medium">{f.name}</span>
+                        )}
+                        {f.persistent && <span className="text-neutral-600"> · {f.persistent}</span>}
+                      </span>
+                      <form action={resolveFlag.bind(null, f.id, section.id)} className="shrink-0">
+                        <Button variant="link" type="submit">Vu avec l&apos;élève</Button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {notDone.length > 0 && (
+              <div>
+                <h3 className="font-medium">Exercice obligatoire pas fait ({notDone.length})</h3>
+                <ul className="mt-2 flex flex-col gap-1.5">
+                  {notDone.map((a) => (
+                    <li key={a.id} className="flex flex-wrap items-baseline gap-x-2">
+                      {a.href ? (
+                        <Link href={a.href} className="font-medium underline-offset-2 hover:underline">
+                          {a.name}
+                        </Link>
+                      ) : (
+                        <span className="font-medium">{a.name}</span>
+                      )}
+                      <span className="text-neutral-600">{a.started ? "commencé, pas fini" : "pas commencé"}</span>
+                      {a.late ? (
+                        <span className="rounded bg-red-50 px-1.5 text-xs text-red-800">en retard</span>
+                      ) : (
+                        a.due && <span className="text-xs text-neutral-500">pour {dueFmt(a.due)}</span>
+                      )}
+                      {a.quiz && <span className="text-xs text-neutral-400">quiz du {a.quiz}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {(badExercises ?? []).length > 0 && (
+              <div>
+                <h3 className="font-medium">Exercices signalés par le vérificateur</h3>
+                <ul className="mt-2 flex flex-col gap-1.5">
+                  {(badExercises ?? []).map((f) => (
+                    <li key={f.id} className="flex items-baseline justify-between gap-4">
+                      {f.session_id ? (
+                        <Link href={`/enseignant/sessions/${f.session_id}`} className="hover:underline">
+                          {f.note}
+                        </Link>
+                      ) : (
+                        <span>{f.note}</span>
+                      )}
+                      <form action={resolveFlag.bind(null, f.id, section.id)} className="shrink-0">
+                        <Button variant="link" type="submit">Traité</Button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
         </Card>
       )}
 
@@ -257,4 +322,9 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       />
     </div>
   );
+}
+
+/** Request time, kept out of the component body (lint: impure call in render). */
+function nowTime() {
+  return Date.now();
 }

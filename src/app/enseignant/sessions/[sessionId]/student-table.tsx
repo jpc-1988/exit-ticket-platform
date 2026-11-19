@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import Link from "next/link";
+import { TONE_CLASS, type PracticeStatus } from "@/lib/exercises/status";
 import { setTier } from "./actions";
 
 type Tier = "passed" | "fragile" | "not_understood";
@@ -16,6 +18,7 @@ export type StudentRow = {
   computed: Tier;
   /** Errors, most frequent first: a few words for the table, the full sentence on hover. */
   errors: { short: string; label: string }[];
+  practice: PracticeStatus | null;
 };
 
 const TIER = {
@@ -54,18 +57,30 @@ export function StudentTable({ sessionId, rows }: { sessionId: string; rows: Stu
               <th className="py-2 pr-4 font-medium">Élève</th>
               <th className="py-2 pr-4 font-medium">Score</th>
               <th className="py-2 pr-4 font-medium">Niveau</th>
+              <th className="py-2 pr-4 font-medium">Exercice</th>
               <th className="py-2 font-medium">Erreur principale</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-neutral-100">
             {sorted.map((r) => (
               <tr key={r.id} className="align-top">
-                <td className="py-2 pr-4 whitespace-nowrap">{r.name}</td>
+                <td className="py-2 pr-4 whitespace-nowrap">
+                  <Link href={`/enseignant/sessions/${sessionId}/eleves/${r.id}`} className="underline-offset-2 hover:underline">
+                    {r.name}
+                  </Link>
+                </td>
                 <td className="py-2 pr-4 whitespace-nowrap text-neutral-700">
                   {fmt(r.correct)}/{r.total} <span className="text-neutral-400">· {Math.round(r.pct)} %</span>
                 </td>
                 <td className="py-2 pr-4 whitespace-nowrap">
                   <TierPill sessionId={sessionId} studentId={r.id} value={r.tier} computed={r.computed} />
+                </td>
+                <td className="py-2 pr-4 whitespace-nowrap">
+                  {r.practice ? (
+                    <span className={`rounded px-2 py-0.5 text-xs ${TONE_CLASS[r.practice.tone]}`}>{r.practice.label}</span>
+                  ) : (
+                    <span className="text-neutral-400">—</span>
+                  )}
                 </td>
                 <td className="py-2 text-neutral-700" title={r.errors.map((e) => `• ${e.label}`).join("\n")}>
                   {r.errors[0]?.short ?? <span className="text-neutral-400">—</span>}
@@ -82,7 +97,7 @@ export function StudentTable({ sessionId, rows }: { sessionId: string; rows: Stu
       </div>
       <p className="mt-3 text-xs text-neutral-500">
         Niveau calculé sur l&apos;ensemble du quiz, visible par vous seul. Cliquez sur un niveau pour le changer : les exercices de
-        l&apos;élève suivent (un exercice déjà commencé n&apos;est pas retiré).
+        l&apos;élève suivent (un exercice déjà commencé n&apos;est pas retiré). Cliquez sur un nom pour voir toutes ses réponses.
       </p>
     </div>
   );

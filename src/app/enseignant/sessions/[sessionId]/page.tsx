@@ -10,6 +10,7 @@ import { DuplicateForm } from "./duplicate-form";
 import { ExercisesPanel, type PanelSet } from "./exercises-panel";
 import { QuizEditor } from "./quiz-editor";
 import { Results } from "./results";
+import { practiceStatus } from "@/lib/exercises/status";
 
 // Closing a quiz grades short answers and computes tiers in this route's Server Action.
 export const maxDuration = 300;
@@ -58,13 +59,21 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
     ]);
     const { data: sets } = await supabase
       .from("exercise_sets")
-      .select("id, objective_key, tier, group_key, misconceptions, minutes, checker_passed, checker_note, content, assignments(student_id, status, round, rechecks(round, passed))")
+      .select("id, objective_key, tier, group_key, misconceptions, minutes, checker_passed, checker_note, content, assignments(student_id, status, round, optional, due_at, rechecks(round, passed))")
       .eq("session_id", session.id)
       .order("objective_key");
     const nameOf = (id: string) => {
       const st = (students ?? []).find((x) => x.id === id);
       return st ? `${st.first_name}${st.last_initial ? ` ${st.last_initial}.` : ""}` : "?";
     };
+    const nowMs = requestTime();
+    // Each student's practice for this quiz (mandatory first), for the "Par élève" table.
+    const practiceOf = new Map<string, ReturnType<typeof practiceStatus>>();
+    for (const set of sets ?? []) {
+      for (const a of [...set.assignments].sort((x, y) => Number(x.optional) - Number(y.optional))) {
+        if (!practiceOf.has(a.student_id)) practiceOf.set(a.student_id, practiceStatus(a, nowMs));
+      }
+    }
     const panelSets: PanelSet[] = (sets ?? []).map((x) => ({
       id: x.id,
       objective_key: x.objective_key,
@@ -77,8 +86,8 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       checker_note: x.checker_note,
       content: x.content as unknown as ExerciseContent,
       students: x.assignments
-        .map((a) => ({ name: nameOf(a.student_id), status: a.status, round: a.round, rechecks: a.rechecks }))
-        .sort((a, b) => a.name.localeCompare(b.name, "fr")),
+        .map((a) => ({ id: a.student_id, name: nameOf(a.student_id), optional: a.optional, ...practiceStatus(a, nowMs) }))
+        .sort((a, b) => Number(a.optional) - Number(b.optional) || a.name.localeCompare(b.name, "fr")),
     }));
     exercises = (
       <Card title="Exercices ciblés">
@@ -105,6 +114,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         absentIds={(absences ?? []).map((a) => a.student_id)}
         participantIds={(subs ?? []).map((s) => s.student_id)}
         error={session.error}
+        practice={Object.fromEntries(practiceOf)}
       />
     );
   }
@@ -215,6 +225,11 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       )}
     </div>
   );
+}
+
+/** Request time, kept out of the component body. */
+function requestTime() {
+  return Date.now();
 }
 
 /** Technical detail, folded: what the AI calls of this quiz cost. */

@@ -1,6 +1,9 @@
 "use server";
 
+import { after } from "next/server";
 import { z } from "zod";
+import { summarizeFollowUp } from "@/lib/follow-up";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { ExerciseContent } from "@/lib/ai/exercises";
 import type { Json } from "@/lib/supabase/database.types";
 import { requireStudent } from "@/lib/student";
@@ -12,7 +15,7 @@ async function ownAssignment(assignmentId: string) {
   const ctx = await requireStudent();
   const { data: a } = await ctx.admin
     .from("assignments")
-    .select("id, student_id, status, round, answers, started_at, release_at, set:exercise_sets(id, mandatory, content, session:sessions(section:sections(course:courses(teacher_id))))")
+    .select("id, student_id, status, round, optional, answers, started_at, release_at, set:exercise_sets(id, mandatory, content, session_id, session:sessions(section:sections(course:courses(teacher_id))))")
     .eq("id", assignmentId)
     .maybeSingle();
   if (!a || a.student_id !== ctx.student.id || new Date(a.release_at) > new Date()) throw new Error(ctx.t.quizNotFound);
@@ -43,7 +46,7 @@ export async function saveProgress(assignmentId: string, round: number, answers:
 export async function finishOptional(assignmentId: string): Promise<{ ok: boolean }> {
   try {
     const { admin, a } = await ownAssignment(assignmentId);
-    if (a.set?.mandatory) return { ok: false };
+    if (a.set?.mandatory && !a.optional) return { ok: false };
     await admin.from("assignments").update({ status: "completed", completed_at: new Date().toISOString() }).eq("id", assignmentId);
     return { ok: true };
   } catch {
@@ -65,7 +68,7 @@ export async function submitRecheck(assignmentId: string, choices: number[]): Pr
   try {
     const { admin, a, t, student } = await ownAssignment(assignmentId);
     if (!parsed.success) return { ok: false, error: t.answerAllRecheck };
-    if (!a.set?.mandatory || a.status === "completed") return { ok: false, error: t.quizOver };
+    if (!a.set?.mandatory || a.optional || a.status === "completed") return { ok: false, error: t.quizOver };
 
     const content = a.set.content as ExerciseContent;
     const round = content.rounds[a.round - 1];
@@ -99,12 +102,20 @@ export async function submitRecheck(assignmentId: string, choices: number[]): Pr
       await admin.from("assignments").update({ status: "completed", completed_at: new Date().toISOString() }).eq("id", a.id);
       const teacherId = a.set.session?.section?.course?.teacher_id;
       if (teacherId) {
-        await admin.from("flags").insert({
-          teacher_id: teacherId,
-          kind: "recheck_failed",
-          student_id: student.id,
-          note: `Deux vérifications échouées (exercice ${a.set.id}).`,
-        });
+        const { data: flag } = await admin
+          .from("flags")
+          .insert({
+            teacher_id: teacherId,
+            kind: "recheck_failed",
+            student_id: student.id,
+            session_id: a.set.session_id,
+            assignment_id: a.id,
+            note: "Deux vérifications échouées après l'exercice obligatoire.",
+          })
+          .select("id")
+          .single();
+        // Teacher-facing summary, written after the response is sent: the student never waits for it or sees it.
+        if (flag) after(() => summarizeFollowUp(createAdminClient(), flag.id).catch((e) => console.error(e)));
       }
     }
     return { ok: true, outcome, correct, review: recheck.map((q) => ({ correct_option: q.correct_option, explanation: q.explanation })) };

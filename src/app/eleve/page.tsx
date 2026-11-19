@@ -27,13 +27,15 @@ export default async function StudentHome() {
   // Practice: what is still to do, mandatory first; plus today's finished ones.
   const { data: assignments } = await admin
     .from("assignments")
-    .select("id, status, due_at, completed_at, round, set:exercise_sets(mandatory, minutes, content)")
+    .select("id, status, due_at, completed_at, round, optional, set:exercise_sets(mandatory, minutes, content)")
     .eq("student_id", student.id)
     .lte("release_at", new Date().toISOString())
     .order("created_at", { ascending: false })
     .limit(30);
   const dayAgo = hoursAgo(24);
   const practice = (assignments ?? [])
+    // A fragile student borrows round 1 of a mandatory set: optional for them.
+    .map((a) => ({ ...a, set: a.set ? { ...a.set, mandatory: a.set.mandatory && !a.optional, minutes: a.optional ? 8 : a.set.minutes } : null }))
     .filter((a) => a.set && (a.status !== "completed" || (a.completed_at && Date.parse(a.completed_at) > dayAgo)))
     .sort((a, b) => Number(a.status === "completed") - Number(b.status === "completed") || Number(b.set!.mandatory) - Number(a.set!.mandatory));
   const fmt = new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" });
@@ -45,7 +47,7 @@ export default async function StudentHome() {
         <SignOutButton label={t.signOut} />
       </header>
       <section className="mt-8 rounded-lg border border-neutral-200 p-6">
-        <p className="font-medium">{pending.length > 0 ? t.quizOpen : t.doneToday}</p>
+        <p className="font-medium">{pending.length > 0 ? t.quizOpen : t.noQuizNow}</p>
         <p className="mt-1 mb-4 text-sm text-neutral-600">{pending.length > 0 ? t.enterCodeOnBoard : t.whenTeacherLaunches}</p>
         <JoinForm lang={lang} />
       </section>
