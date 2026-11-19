@@ -30,7 +30,9 @@ export async function generateReviewItems(
   targets: ReviewCandidate[],
   count: number,
   language: string,
-): Promise<{ items: ReviewItem[]; usage: Usage[] }> {
+  /** Slide text of the earlier lesson(s): the ground for new examples. */
+  lessonText: string,
+): Promise<{ items: ReviewItem[]; usage: Usage[]; problems: string[] }> {
   const usage: Usage[] = [];
   const lang = languageForPrompt(language);
   const grade = ctx.gradeLevel ? `grade ${ctx.gradeLevel}` : "middle school";
@@ -42,11 +44,16 @@ export async function generateReviewItems(
           .join("\n")}`,
     )
     .join("\n\n");
-  const system = `You write spaced-review questions for ${grade} Humanities students, in ${lang}. A few days ago the class held some wrong ideas, revealed by an earlier exit ticket. Write NEW multiple-choice questions that check whether each wrong idea is still there: same idea, different wording and a different example from the same lesson, never the earlier question reworded. One and only one defensible answer; 4 options; the wrong options include the targeted wrong idea, stated plausibly. Ground everything in the earlier questions and answers given: no outside facts. Fill "misconceptions" for each wrong option (French) with error_key "". objective_key = "${REVIEW_OBJECTIVE}", type = "mcq", is_spaced_review = true, source_slides = []. Explanation: 1–2 kind sentences in ${lang}.`;
+  const system = `You write spaced-review questions for ${grade} Humanities students, in ${lang}. A few days ago the class held some wrong ideas, revealed by an earlier exit ticket. Write NEW multiple-choice questions that check whether each wrong idea is still there: same idea, different wording and a different example from the same lesson, never the earlier question reworded. One and only one defensible answer; 4 options; the wrong options include the targeted wrong idea, stated plausibly. Ground everything in the earlier questions and in the earlier lesson's slides given: no outside facts. Fill "misconceptions" for each wrong option (French) with error_key "". objective_key = "${REVIEW_OBJECTIVE}", type = "mcq", is_spaced_review = true, source_slides = []. Explanation: 1–2 kind sentences in ${lang}.`;
   const { data, usage: u } = await generateObject({
     model: MODELS.design,
     system,
-    content: [{ type: "text", text: `Errors to re-test (most important first):\n\n${material}\n\nWrite exactly ${count} question(s), spread over the errors in order (one per error first).` }],
+    content: [
+      {
+        type: "text",
+        text: `Earlier lesson (slides):\n${lessonText || "(no slide text)"}\n\nErrors to re-test (most important first):\n\n${material}\n\nWrite exactly ${count} question(s), one per error, in order.`,
+      },
+    ],
     schema: reviewSchema,
     maxTokens: itemBudget(count),
   });
@@ -59,9 +66,18 @@ export async function generateReviewItems(
     .slice(0, count);
 
   // Checked against the material it was written from.
-  const reviewCtx: LessonContext = { ...ctx, blocks: [{ type: "text", text: `Earlier exit-ticket questions and answers (the material for these review questions):\n\n${material}` } as Anthropic.Messages.TextBlockParam] };
+  const reviewCtx: LessonContext = {
+    ...ctx,
+    blocks: [
+      {
+        type: "text",
+        text: `The material for these review questions: the earlier lesson's slides and its exit-ticket questions.\n\nSlides:\n${lessonText || "(no slide text)"}\n\nEarlier questions and answers:\n\n${material}`,
+      } as Anthropic.Messages.TextBlockParam,
+    ],
+  };
   const verdicts = await check(reviewCtx, items, usage, language);
+  const problems = verdicts.filter((v) => !v.ok).map((v) => v.problem ?? "refusée par le vérificateur");
   // A review question that fails the check is dropped (no rewrite): review is a bonus, not the measure.
   items = items.filter((_, i) => verdicts[i]?.ok);
-  return { items: items.map((it) => ({ ...shuffleOptions(it), target: targets[it.target], checker_passed: true })), usage };
+  return { items: items.map((it) => ({ ...shuffleOptions(it), target: targets[it.target], checker_passed: true })), usage, problems };
 }

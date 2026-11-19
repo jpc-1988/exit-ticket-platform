@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { errorIndex } from "@/lib/errors";
 import { practiceStatus } from "@/lib/exercises/status";
+import { meaningfulText } from "@/lib/materials/text";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
 type Client = SupabaseClient<Database>;
@@ -62,6 +63,30 @@ export const reviewOf = (j: Json | null): ReviewOf | null => {
   const r = j as ReviewOf | null;
   return r?.session_id && r.error_key ? r : null;
 };
+
+/**
+ * Text of the slides behind the earlier quizzes (cleaned), so review
+ * questions can use another example from the same lesson and be checked
+ * against it.
+ */
+export async function earlierLessonText(db: Client, sessionIds: string[], maxChars = 12_000) {
+  const { data: sessions } = await db.from("sessions").select("id, unit_id, slide_from, slide_to").in("id", sessionIds);
+  const parts: string[] = [];
+  for (const s of sessions ?? []) {
+    const { data: slides } = await db
+      .from("slides")
+      .select("number, text, notes")
+      .eq("unit_id", s.unit_id)
+      .gte("number", s.slide_from)
+      .lte("number", s.slide_to)
+      .order("number");
+    for (const sl of slides ?? []) {
+      const text = meaningfulText(sl.text);
+      if (text || sl.notes) parts.push(`[Diapo ${sl.number}] ${text.slice(0, 700)}${sl.notes ? `\nNotes : ${sl.notes.slice(0, 300)}` : ""}`);
+    }
+  }
+  return parts.join("\n\n").slice(0, maxChars);
+}
 
 // ---------------------------------------------------------------- history
 

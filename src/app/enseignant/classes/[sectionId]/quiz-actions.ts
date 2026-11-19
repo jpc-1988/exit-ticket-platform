@@ -9,7 +9,7 @@ import { estimateCostUsd } from "@/lib/ai/cost";
 import { buildLessonContext, MAX_SLIDES_PER_LESSON } from "@/lib/ai/lesson-context";
 import { generateQuiz } from "@/lib/ai/quiz";
 import { generateReviewItems } from "@/lib/ai/review";
-import { reviewCandidates } from "@/lib/review";
+import { earlierLessonText, reviewCandidates } from "@/lib/review";
 import { isLanguage } from "@/lib/i18n/languages";
 import type { Json } from "@/lib/supabase/database.types";
 import { requireTeacher } from "@/lib/teacher";
@@ -120,9 +120,12 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
 
     // Review questions come after today's, in addition to them.
     const usage = [...quiz.usage];
+    let reviewInfo: { requested: number; kept: number; problems: string[] } | null = null;
     if (reviewTargets.length) {
-      const review = await generateReviewItems(ctx, reviewTargets, parsed.data.reviewCount, settings.language);
+      const lessonText = await earlierLessonText(supabase, [...new Set(reviewTargets.map((t) => t.session_id))]);
+      const review = await generateReviewItems(ctx, reviewTargets, parsed.data.reviewCount, settings.language, lessonText);
       usage.push(...review.usage);
+      reviewInfo = { requested: parsed.data.reviewCount, kept: review.items.length, problems: review.problems };
       if (review.items.length) {
         const { error: revError } = await supabase.from("items").insert(
           review.items.map((it, i) => ({
@@ -150,6 +153,8 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
       ms: Date.now() - started,
       has_pdf: ctx.hasPdf,
       dropped_items: quiz.dropped,
+      review: reviewInfo,
+      retry_tail: quiz.retryTail || undefined,
       cost_usd: Number(estimateCostUsd(usage).toFixed(4)),
       calls: usage,
     };

@@ -159,6 +159,8 @@ export type QuizResult = {
   items: (GeneratedItem & { checker_passed: boolean; checker_note?: string })[];
   usage: Usage[];
   dropped: number;
+  /** End of a cut-off first attempt, if the writing had to be retried (diagnosis). */
+  retryTail?: string;
 };
 
 /**
@@ -277,7 +279,7 @@ Write ${failing.length} replacement item(s), one per rejected item, same objecti
     result.push({ ...shuffleOptions(it), checker_passed: ok, checker_note: ok ? undefined : v?.problem });
   });
 
-  return { objectives, errors, items: result.map((it) => keepKnownErrors(it, errors)), usage, dropped };
+  return { objectives, errors, items: result.map((it) => keepKnownErrors(it, errors)), usage, dropped, retryTail: track.tail || undefined };
 }
 
 /** Unique keys, known objectives. */

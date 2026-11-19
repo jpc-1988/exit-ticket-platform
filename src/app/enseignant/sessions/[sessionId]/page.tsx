@@ -33,6 +33,7 @@ type Generation = {
   edits_cost_usd?: number;
   exercises_cost_usd?: number;
   finalize?: { cost_usd?: number };
+  review?: { requested: number; kept: number; problems: string[] } | null;
 };
 
 export default async function SessionPage({ params }: { params: Promise<{ sessionId: string }> }) {
@@ -190,6 +191,12 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       </div>
 
       {session.status === "failed" && <Notice tone="error">La génération a échoué : {session.error}</Notice>}
+      {gen.review && gen.review.kept < gen.review.requested && (
+        <Notice tone="info">
+          Révision ciblée : {gen.review.kept}/{gen.review.requested} question{gen.review.requested > 1 ? "s" : ""} retenue
+          {gen.review.kept > 1 ? "s" : ""} par le vérificateur.{gen.review.problems.length > 0 && ` ${gen.review.problems.join(" ")}`}
+        </Notice>
+      )}
       {session.status === "generating" && <Notice tone="info">Préparation en cours. Rechargez la page dans une minute.</Notice>}
 
       {(session.status === "ready" || session.status === "open") && (
