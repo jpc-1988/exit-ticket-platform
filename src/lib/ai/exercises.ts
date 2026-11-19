@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { languageForPrompt } from "@/lib/i18n/languages";
-import type { PlanEntry } from "@/lib/exercises/plan";
+import { MIXED, type PlanEntry } from "@/lib/exercises/plan";
 import { cacheable, generateObject, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
@@ -33,7 +33,7 @@ const roundSchema = z.object({
   title: z.string().describe("Short, encouraging title for the student."),
   intro: z.string().describe("A fresh re-explanation of the idea, 80–150 words, from a different angle than the slides."),
   steps: z.array(stepSchema),
-  recheck: z.array(recheckSchema).optional().describe("Mandatory practice only: exactly 3 new MCQ checking the same objective."),
+  recheck: z.array(recheckSchema).optional().describe("Mandatory practice only: exactly 3 new MCQ checking the targeted idea(s)."),
 });
 
 export const exerciseSetSchema = z.object({ rounds: z.array(roundSchema) });
@@ -55,7 +55,7 @@ function system(gradeLevel: number | null, language: string) {
   return `You design short practice for ${grade} Humanities students who did not fully understand today's lesson. They work in ${lang}. They will do it alone, without a teacher and without any AI: everything they read, including feedback, is written now by you.
 
 Pedagogical brief — every exercise must:
-1. Target the specific misconception(s) the group showed, not the topic in general.
+1. Target the specific wrong idea(s) the group showed, not the topic in general: make the student see why the wrong idea is tempting and what the lesson shows instead.
 2. Approach the idea from a DIFFERENT angle than the slides (the slides did not work for these students): an everyday analogy, a concrete example or story, a contrast, a simple diagram described in words.
 3. Stay grounded in the lesson material provided (slides, notes, chosen documents). No new facts that the material does not support.
 4. Fit the time budget.
@@ -66,26 +66,34 @@ Step types: "explain" (a short text to read: worked example or key idea), "mcq" 
 
 Tone: warm, encouraging, never judging; short sentences; vocabulary suited to the age group. All student-facing text in ${lang}; keep proper nouns as is.
 
-Re-check (mandatory practice only): 3 NEW multiple-choice questions on the same objective, of similar difficulty to the quiz, not reusing the quiz questions or the exercise steps, each with exactly one defensible answer.`;
+Re-check (mandatory practice only): 3 NEW multiple-choice questions on the targeted idea(s), of similar difficulty to the quiz, not reusing the quiz questions or the exercise steps, each with exactly one defensible answer.`;
 }
 
-function request(entry: PlanEntry, objectiveLabel: string, missed: MissedItem[]) {
+type Objective = { key: string; label: string };
+type TargetError = { label: string; objective?: string };
+
+function request(entry: PlanEntry, objectives: Objective[], errors: TargetError[], missed: MissedItem[]) {
   const mandatory = entry.tier === "not_understood";
-  const who =
-    entry.misconceptions.length > 0
-      ? `Misconception(s) observed in this group:\n${entry.misconceptions.map((m) => `- ${m}`).join("\n")}`
-      : "No single dominant misconception: the students gave various wrong answers or did not answer.";
-  return `Objective: ${objectiveLabel}
-Group: ${entry.studentIds.length} student(s), level ${mandatory ? "NOT UNDERSTOOD (mandatory practice)" : "FRAGILE (optional practice)"}.
+  const shared = entry.group_key !== MIXED && errors.length > 0;
+  const objectiveLabel = (key?: string) => objectives.find((o) => o.key === key)?.label;
+  const who = shared
+    ? `Error every student of this group made (the target of this practice):\n- ${errors[0].label}${objectiveLabel(errors[0].objective) ? `\n  (objective: ${objectiveLabel(errors[0].objective)})` : ""}`
+    : errors.length
+      ? `The students made various errors; the most common among them:\n${errors.map((e) => `- ${e.label}`).join("\n")}\nCover these, then the lesson's core idea.`
+      : "No identifiable error: the students gave vague or no answers. Rebuild the lesson's core idea step by step.";
+  return `Lesson objectives:
+${objectives.map((o) => `- ${o.label}`).join("\n")}
+
+Group: ${entry.studentIds.length} student(s), level ${mandatory ? "NOT UNDERSTOOD (mandatory practice; they missed most of the quiz)" : "FRAGILE (optional practice; they understood part of the lesson)"}.
 ${who}
 
-Quiz questions on this objective (what was asked, the right answer, the most common wrong answer):
-${missed.map((m, i) => `${i + 1}. ${m.prompt}\n   Right answer: ${m.correct}${m.frequentWrong ? `\n   Most common wrong answer: ${m.frequentWrong}` : ""}`).join("\n")}
+Quiz questions this group got wrong (what was asked, the right answer, the group's most common wrong answer):
+${missed.length ? missed.map((m, i) => `${i + 1}. ${m.prompt}\n   Right answer: ${m.correct}${m.frequentWrong ? `\n   Most common wrong answer: ${m.frequentWrong}` : ""}`).join("\n") : "(none specific)"}
 
 Write ${
     mandatory
       ? `TWO rounds:
-- round 1: about ${MINUTES.not_understood} minutes, 4–6 steps, then "recheck" with exactly 3 MCQ;
+- round 1: about ${MINUTES.not_understood} minutes, 4–6 steps, then "recheck" with exactly 3 MCQ on the targeted idea(s);
 - round 2 (for students who fail the round-1 re-check): about 8 minutes, yet another angle, more guided, 3–4 steps, then "recheck" with exactly 3 different MCQ.`
       : `ONE round of about ${MINUTES.fragile} minutes, 3–4 steps, no recheck.`
   }`;
@@ -102,12 +110,12 @@ const verdictSchema = z.object({
  */
 export async function generateExerciseSet(
   ctx: LessonContext,
-  opts: { language: string; entry: PlanEntry; objectiveLabel: string; missed: MissedItem[] },
+  opts: { language: string; entry: PlanEntry; objectives: Objective[]; errors: TargetError[]; missed: MissedItem[] },
 ): Promise<{ content: ExerciseContent; checkerPassed: boolean; checkerNote?: string; usage: Usage[] }> {
   const usage: Usage[] = [];
   const blocks = cacheable(ctx.blocks);
   const sys = system(ctx.gradeLevel, opts.language);
-  const req = request(opts.entry, opts.objectiveLabel, opts.missed);
+  const req = request(opts.entry, opts.objectives, opts.errors, opts.missed);
   const mandatory = opts.entry.tier === "not_understood";
 
   const write = async (extra?: string) => {

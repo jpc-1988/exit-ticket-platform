@@ -389,6 +389,57 @@ export type Database = {
           },
         ]
       }
+      quiz_results: {
+        Row: {
+          correct: number
+          created_at: string
+          errors: string[]
+          score_pct: number
+          session_id: string
+          student_id: string
+          tier: Database["public"]["Enums"]["tier"]
+          tier_override: Database["public"]["Enums"]["tier"] | null
+          total: number
+        }
+        Insert: {
+          correct: number
+          created_at?: string
+          errors?: string[]
+          score_pct: number
+          session_id: string
+          student_id: string
+          tier: Database["public"]["Enums"]["tier"]
+          tier_override?: Database["public"]["Enums"]["tier"] | null
+          total: number
+        }
+        Update: {
+          correct?: number
+          created_at?: string
+          errors?: string[]
+          score_pct?: number
+          session_id?: string
+          student_id?: string
+          tier?: Database["public"]["Enums"]["tier"]
+          tier_override?: Database["public"]["Enums"]["tier"] | null
+          total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quiz_results_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quiz_results_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rechecks: {
         Row: {
           answers: Json | null
@@ -485,6 +536,7 @@ export type Database = {
       responses: {
         Row: {
           answer: Json
+          error_key: string | null
           graded_by: string | null
           item_id: string
           score: number | null
@@ -493,6 +545,7 @@ export type Database = {
         }
         Insert: {
           answer: Json
+          error_key?: string | null
           graded_by?: string | null
           item_id: string
           score?: number | null
@@ -501,6 +554,7 @@ export type Database = {
         }
         Update: {
           answer?: Json
+          error_key?: string | null
           graded_by?: string | null
           item_id?: string
           score?: number | null
@@ -627,6 +681,7 @@ export type Database = {
           exercises_status: string | null
           settings: Json
           error: string | null
+          errors: Json
           generation: Json
           objectives: Json
           closed_at: string | null
@@ -649,6 +704,7 @@ export type Database = {
           exercises_status?: string | null
           settings?: Json
           error?: string | null
+          errors?: Json
           generation?: Json
           objectives?: Json
           closed_at?: string | null
@@ -671,6 +727,7 @@ export type Database = {
           exercises_status?: string | null
           settings?: Json
           error?: string | null
+          errors?: Json
           generation?: Json
           objectives?: Json
           closed_at?: string | null

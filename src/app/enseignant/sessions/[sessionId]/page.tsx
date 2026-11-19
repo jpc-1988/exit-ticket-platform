@@ -18,7 +18,14 @@ export const dynamic = "force-dynamic";
 type Objective = { key: string; label: string };
 type Misconception = { option: number; misconception: string };
 type Rubric = { expected: string; full_credit: string; partial_credit: string };
-type Generation = { ms?: number; cost_usd?: number; has_pdf?: boolean; finalize?: { cost_usd?: number } };
+type Generation = {
+  ms?: number;
+  cost_usd?: number;
+  has_pdf?: boolean;
+  edits_cost_usd?: number;
+  exercises_cost_usd?: number;
+  finalize?: { cost_usd?: number };
+};
 
 export default async function SessionPage({ params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = await params;
@@ -27,7 +34,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const { data: session } = await supabase
     .from("sessions")
     .select(
-      "id, status, slide_from, slide_to, voice_note, join_code, objectives, error, generation, settings, duration_seconds, due_at, exercises_status, exercises_error, section:sections(id, name, course:courses(id, name, sections(id, name))), unit:units(id, title), items(*)",
+      "id, status, slide_from, slide_to, voice_note, join_code, objectives, errors, error, generation, settings, duration_seconds, due_at, exercises_status, exercises_error, section:sections(id, name, course:courses(id, name, sections(id, name))), unit:units(id, title), items(*)",
     )
     .eq("id", sessionId)
     .maybeSingle();
@@ -37,14 +44,14 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const items = [...session.items].sort((a, b) => a.position - b.position);
   const gen = (session.generation as Generation) ?? {};
   const unverified = items.filter((i) => !i.checker_passed).length;
-  const editsCost = (session.generation as { edits_cost_usd?: number } | null)?.edits_cost_usd;
 
   let results: React.ReactNode = null;
   let exercises: React.ReactNode = null;
   if (session.status === "closed") {
-    const [{ data: scores }, { data: responses }, { data: students }, { data: absences }, { data: subs }] = await Promise.all([
+    const [{ data: quizResults }, { data: scores }, { data: responses }, { data: students }, { data: absences }, { data: subs }] = await Promise.all([
+      supabase.from("quiz_results").select("*").eq("session_id", session.id),
       supabase.from("objective_scores").select("*").eq("session_id", session.id),
-      supabase.from("responses").select("item_id, student_id, answer, score").in("item_id", items.map((i) => i.id)),
+      supabase.from("responses").select("item_id, student_id, answer, score, error_key").in("item_id", items.map((i) => i.id)),
       supabase.from("students").select("id, first_name, last_initial").eq("section_id", session.section.id),
       supabase.from("session_absences").select("student_id").eq("session_id", session.id),
       supabase.from("submissions").select("student_id").eq("session_id", session.id),
@@ -61,7 +68,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
     const panelSets: PanelSet[] = (sets ?? []).map((x) => ({
       id: x.id,
       objective_key: x.objective_key,
-      objective_label: objectives.find((o) => o.key === x.objective_key)?.label ?? x.objective_key,
+      objective_label: objectives.find((o) => o.key === x.objective_key)?.label,
       tier: x.tier as PanelSet["tier"],
       group_key: x.group_key,
       misconceptions: x.misconceptions,
@@ -80,7 +87,6 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
           status={session.exercises_status}
           error={session.exercises_error}
           dueAt={session.due_at}
-          costUsd={(session.generation as { exercises_cost_usd?: number } | null)?.exercises_cost_usd}
           sets={panelSets}
         />
       </Card>
@@ -89,14 +95,16 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       <Results
         sessionId={session.id}
         objectives={objectives}
+        errorsCatalogue={session.errors}
         items={items}
-        scores={scores ?? []}
+        results={quizResults ?? []}
+        legacyScored={(scores ?? []).length > 0}
+        objectiveScores={scores ?? []}
         responses={responses ?? []}
         students={students ?? []}
         absentIds={(absences ?? []).map((a) => a.student_id)}
         participantIds={(subs ?? []).map((s) => s.student_id)}
         error={session.error}
-        scoringCost={gen.finalize?.cost_usd}
       />
     );
   }
@@ -149,10 +157,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
             Questions et corrigé ({items.length})
             <span className="ml-3 text-xs font-normal text-neutral-500">
               {session.status === "ready" && "modifiables avant le lancement · "}
-              {unverified ? `${unverified} non validée(s) par le vérificateur · ` : "toutes validées par le vérificateur · "}
-              {gen.cost_usd !== undefined && `génération ≈ ${gen.cost_usd.toFixed(3)} $ · `}
-              {editsCost ? `modifications ≈ ${editsCost.toFixed(3)} $ · ` : ""}
-              {gen.ms !== undefined && `${Math.round(gen.ms / 1000)} s`}
+              {unverified ? `${unverified} non validée(s) par le vérificateur` : "toutes validées par le vérificateur"}
             </span>
           </summary>
           {gen.has_pdf === false && (
@@ -199,6 +204,8 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         </details>
       )}
 
+      <AiCosts gen={gen} />
+
       {session.status !== "open" && (
         <form action={deleteSession.bind(null, session.id, session.section.id)} className="print:hidden">
           <Button variant="link" type="submit">
@@ -207,6 +214,28 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         </form>
       )}
     </div>
+  );
+}
+
+/** Technical detail, folded: what the AI calls of this quiz cost. */
+function AiCosts({ gen }: { gen: Generation }) {
+  const lines = [
+    gen.cost_usd !== undefined && `Génération du quiz : ${gen.cost_usd.toFixed(3)} $${gen.ms !== undefined ? ` (${Math.round(gen.ms / 1000)} s)` : ""}`,
+    gen.edits_cost_usd && `Modifications par l'IA : ${gen.edits_cost_usd.toFixed(3)} $`,
+    gen.finalize?.cost_usd !== undefined && `Correction des réponses ouvertes : ${gen.finalize.cost_usd.toFixed(3)} $`,
+    gen.exercises_cost_usd && `Exercices : ${gen.exercises_cost_usd.toFixed(3)} $`,
+  ].filter(Boolean) as string[];
+  if (!lines.length) return null;
+  const total = (gen.cost_usd ?? 0) + (gen.edits_cost_usd ?? 0) + (gen.finalize?.cost_usd ?? 0) + (gen.exercises_cost_usd ?? 0);
+  return (
+    <details className="text-xs text-neutral-500 print:hidden">
+      <summary className="cursor-pointer">Coût IA de ce quiz ≈ {total.toFixed(3)} $</summary>
+      <ul className="mt-1 flex flex-col gap-0.5 pl-4">
+        {lines.map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

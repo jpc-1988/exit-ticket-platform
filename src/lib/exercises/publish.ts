@@ -6,6 +6,7 @@ import { buildLessonContext } from "@/lib/ai/lesson-context";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
 import type { createClient } from "@/lib/supabase/server";
+import { errorIndex, type ErrorIndex } from "@/lib/errors";
 import { planExercises, type PlanEntry } from "./plan";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -27,12 +28,13 @@ export type SyncResult = { generated: number; remaining: number; failed: string[
 export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: string): Promise<SyncResult> {
   const { data: session, error } = await admin
     .from("sessions")
-    .select("id, unit_id, slide_from, slide_to, voice_note, settings, objectives, due_at, generation, items(*), objective_scores(*), exercise_sets(id, objective_key, tier, group_key)")
+    .select("id, unit_id, slide_from, slide_to, voice_note, settings, objectives, errors, due_at, generation, items(*), quiz_results(*), exercise_sets(id, objective_key, tier, group_key)")
     .eq("id", sessionId)
     .single();
   if (error || !session) throw new Error("Quiz introuvable.");
 
-  const plan = planExercises(session.objective_scores);
+  const errorsIdx = errorIndex(session.errors, session.items);
+  const plan = planExercises(session.quiz_results, errorsIdx.objective);
   const key = (e: { objective_key: string; tier: string; group_key: string }) => `${e.objective_key}|${e.tier}|${e.group_key}`;
   const existing = new Map(session.exercise_sets.map((s) => [key(s), s.id]));
   const missing = plan.filter((e) => !existing.has(key(e)));
@@ -53,7 +55,7 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
     });
     const { data: responses } = await admin
       .from("responses")
-      .select("item_id, answer")
+      .select("item_id, student_id, answer, score")
       .in("item_id", session.items.map((i) => i.id));
 
     const one = async (entry: PlanEntry) => {
@@ -61,8 +63,9 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
         const res = await generateExerciseSet(ctx, {
           language: settings.language ?? "fr",
           entry,
-          objectiveLabel: objectives.find((o) => o.key === entry.objective_key)?.label ?? entry.objective_key,
-          missed: missedItems(session.items, responses ?? [], entry.objective_key),
+          objectives,
+          errors: entry.errorKeys.map((k) => ({ label: errorsIdx.label(k), objective: errorsIdx.objective(k) })),
+          missed: missedItems(session.items, responses ?? [], entry, errorsIdx),
         });
         usage.push(...res.usage);
         const { data: set, error: insErr } = await admin
@@ -73,7 +76,7 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
             tier: entry.tier,
             group_key: entry.group_key,
             misconception_group: entry.group_key,
-            misconceptions: entry.misconceptions,
+            misconceptions: entry.errorKeys.map((k) => errorsIdx.label(k)),
             mandatory: entry.tier === "not_understood",
             minutes: MINUTES[entry.tier],
             content: res.content as Json,
@@ -150,26 +153,44 @@ async function syncAssignments(
   if (stale.length) await admin.from("assignments").delete().in("id", stale.map((a) => a.id));
 }
 
+/**
+ * The quiz questions this group got wrong most, those tied to the targeted
+ * errors first: what was asked, the right answer, the group's most common
+ * wrong answer.
+ */
 function missedItems(
-  items: { id: string; objective_key: string; type: string; prompt: string; options: Json; correct_option: number | null; rubric: Json; explanation: string | null; excluded: boolean; is_spaced_review: boolean }[],
-  responses: { item_id: string; answer: Json }[],
-  objectiveKey: string,
+  items: { id: string; objective_key: string; type: string; prompt: string; options: Json; correct_option: number | null; rubric: Json; misconceptions: Json; explanation: string | null; excluded: boolean; is_spaced_review: boolean }[],
+  responses: { item_id: string; student_id: string; answer: Json; score: number | null }[],
+  entry: PlanEntry,
+  errorsIdx: ErrorIndex,
 ): MissedItem[] {
+  const group = new Set(entry.studentIds);
   return items
-    .filter((i) => i.objective_key === objectiveKey && !i.excluded && !i.is_spaced_review)
+    .filter((i) => !i.excluded && !i.is_spaced_review)
     .map((i) => {
+      const rs = responses.filter((r) => r.item_id === i.id && group.has(r.student_id));
+      const failure = entry.studentIds.reduce((sum, sid) => sum + 1 - Number(rs.find((r) => r.student_id === sid)?.score ?? 0), 0) / entry.studentIds.length;
       const options = (i.options as string[] | null) ?? [];
       const counts = new Map<number, number>();
-      for (const r of responses.filter((r) => r.item_id === i.id)) {
+      for (const r of rs) {
         const c = (r.answer as { choice?: number }).choice;
         if (c !== undefined && c !== i.correct_option) counts.set(c, (counts.get(c) ?? 0) + 1);
       }
       const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+      const linked = i.type === "mcq" && options.some((_, k) => k !== i.correct_option && entry.errorKeys.includes(errorsIdx.keyOf(i, k) ?? ""));
       return {
-        prompt: i.prompt,
-        correct: i.type === "mcq" ? (options[i.correct_option ?? 0] ?? "") : ((i.rubric as { expected?: string } | null)?.expected ?? ""),
-        explanation: i.explanation ?? "",
-        frequentWrong: top ? options[top[0]] : undefined,
+        item: {
+          prompt: i.prompt,
+          correct: i.type === "mcq" ? (options[i.correct_option ?? 0] ?? "") : ((i.rubric as { expected?: string } | null)?.expected ?? ""),
+          explanation: i.explanation ?? "",
+          frequentWrong: top ? options[top[0]] : undefined,
+        },
+        failure,
+        linked,
       };
-    });
+    })
+    .filter((x) => x.linked || x.failure >= 0.5)
+    .sort((a, b) => Number(b.linked) - Number(a.linked) || b.failure - a.failure)
+    .slice(0, 5)
+    .map((x) => x.item);
 }

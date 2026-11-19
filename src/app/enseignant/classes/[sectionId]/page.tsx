@@ -62,7 +62,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     ...(late ?? []).map((a) => ({
       id: a.id,
       flag: false,
-      text: `${studentName(a.student_id)} : exercice obligatoire (${a.set?.objective_key}) non terminé, échéance passée.`,
+      text: `${studentName(a.student_id)} : exercice obligatoire non terminé, échéance passée${a.set?.session ? ` (quiz du ${new Date(a.set.session.created_at).toLocaleDateString("fr-FR", { timeZone: "America/New_York" })})` : ""}.`,
       href: a.set?.session ? `/enseignant/sessions/${a.set.session.id}` : null,
     })),
   ];

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Button, Notice } from "@/components/ui";
 import { rerunScoring } from "./actions";
 
-export function RerunScoringButton({ sessionId }: { sessionId: string }) {
+export function RerunScoringButton({ sessionId, label = "Relancer la correction" }: { sessionId: string; label?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export function RerunScoringButton({ sessionId }: { sessionId: string }) {
             router.refresh();
           }}
         >
-          {busy ? "Correction en cours…" : "Relancer la correction"}
+          {busy ? "Correction en cours…" : label}
         </Button>
       </div>
       {error && <Notice tone="error">{error}</Notice>}

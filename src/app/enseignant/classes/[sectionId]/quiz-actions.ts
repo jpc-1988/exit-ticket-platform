@@ -121,6 +121,7 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
           status: "ready",
           join_code: String(randomInt(100000, 1000000)),
           objectives: quiz.objectives as Json,
+          errors: quiz.errors as Json,
           generation: generation as Json,
         })
         .eq("id", session.id);

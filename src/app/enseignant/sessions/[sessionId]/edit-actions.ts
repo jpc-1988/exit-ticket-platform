@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Usage } from "@/lib/ai/client";
 import { estimateCostUsd } from "@/lib/ai/cost";
 import { buildLessonContext } from "@/lib/ai/lesson-context";
-import { check, isWellFormed, itemSchema, shuffleOptions, type GeneratedItem, type QuizOptions } from "@/lib/ai/quiz";
+import { check, isWellFormed, itemSchema, shuffleOptions, type GeneratedItem, type QuizError, type QuizOptions } from "@/lib/ai/quiz";
 import { proposalSchema, proposeChanges, regenerateItem, toGenerated, toRow, type Proposal } from "@/lib/ai/quiz-edit";
 import type { Json } from "@/lib/supabase/database.types";
 import { requireTeacher } from "@/lib/teacher";
@@ -21,7 +21,7 @@ async function editableSession(sessionId: string) {
   const { supabase } = await requireTeacher();
   const { data: session } = await supabase
     .from("sessions")
-    .select("id, status, unit_id, slide_from, slide_to, voice_note, settings, objectives, generation, items(*)")
+    .select("id, status, unit_id, slide_from, slide_to, voice_note, settings, objectives, errors, generation, items(*)")
     .eq("id", sessionId)
     .maybeSingle();
   if (!session) throw new Error("Quiz introuvable.");
@@ -30,6 +30,7 @@ async function editableSession(sessionId: string) {
   }
   const items = [...session.items].sort((a, b) => a.position - b.position);
   const objectives = (session.objectives as Objective[]) ?? [];
+  const errors = (session.errors as QuizError[] | null) ?? [];
   const st = (session.settings ?? {}) as { language?: string; difficulty?: QuizOptions["difficulty"]; item_count?: number; short_items?: number; document_ids?: string[] };
   const opts: QuizOptions = {
     language: st.language ?? "fr",
@@ -45,7 +46,7 @@ async function editableSession(sessionId: string) {
       teacherNote: session.voice_note,
       documentIds: st.document_ids ?? [],
     });
-  return { supabase, session, items, objectives, opts, context };
+  return { supabase, session, items, objectives, errors, opts, context };
 }
 
 async function wrap(sessionId: string, fn: () => Promise<EditResult>): Promise<EditResult> {
@@ -82,7 +83,13 @@ async function logUsage(
 
 // ---------------------------------------------------------------- manual edits
 
-const editableItem = itemSchema.extend({ is_spaced_review: z.boolean().default(false) });
+const editableItem = itemSchema.extend({
+  is_spaced_review: z.boolean().default(false),
+  // Teacher edits keep the distractor's error key when there is one.
+  misconceptions: z
+    .array(z.object({ option: z.number().int(), misconception: z.string(), error_key: z.string().default("") }))
+    .optional(),
+});
 
 function validate(item: GeneratedItem, objectives: Objective[]) {
   if (!isWellFormed(item, new Set(objectives.map((o) => o.key)))) {
@@ -162,12 +169,12 @@ export async function verifyItems(sessionId: string): Promise<EditResult> {
 
 export async function regenerateOne(sessionId: string, itemId: string, instruction?: string): Promise<EditResult> {
   return wrap(sessionId, async () => {
-    const { supabase, session, items, objectives, opts, context } = await editableSession(sessionId);
+    const { supabase, session, items, objectives, errors, opts, context } = await editableSession(sessionId);
     const index = items.findIndex((i) => i.id === itemId);
     if (index < 0) return { ok: false, error: "Question introuvable." };
     const ctx = await context();
     const usage: Usage[] = [];
-    const { item, usage: u } = await regenerateItem(ctx, opts, objectives, items.map(toGenerated), index, instruction?.slice(0, 1000));
+    const { item, usage: u } = await regenerateItem(ctx, opts, objectives, errors, items.map(toGenerated), index, instruction?.slice(0, 1000));
     usage.push(u);
     if (validate(item, objectives)) throw new Error("La nouvelle question est incomplète, réessayez.");
     const [verdict] = await check(ctx, [item], usage, opts.language);
@@ -185,8 +192,8 @@ export type ProposalResult = { ok: true; proposal: Proposal } | { ok: false; err
 export async function askForChanges(sessionId: string, instruction: string): Promise<ProposalResult> {
   if (!instruction.trim()) return { ok: false, error: "Écrivez ce que vous voulez changer." };
   try {
-    const { supabase, session, items, objectives, opts, context } = await editableSession(sessionId);
-    const { proposal, usage } = await proposeChanges(await context(), opts, objectives, items.map(toGenerated), instruction.slice(0, 2000));
+    const { supabase, session, items, objectives, errors, opts, context } = await editableSession(sessionId);
+    const { proposal, usage } = await proposeChanges(await context(), opts, objectives, errors, items.map(toGenerated), instruction.slice(0, 2000));
     await logUsage(supabase, session, [usage]);
     return { ok: true, proposal };
   } catch (e) {

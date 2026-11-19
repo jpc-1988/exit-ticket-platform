@@ -4,7 +4,7 @@ import type { Json, Tables } from "@/lib/supabase/database.types";
 import { generateObject, itemBudget, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
-import { generationSystem, itemSchema, type GeneratedItem, type QuizOptions } from "./quiz";
+import { generationSystem, itemSchema, keepKnownErrors, type GeneratedItem, type QuizError, type QuizOptions } from "./quiz";
 
 type Objective = { key: string; label: string };
 type Item = Tables<"items">;
@@ -17,7 +17,10 @@ export function toGenerated(it: Item): GeneratedItem {
     prompt: it.prompt,
     options: (it.options as string[] | null) ?? undefined,
     correct_option: it.correct_option ?? undefined,
-    misconceptions: (it.misconceptions as { option: number; misconception: string }[] | null) ?? undefined,
+    misconceptions: ((it.misconceptions as { option: number; misconception: string; error_key?: string }[] | null) ?? undefined)?.map((m) => ({
+      ...m,
+      error_key: m.error_key ?? "",
+    })),
     rubric: (it.rubric as GeneratedItem["rubric"]) ?? undefined,
     explanation: it.explanation ?? "",
     source_slides: it.source_slides,
@@ -41,8 +44,8 @@ export function toRow(it: GeneratedItem) {
   };
 }
 
-function listing(objectives: Objective[], items: GeneratedItem[]) {
-  return `Objectives: ${JSON.stringify(objectives)}\n\nCurrent items (position: item):\n${items
+function listing(objectives: Objective[], errors: QuizError[], items: GeneratedItem[]) {
+  return `Objectives: ${JSON.stringify(objectives)}\n\nError catalogue (use these error_key values for wrong options; use "" if none fits): ${JSON.stringify(errors)}\n\nCurrent items (position: item):\n${items
     .map((it, i) => `${i + 1}: ${JSON.stringify(it)}`)
     .join("\n")}`;
 }
@@ -56,6 +59,7 @@ export async function regenerateItem(
   ctx: LessonContext,
   opts: QuizOptions,
   objectives: Objective[],
+  errors: QuizError[],
   items: GeneratedItem[],
   index: number,
   instruction: string | undefined,
@@ -68,7 +72,7 @@ export async function regenerateItem(
       ...ctx.blocks,
       {
         type: "text",
-        text: `${listing(objectives, items)}
+        text: `${listing(objectives, errors, items)}
 
 Rewrite item ${index + 1} only. Keep objective "${target.objective_key}" and type "${target.type}" unless the teacher's request says otherwise; do not duplicate another item.
 ${instruction?.trim() ? `Teacher's request: ${instruction.trim()}` : "No specific request: write a better, different item for the same objective."}
@@ -78,7 +82,7 @@ Return a single item.`,
     schema: oneItemSchema,
     maxTokens: itemBudget(1),
   });
-  return { item: data.item, usage };
+  return { item: keepKnownErrors(data.item, errors), usage };
 }
 
 // ---------------------------------------------------------------- whole-quiz instruction
@@ -105,6 +109,7 @@ export async function proposeChanges(
   ctx: LessonContext,
   opts: QuizOptions,
   objectives: Objective[],
+  errors: QuizError[],
   items: GeneratedItem[],
   instruction: string,
 ): Promise<{ proposal: Proposal; usage: Usage }> {
@@ -112,13 +117,16 @@ export async function proposeChanges(
     model: MODELS.design,
     system: `${generationSystem({ ...opts, count: items.length, shortCount: items.filter((i) => i.type === "short").length }, ctx.gradeLevel, ctx.from > 1)}
 
-You are now EDITING an existing exit ticket at the teacher's request. Change only what the request asks for; leave every other item untouched (do not list it). Use the existing objective keys. Every new or updated item follows all the rules above.`,
+You are now EDITING an existing exit ticket at the teacher's request. Change only what the request asks for; leave every other item untouched (do not list it). Use the existing objective keys and error keys. A new or changed item must not give away the answer of another item. Every new or updated item follows all the rules above.`,
     content: [
       ...ctx.blocks,
-      { type: "text", text: `${listing(objectives, items)}\n\nTeacher's request: ${instruction.trim()}` },
+      { type: "text", text: `${listing(objectives, errors, items)}\n\nTeacher's request: ${instruction.trim()}` },
     ],
     schema: proposalSchema,
     maxTokens: itemBudget(items.length),
   });
-  return { proposal: data, usage };
+  return {
+    proposal: { ...data, changes: data.changes.map((c) => (c.item ? { ...c, item: keepKnownErrors(c.item, errors) } : c)) },
+    usage,
+  };
 }

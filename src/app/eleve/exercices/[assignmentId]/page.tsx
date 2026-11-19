@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ExerciseContent } from "@/lib/ai/exercises";
+import { errorIndex } from "@/lib/errors";
 import { isRtl } from "@/lib/i18n/languages";
 import { requireStudent } from "@/lib/student";
 import { ExerciseRunner, type QuizReviewItem } from "./exercise-runner";
@@ -19,7 +20,7 @@ export default async function ExercisePage({ params }: { params: Promise<{ assig
 
   const { data: a } = await admin
     .from("assignments")
-    .select("id, student_id, status, round, answers, release_at, set:exercise_sets(objective_key, mandatory, minutes, content, session:sessions(id, settings, items(id, objective_key, type, prompt, options, correct_option, rubric, explanation, excluded, is_spaced_review)))")
+    .select("id, student_id, status, round, answers, release_at, set:exercise_sets(objective_key, group_key, mandatory, minutes, content, session:sessions(id, settings, errors, items(id, objective_key, type, prompt, options, correct_option, rubric, misconceptions, explanation, excluded, is_spaced_review)))")
     .eq("id", assignmentId)
     .maybeSingle();
   if (!a || a.student_id !== student.id || !a.set || new Date(a.release_at) > new Date()) notFound();
@@ -40,20 +41,29 @@ export default async function ExercisePage({ params }: { params: Promise<{ assig
   const content = a.set.content as ExerciseContent;
   const round = content.rounds[a.round - 1] ?? content.rounds[0];
 
-  // "Back to the quiz": this student's missed questions on the objective,
-  // with the right answer and the explanation written at generation time.
+  // "Back to the quiz": this student's missed questions, those tied to the
+  // practice's target first, with the right answer and the explanation
+  // written at generation time.
   let review: QuizReviewItem[] = [];
   if (a.round === 1 && a.set.session) {
-    const objectiveItems = a.set.session.items.filter(
-      (i) => i.objective_key === a.set!.objective_key && !i.excluded && !i.is_spaced_review,
-    );
+    const set = a.set;
+    const quizItems = set.session!.items.filter((i) => !i.excluded && !i.is_spaced_review);
+    const idx = errorIndex(set.session!.errors, quizItems);
     const { data: responses } = await admin
       .from("responses")
-      .select("item_id, score")
+      .select("item_id, score, answer, error_key")
       .eq("student_id", student.id)
-      .in("item_id", objectiveItems.map((i) => i.id));
-    review = objectiveItems
-      .filter((i) => Number(responses?.find((r) => r.item_id === i.id)?.score ?? 0) < 1)
+      .in("item_id", quizItems.map((i) => i.id));
+    const responseOf = (id: string) => responses?.find((r) => r.item_id === id);
+    const targeted = (i: (typeof quizItems)[number]) => {
+      const r = responseOf(i.id);
+      const key = i.type === "mcq" ? idx.keyOf(i, (r?.answer as { choice?: number } | undefined)?.choice ?? -1) : r?.error_key;
+      return key === set.group_key || i.objective_key === set.objective_key;
+    };
+    review = quizItems
+      .filter((i) => Number(responseOf(i.id)?.score ?? 0) < 1)
+      .sort((x, y) => Number(targeted(y)) - Number(targeted(x)))
+      .slice(0, 4)
       .map((i) => ({
         prompt: i.prompt,
         answer:

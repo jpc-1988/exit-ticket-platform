@@ -4,12 +4,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, Notice } from "@/components/ui";
 import type { ExerciseContent } from "@/lib/ai/exercises";
-import { publishExercises, setTier } from "./actions";
+import { publishExercises } from "./actions";
 
 export type PanelSet = {
   id: string;
   objective_key: string;
-  objective_label: string;
+  /** Undefined for a set covering several objectives. */
+  objective_label?: string;
   tier: "fragile" | "not_understood";
   group_key: string;
   misconceptions: string[];
@@ -31,16 +32,18 @@ export function ExercisesPanel({
   status,
   error,
   dueAt,
-  costUsd,
-  sets,
+  sets: allSets,
 }: {
   sessionId: string;
   status: string | null;
   error: string | null;
   dueAt: string | null;
-  costUsd?: number;
   sets: PanelSet[];
 }) {
+  // Sets left without students (levels changed) are kept but not shown.
+  const sets = allSets
+    .filter((s) => s.students.length)
+    .sort((a, b) => Number(b.tier === "not_understood") - Number(a.tier === "not_understood") || b.students.length - a.students.length);
   const router = useRouter();
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -91,7 +94,6 @@ export function ExercisesPanel({
       <p className="text-sm text-neutral-600">
         Publiés dès la clôture. {due ? `Exercices obligatoires à rendre pour ${due}.` : "Pas d'échéance fixée."}
         {assigned > 0 && ` ${completed}/${assigned} terminés.`}
-        {costUsd !== undefined && costUsd > 0 && ` Génération ≈ ${costUsd.toFixed(3)} $.`}
       </p>
 
       {running && <Notice tone="info">{message ?? "Rédaction des exercices par groupe d'erreurs (≈ 1 à 2 minutes par lot)…"}</Notice>}
@@ -109,7 +111,7 @@ export function ExercisesPanel({
         </div>
       )}
       {!running && sets.length === 0 && status === "done" && (
-        <p className="text-sm text-neutral-600">Tous les élèves ont acquis les objectifs : aucun exercice nécessaire.</p>
+        <p className="text-sm text-neutral-600">Tous les élèves ont acquis la leçon : aucun exercice nécessaire.</p>
       )}
 
       <ul className="flex flex-col gap-3">
@@ -117,7 +119,11 @@ export function ExercisesPanel({
           <li key={s.id} className="rounded-md border border-neutral-200 p-4 text-sm">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="font-medium">
-                <span className="mr-2 font-mono text-xs text-neutral-400">{s.objective_key}</span>
+                {s.objective_label && (
+                  <span className="mr-2 font-mono text-xs text-neutral-400" title={s.objective_label}>
+                    {s.objective_key}
+                  </span>
+                )}
                 {s.content.rounds[0]?.title}
               </p>
               <span className={`rounded px-2 py-0.5 text-xs ${s.tier === "fragile" ? "bg-amber-50 text-amber-800" : "bg-red-50 text-red-800"}`}>
@@ -125,7 +131,11 @@ export function ExercisesPanel({
               </span>
             </div>
             <p className="mt-1 text-neutral-600">
-              {s.misconceptions.length ? `Cible : ${s.misconceptions.join(" ; ")}` : "Erreurs variées sur cet objectif"}
+              {s.group_key === "plusieurs"
+                ? s.misconceptions.length
+                  ? `Erreurs variées, surtout : ${s.misconceptions.join(" ; ")}`
+                  : "Erreurs variées : reprise de l'idée centrale de la leçon"
+                : `Cible : ${s.misconceptions.join(" ; ")}`}
             </p>
             {s.checker_passed === false && <p className="mt-1 text-xs text-amber-800">Signalé par le vérificateur : {s.checker_note}</p>}
             <ul className="mt-2 flex flex-wrap gap-2">
@@ -189,47 +199,5 @@ export function ExercisesPanel({
         ))}
       </ul>
     </div>
-  );
-}
-
-/** Teacher override of one student's level on one objective; practice follows. */
-export function TierSelect({
-  sessionId,
-  studentId,
-  objectiveKey,
-  value,
-  computed,
-  score,
-}: {
-  sessionId: string;
-  studentId: string;
-  objectiveKey: string;
-  value: "passed" | "fragile" | "not_understood";
-  computed: "passed" | "fragile" | "not_understood";
-  score: number;
-}) {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const tone = value === "passed" ? "bg-green-50 text-green-800" : value === "fragile" ? "bg-amber-50 text-amber-800" : "bg-red-50 text-red-800";
-  return (
-    <label className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${tone}`}>
-      <select
-        value={value}
-        disabled={busy}
-        aria-label="Niveau"
-        className="bg-transparent"
-        onChange={async (e) => {
-          setBusy(true);
-          await setTier(sessionId, studentId, objectiveKey, e.target.value as typeof value).catch(() => null);
-          setBusy(false);
-          router.refresh();
-        }}
-      >
-        <option value="passed">Acquis</option>
-        <option value="fragile">Fragile</option>
-        <option value="not_understood">Non acquis</option>
-      </select>
-      <span>· {Math.round(score)} %{value !== computed ? " · modifié" : ""}{busy ? " …" : ""}</span>
-    </label>
   );
 }

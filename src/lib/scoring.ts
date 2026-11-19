@@ -4,12 +4,12 @@ import { generateObject, type Usage } from "@/lib/ai/client";
 import { estimateCostUsd } from "@/lib/ai/cost";
 import { MODELS } from "@/lib/ai/models";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { errorIndex, rankKeys, type CatalogueError } from "@/lib/errors";
 import type { Enums, Json, TablesInsert } from "@/lib/supabase/database.types";
 
 type Admin = ReturnType<typeof createAdminClient>;
 type Tier = Enums<"tier">;
 type Rubric = { expected: string; full_credit: string; partial_credit: string };
-type Misconception = { option: number; misconception: string };
 
 /** Minimum respondents before item analysis may exclude an item. */
 export const ITEM_ANALYSIS_MIN_N = 15;
@@ -26,13 +26,16 @@ export type FinalizeSummary = {
  * 1. grade short answers against their rubric (model, pseudonymous ids only);
  * 2. count unanswered items as 0 for students who took the quiz;
  * 3. item analysis: exclude items that strong students miss;
- * 4. per-objective scores, tiers and misconception groups (deterministic code).
+ * 4. the error behind each wrong answer (catalogue keys);
+ * 5. each student's level on the whole quiz, and their errors ranked;
+ * 6. per-objective scores for the class report.
+ * Steps 2–6 are deterministic code.
  * Absent students and students who never joined get no scores at all.
  */
 export async function finalizeSession(admin: Admin, sessionId: string): Promise<FinalizeSummary> {
   const { data: session, error } = await admin
     .from("sessions")
-    .select("id, generation, section:sections(passed_threshold, fragile_threshold, course:courses(teacher_id)), items(*), submissions(student_id)")
+    .select("id, generation, errors, section:sections(passed_threshold, fragile_threshold, course:courses(teacher_id)), items(*), submissions(student_id)")
     .eq("id", sessionId)
     .single();
   if (error || !session?.section?.course) throw new Error("Quiz introuvable.");
@@ -45,11 +48,12 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
 
   const participants = session.submissions.map((s) => s.student_id);
   const items = [...session.items].sort((a, b) => a.position - b.position);
+  const errorsIdx = errorIndex(session.errors, items);
   const usage: Usage[] = [];
 
   const { data: responseRows } = await admin
     .from("responses")
-    .select("item_id, student_id, answer, score, graded_by")
+    .select("item_id, student_id, answer, score, graded_by, error_key")
     .in("item_id", items.map((i) => i.id));
   const responses = responseRows ?? [];
 
@@ -62,19 +66,30 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
     for (const r of empty) {
       r.score = 0;
       r.graded_by = "model";
+      r.error_key = null;
     }
     if (filled.length) {
-      const scores = await gradeShortAnswers(item.prompt, item.rubric as Rubric, filled.map((r) => ({ id: r.student_id, text: (r.answer as { text: string }).text })), usage);
+      // Errors of this item's objective first; the grader may use any key of the catalogue.
+      const catalogue = [...errorsIdx.catalogue].sort((a, b) => Number(b.objective_key === item.objective_key) - Number(a.objective_key === item.objective_key));
+      const grades = await gradeShortAnswers(
+        item.prompt,
+        item.rubric as Rubric,
+        catalogue,
+        filled.map((r) => ({ id: r.student_id, text: (r.answer as { text: string }).text })),
+        usage,
+      );
       for (const r of filled) {
-        r.score = scores.get(r.student_id) ?? 0;
+        const g = grades.get(r.student_id);
+        r.score = g?.score ?? 0;
         r.graded_by = "model";
+        r.error_key = g && g.score < 1 && g.error_key && errorsIdx.isKnown(g.error_key) ? g.error_key : null;
       }
       graded += filled.length;
     }
     const updates = [...empty, ...filled];
     if (updates.length) {
       const { error: upErr } = await admin.from("responses").upsert(
-        updates.map((r) => ({ item_id: r.item_id, student_id: r.student_id, answer: r.answer, score: r.score, graded_by: r.graded_by })),
+        updates.map((r) => ({ item_id: r.item_id, student_id: r.student_id, answer: r.answer, score: r.score, graded_by: r.graded_by, error_key: r.error_key })),
         { onConflict: "item_id,student_id" },
       );
       if (upErr) throw new Error(upErr.message);
@@ -115,22 +130,65 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
     }
   }
 
-  // ---- 4. objective scores and tiers
+  // ---- 4. errors behind each wrong answer (catalogue keys)
   const scored = todays.filter((i) => !i.excluded);
+  const errorsOf = (studentId: string, its: typeof scored) => {
+    const counts = new Map<string, number>();
+    for (const item of its) {
+      const r = responses.find((x) => x.item_id === item.id && x.student_id === studentId);
+      if (!r) continue;
+      let key: string | null = null;
+      if (item.type === "mcq") {
+        const choice = (r.answer as { choice?: number }).choice;
+        if (choice !== undefined && choice !== item.correct_option) key = errorsIdx.keyOf(item, choice);
+      } else if (Number(r.score ?? 0) < 1) {
+        key = r.error_key ?? null;
+      }
+      if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  };
+  const classCounts = new Map<string, number>();
+  for (const sid of participants) {
+    for (const [k, n] of errorsOf(sid, scored)) classCounts.set(k, (classCounts.get(k) ?? 0) + n);
+  }
+  const tierFor = (pct: number): Tier =>
+    pct >= course.passed_threshold ? "passed" : pct >= course.fragile_threshold ? "fragile" : "not_understood";
+
+  // ---- 5. the level: whole quiz (2 items per objective are too few to classify a student)
+  const results: TablesInsert<"quiz_results">[] = participants.map((studentId) => {
+    const correct = scored.reduce((sum, i) => sum + score(i.id, studentId), 0);
+    const pct = scored.length ? (correct / scored.length) * 100 : 0;
+    return {
+      session_id: sessionId,
+      student_id: studentId,
+      score_pct: Math.round(pct * 100) / 100,
+      correct,
+      total: scored.length,
+      tier: tierFor(pct),
+      errors: rankKeys(errorsOf(studentId, scored), classCounts),
+    };
+  });
+  if (results.length) {
+    // tier_override is not in the payload, so a teacher's override survives a re-run.
+    const { error: qrErr } = await admin.from("quiz_results").upsert(results, { onConflict: "session_id,student_id" });
+    if (qrErr) throw new Error(qrErr.message);
+  }
+
+  // ---- 6. per objective: for the class report only (not used to classify students)
   const objectiveKeys = [...new Set(scored.map((i) => i.objective_key))];
   const rows: TablesInsert<"objective_scores">[] = [];
   for (const studentId of participants) {
     for (const key of objectiveKeys) {
       const objItems = scored.filter((i) => i.objective_key === key);
       const pct = (objItems.reduce((s, i) => s + score(i.id, studentId), 0) / objItems.length) * 100;
-      const tier: Tier = pct >= course.passed_threshold ? "passed" : pct >= course.fragile_threshold ? "fragile" : "not_understood";
       rows.push({
         session_id: sessionId,
         student_id: studentId,
         objective_key: key,
         score_pct: Math.round(pct * 100) / 100,
-        tier,
-        misconception_group: tier === "passed" ? null : dominantMisconception(objItems, studentId, responses),
+        tier: tierFor(pct),
+        misconception_group: rankKeys(errorsOf(studentId, objItems), classCounts)[0] ?? null,
       });
     }
   }
@@ -174,29 +232,12 @@ function discrimination(
   };
 }
 
-/** The misconception behind most of this student's wrong MCQ choices on this objective. */
-function dominantMisconception(
-  items: { id: string; type: string; correct_option: number | null; misconceptions: Json }[],
-  studentId: string,
-  responses: { item_id: string; student_id: string; answer: Json }[],
-) {
-  const counts = new Map<string, number>();
-  for (const item of items.filter((i) => i.type === "mcq")) {
-    const r = responses.find((x) => x.item_id === item.id && x.student_id === studentId);
-    const choice = (r?.answer as { choice?: number } | undefined)?.choice;
-    if (choice === undefined || choice === item.correct_option) continue;
-    const m = ((item.misconceptions as Misconception[] | null) ?? []).find((x) => x.option === choice)?.misconception;
-    if (m) counts.set(m, (counts.get(m) ?? 0) + 1);
-  }
-  const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
-  return best ? best[0] : "général";
-}
-
 const gradeSchema = z.object({
   grades: z.array(
     z.object({
       id: z.string(),
       score: z.enum(["0", "0.5", "1"]).describe('"1" full credit, "0.5" partial credit, "0" no credit.'),
+      error_key: z.string().describe('If the score is below "1": key of the catalogue error the answer shows, or "" if none clearly fits.'),
     }),
   ),
 });
@@ -204,22 +245,23 @@ const gradeSchema = z.object({
 async function gradeShortAnswers(
   prompt: string,
   rubric: Rubric,
+  catalogue: CatalogueError[],
   answers: { id: string; text: string }[],
   usage: Usage[],
 ) {
   // Answers are keyed by pseudonymous student ids; no names reach the model.
   const { data, usage: u } = await generateObject({
     model: MODELS.fast,
-    system: `You grade short answers written by middle-school students (in their working language) against a rubric. Be fair and consistent: judge understanding, not spelling or style. Give "1" for full credit, "0.5" for partial credit, "0" otherwise, exactly as the rubric defines. Grade every answer, using its id.`,
+    system: `You grade short answers written by middle-school students (in their working language) against a rubric. Be fair and consistent: judge understanding, not spelling or style. Give "1" for full credit, "0.5" for partial credit, "0" otherwise, exactly as the rubric defines. Grade every answer, using its id. For an answer below full credit, also say which error of the catalogue it shows (its key), only if the answer clearly expresses that wrong idea; otherwise "" (e.g. empty, vague or off-topic answers).`,
     content: [
       {
         type: "text",
-        text: `Question: ${prompt}\nExpected: ${rubric.expected}\nFull credit: ${rubric.full_credit}\nPartial credit: ${rubric.partial_credit}\n\nAnswers:\n${answers.map((a) => `- id=${a.id}: ${JSON.stringify(a.text.slice(0, 1500))}`).join("\n")}`,
+        text: `Question: ${prompt}\nExpected: ${rubric.expected}\nFull credit: ${rubric.full_credit}\nPartial credit: ${rubric.partial_credit}\n\nError catalogue:\n${catalogue.map((e) => `- ${e.key}: ${e.label}`).join("\n") || "(none: always use \"\")"}\n\nAnswers:\n${answers.map((a) => `- id=${a.id}: ${JSON.stringify(a.text.slice(0, 1500))}`).join("\n")}`,
       },
     ],
     schema: gradeSchema,
     maxTokens: 4000,
   });
   usage.push(u);
-  return new Map(data.grades.map((g) => [g.id, Number(g.score)]));
+  return new Map(data.grades.map((g) => [g.id, { score: Number(g.score), error_key: g.error_key }]));
 }

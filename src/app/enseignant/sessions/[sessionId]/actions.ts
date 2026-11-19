@@ -74,29 +74,26 @@ export async function publishExercises(sessionId: string): Promise<PublishResult
   }
 }
 
-/** Move a student to another level on one objective; practice follows. */
+/** Move a student to another level for this quiz; practice follows. */
 export async function setTier(
   sessionId: string,
   studentId: string,
-  objectiveKey: string,
   tier: "passed" | "fragile" | "not_understood",
 ): Promise<PublishResult> {
   const { supabase, session } = await ownedSession(sessionId);
   if (session.status !== "closed") return { ok: false, error: "Le quiz n'est pas clos." };
   const { data: row } = await supabase
-    .from("objective_scores")
+    .from("quiz_results")
     .select("tier")
     .eq("session_id", sessionId)
     .eq("student_id", studentId)
-    .eq("objective_key", objectiveKey)
     .maybeSingle();
-  if (!row) return { ok: false, error: "Score introuvable." };
+  if (!row) return { ok: false, error: "Résultat introuvable." };
   await supabase
-    .from("objective_scores")
+    .from("quiz_results")
     .update({ tier_override: tier === row.tier ? null : tier })
     .eq("session_id", sessionId)
-    .eq("student_id", studentId)
-    .eq("objective_key", objectiveKey);
+    .eq("student_id", studentId);
   return publishExercises(sessionId);
 }
 
@@ -106,7 +103,8 @@ export async function rerunScoring(sessionId: string): Promise<CloseResult> {
   if (session.status !== "closed") return { ok: false, error: "Le quiz n'est pas clos." };
   try {
     await finalizeSession(createAdminClient(), sessionId);
-    await supabase.from("sessions").update({ error: null }).eq("id", sessionId);
+    // Levels may have changed: practice is brought back in line (the panel resumes publishing).
+    await supabase.from("sessions").update({ error: null, exercises_status: "pending", exercises_error: null }).eq("id", sessionId);
   } catch (e) {
     console.error(e);
     return { ok: false, error: e instanceof Error ? e.message : "Correction impossible." };
@@ -211,6 +209,7 @@ export async function duplicateSession(sessionId: string, targetSectionId: strin
         voice_note: source.voice_note,
         duration_seconds: source.duration_seconds,
         objectives: source.objectives,
+        errors: source.errors,
         settings: source.settings,
         generation: { duplicated_from: source.id } as Json,
         status: "ready",

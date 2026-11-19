@@ -8,6 +8,12 @@ import { MODELS } from "./models";
 
 // ---------------------------------------------------------------- schemas
 
+const errorSchema = z.object({
+  key: z.string().describe('Short key: "e1", "e2", …'),
+  label: z.string().describe("The wrong idea, in French, for the teacher: what the student believes and why it is wrong, in one sentence."),
+  objective_key: z.string().describe("The objective this error mostly concerns."),
+});
+
 const objectiveSchema = z.object({
   key: z.string().describe('Short key: "o1", "o2", …'),
   label: z.string().describe("The learning objective, in French (for the teacher), from the student's point of view."),
@@ -20,9 +26,15 @@ export const itemSchema = z.object({
   options: z.array(z.string()).optional().describe("mcq only: exactly 4 options, in the students' language, no letters."),
   correct_option: z.number().int().optional().describe("mcq only: 0-based index of the single correct option."),
   misconceptions: z
-    .array(z.object({ option: z.number().int(), misconception: z.string() }))
+    .array(
+      z.object({
+        option: z.number().int(),
+        misconception: z.string().describe("What choosing this option reveals, in French, for the teacher."),
+        error_key: z.string().describe("Key of the catalogue error this option reflects."),
+      }),
+    )
     .optional()
-    .describe("mcq only: for EACH wrong option, the misconception that choosing it reveals (in French, for the teacher)."),
+    .describe("mcq only: one entry for EACH wrong option."),
   rubric: z
     .object({
       expected: z.string().describe("What a complete answer says."),
@@ -38,8 +50,11 @@ export const itemSchema = z.object({
 
 const quizSchema = z.object({
   objectives: z.array(objectiveSchema),
+  errors: z.array(errorSchema),
   items: z.array(itemSchema),
 });
+
+export type QuizError = z.infer<typeof errorSchema>;
 
 export type GeneratedItem = z.infer<typeof itemSchema>;
 export type GeneratedQuiz = z.infer<typeof quizSchema>;
@@ -85,22 +100,24 @@ export function generationSystem(
 
 You receive the slides covered today (as PDF pages: read the images, maps, documents and charts too), their text, the teacher's speaker notes, video transcripts, and sometimes a note about how today's class actually went.
 
-Goal: find out what each student understood of TODAY's lesson, objective by objective, so the right students get targeted practice. This is formative and ungraded.
+Goal: find out what each student understood of TODAY's lesson and which wrong ideas they hold, so the right students get practice aimed at their errors. This is formative and ungraded.
 
 Difficulty requested — ${DIFFICULTY[opts.difficulty]}
 
 Produce:
 1. 2–4 learning objectives for today's lesson. Infer them from the slides and, above all, from the teacher's notes, which reveal the real intent ("objectif réel : …"). Objectives are about understanding (causes, meaning, comparison, change over time, reading a source), not about trivia.
-2. Exactly ${opts.count} items, spread across the objectives (at least 2 per objective when possible):
+2. An error catalogue: 3–8 wrong ideas a ${grade} student might really hold about today's lesson, each with a key ("e1", "e2", …), a label (French) and the objective it concerns. These are the errors practice will target, so make them distinct from one another: one wrong idea per entry, never two wordings of the same idea.
+3. Exactly ${opts.count} items, spread across the objectives:
    - exactly ${mcqCount} multiple choice ("mcq") and exactly ${opts.shortCount} short-answer ("short", 1–2 sentence answers);
    ${hasEarlier ? "- 1 item (at most 2) of spaced review on earlier slides of the unit, marked is_spaced_review = true;" : "- no spaced review (this is the first lesson of the unit);"}
    - items test understanding, not memorized wording or dates for their own sake;
    - every item is answerable from today's content alone (or earlier slides for spaced review). If the teacher's note says something was not covered, do not ask about it;
-   - never ask about a video that has no transcript, nor about classroom logistics found in the notes (timing, materials, instructions to the teacher).
+   - never ask about a video that has no transcript, nor about classroom logistics found in the notes (timing, materials, instructions to the teacher);
+   - items are independent: no item may give away, hint at or presuppose the answer of another item (read the whole set as a student would, in order).
 
 Multiple choice rules:
 - exactly 4 options, one and only one defensible correct answer;
-- each wrong option is a plausible misconception a ${grade} student might really hold, not a joke; record it in "misconceptions" for every wrong option;
+- each wrong option is a plausible misconception a ${grade} student might really hold, not a joke; record it in "misconceptions" for every wrong option, with the error_key of the catalogue error it reflects. Wrong options of different items that express the same wrong idea MUST share the same error_key: that is what lets students with the same error practise together;
 - options of similar length and form; no "all/none of the above"; no negative questions;
 - do not reuse the exact wording of a slide as the correct option.
 
@@ -108,7 +125,7 @@ Short-answer rules: the rubric says what full credit and half credit look like, 
 
 Languages:
 - student-facing text (prompt, options, explanation): clear ${lang} suited to the age group, short sentences. If the slides are in another language, translate the ideas faithfully; keep proper nouns and quoted source titles as is.
-- teacher-facing text (objective labels, misconceptions, rubric): French.`;
+- teacher-facing text (objective labels, error labels, misconceptions, rubric): French.`;
 }
 
 function checkerSystem(language: string) {
@@ -121,13 +138,15 @@ For EACH item decide ok = true only if ALL of these hold:
 3. Short answer: the rubric makes grading unambiguous.
 4. Clear, correct, age-appropriate ${lang}; no trick wording; no negative question.
 5. Not about a video without transcript, nor about classroom logistics.
-If not ok, state the precise problem. Be strict on 1 and 2: an arguable distractor is a failure.`;
+6. Independent: its answer is not given away, hinted at or presupposed by the wording of ANY other item in the list (e.g. one question names the right answer of another). When two items conflict this way, fail the later one.
+If not ok, state the precise problem. Be strict on 1, 2 and 6: an arguable distractor is a failure.`;
 }
 
 // ---------------------------------------------------------------- pipeline
 
 export type QuizResult = {
   objectives: GeneratedQuiz["objectives"];
+  errors: QuizError[];
   items: (GeneratedItem & { checker_passed: boolean; checker_note?: string })[];
   usage: Usage[];
   dropped: number;
@@ -156,6 +175,7 @@ export async function generateQuiz(ctx: LessonContext, opts: QuizOptions): Promi
 
   const objectives = first.data.objectives;
   const keys = new Set(objectives.map((o) => o.key));
+  let errors = cleanErrors(first.data.errors, keys);
   let items = first.data.items.filter((it) => isWellFormed(it, keys)).slice(0, itemCount);
 
   // ---- check
@@ -176,9 +196,12 @@ export async function generateQuiz(ctx: LessonContext, opts: QuizOptions): Promi
         {
           type: "text",
           text: `A reviewer rejected some items of today's exit ticket. Objectives (keep these keys): ${JSON.stringify(objectives)}.
+Error catalogue (reuse these keys; return it unchanged, you may append new errors): ${JSON.stringify(errors)}.
+Items that stay (the replacements must not give away their answers, nor theirs yours):
+${items.filter((_, i) => !failing.some((v) => v.index === i)).map((it) => `- ${it.prompt}`).join("\n")}
 Rejected items and reasons:
 ${failing.map((v) => `- ${JSON.stringify(items[v.index])}\n  Problem: ${v.problem ?? "unspecified"}`).join("\n")}
-Write ${failing.length} replacement item(s), one per rejected item, same objective and type, fixing the problem. Return the same objectives unchanged.`,
+Write ${failing.length} replacement item(s), one per rejected item, same objective and type, fixing the problem. Return the same objectives and the error catalogue.`,
         },
       ],
       schema: quizSchema,
@@ -187,6 +210,7 @@ Write ${failing.length} replacement item(s), one per rejected item, same objecti
       toolDescription: "Save the objectives and the replacement items.",
     });
     usage.push(replacement.usage);
+    errors = cleanErrors([...errors, ...replacement.data.errors.filter((e) => !errors.some((x) => x.key === e.key))], keys);
     const fresh = replacement.data.items.filter((it) => isWellFormed(it, keys));
     const failingIdx = failing.map((v) => v.index);
     items = items.map((it, i) => {
@@ -212,7 +236,22 @@ Write ${failing.length} replacement item(s), one per rejected item, same objecti
     result.push({ ...shuffleOptions(it), checker_passed: ok, checker_note: ok ? undefined : v?.problem });
   });
 
-  return { objectives, items: result, usage, dropped };
+  return { objectives, errors, items: result.map((it) => keepKnownErrors(it, errors)), usage, dropped };
+}
+
+/** Unique keys, known objectives. */
+function cleanErrors(errors: QuizError[], objectiveKeys: Set<string>) {
+  const seen = new Set<string>();
+  return errors.filter((e) => e.key.trim() && e.label.trim() && !seen.has(e.key) && seen.add(e.key) && objectiveKeys.has(e.objective_key));
+}
+
+/** A distractor pointing to an unknown error falls back to its own text (scoring does the same). */
+export function keepKnownErrors<T extends GeneratedItem>(it: T, errors: QuizError[]): T {
+  if (!it.misconceptions) return it;
+  return {
+    ...it,
+    misconceptions: it.misconceptions.map((m) => (errors.some((e) => e.key === m.error_key) ? m : { option: m.option, misconception: m.misconception, error_key: "" })),
+  };
 }
 
 export async function check(ctx: LessonContext, items: GeneratedItem[], usage: Usage[], language: string) {
@@ -269,6 +308,6 @@ export function shuffleOptions(it: GeneratedItem): GeneratedItem {
     correct_option: newIndex(it.correct_option!),
     misconceptions: (it.misconceptions ?? [])
       .filter((m) => m.option >= 0 && m.option < 4 && m.option !== it.correct_option)
-      .map((m) => ({ option: newIndex(m.option), misconception: m.misconception })),
+      .map((m) => ({ ...m, option: newIndex(m.option) })),
   };
 }

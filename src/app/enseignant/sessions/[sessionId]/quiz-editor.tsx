@@ -16,7 +16,7 @@ import {
 } from "./edit-actions";
 
 type Objective = { key: string; label: string };
-type Misconception = { option: number; misconception: string };
+type Misconception = { option: number; misconception: string; error_key?: string };
 type Rubric = { expected: string; full_credit: string; partial_credit: string };
 
 export type EditorItem = {
@@ -351,7 +351,10 @@ function ItemForm({
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const misconceptionFor = (i: number) => d.misconceptions.find((m) => m.option === i)?.misconception ?? "";
   const setMisconception = (i: number, text: string) =>
-    set("misconceptions", [...d.misconceptions.filter((m) => m.option !== i), ...(text ? [{ option: i, misconception: text }] : [])]);
+    set("misconceptions", [
+      ...d.misconceptions.filter((m) => m.option !== i),
+      ...(text ? [{ option: i, misconception: text, error_key: d.misconceptions.find((m) => m.option === i)?.error_key ?? "" }] : []),
+    ]);
 
   return (
     <form

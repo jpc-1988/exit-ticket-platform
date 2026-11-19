@@ -1,68 +1,96 @@
-import type { Enums, Tables } from "@/lib/supabase/database.types";
+import type { Enums } from "@/lib/supabase/database.types";
 
 type Tier = Enums<"tier">;
+export type PracticeTier = Exclude<Tier, "passed">;
+
+export type ResultRow = {
+  student_id: string;
+  tier: Tier;
+  tier_override: Tier | null;
+  /** This student's error keys, most frequent first. */
+  errors: string[];
+};
 
 export type PlanEntry = {
-  objective_key: string;
-  tier: Exclude<Tier, "passed">;
-  /** Stable key for the group: the misconception, or "plusieurs" for mixed small groups. */
+  tier: PracticeTier;
+  /** The error key the group shares, or "plusieurs" for the rest of the level. */
   group_key: string;
-  misconceptions: string[];
+  /** Objective the targeted error concerns; "*" for a mixed group. */
+  objective_key: string;
+  /** Error keys the set targets (one for a shared error, the group's most common for a mixed one). */
+  errorKeys: string[];
   studentIds: string[];
 };
 
-/** Minimum students sharing a misconception to get their own exercise set. */
+/** Minimum students sharing an error to get their own exercise set. */
 const MIN_GROUP = 2;
+/** Errors a mixed set may address. */
+const MIXED_ERRORS = 3;
 
 export const MIXED = "plusieurs";
+export const ANY_OBJECTIVE = "*";
 
 /**
- * Who needs which practice, deterministically, from per-objective scores
- * (the teacher's override wins over the computed tier). Students sharing a
- * misconception get a set aimed at it; the rest of the same tier and
- * objective share one set covering their various misconceptions.
+ * Who does which practice, deterministically. The level comes from the
+ * whole quiz (teacher override wins); the content targets errors:
+ * 1. students whose main error is shared by ≥2 students of their level form a group;
+ * 2. others join a group formed in step 1 if they also made that error;
+ * 3. among the rest, any error shared by ≥2 forms a group (largest first);
+ * 4. the remaining students of the level share one mixed set.
  */
-export function planExercises(scores: Tables<"objective_scores">[]): PlanEntry[] {
+export function planExercises(results: ResultRow[], objectiveOf: (errorKey: string) => string | undefined): PlanEntry[] {
   const entries: PlanEntry[] = [];
-  const byObjTier = new Map<string, Tables<"objective_scores">[]>();
-  for (const s of scores) {
-    const tier = s.tier_override ?? s.tier;
-    if (tier === "passed") continue;
-    const k = `${s.objective_key}|${tier}`;
-    byObjTier.set(k, [...(byObjTier.get(k) ?? []), s]);
-  }
+  for (const tier of ["not_understood", "fragile"] as const) {
+    const rows = results
+      .filter((r) => (r.tier_override ?? r.tier) === tier)
+      .sort((a, b) => a.student_id.localeCompare(b.student_id));
+    if (!rows.length) continue;
 
-  for (const [k, rows] of byObjTier) {
-    const [objective_key, tier] = k.split("|") as [string, Exclude<Tier, "passed">];
-    const byMisconception = new Map<string, string[]>();
+    const groups = new Map<string, string[]>();
+    const assigned = new Set<string>();
+    const join = (key: string, id: string) => {
+      groups.set(key, [...(groups.get(key) ?? []), id]);
+      assigned.add(id);
+    };
+
+    // 1. shared main error
+    const primary = tally(rows.filter((r) => r.errors.length).map((r) => [r.errors[0]]));
     for (const r of rows) {
-      const m = r.misconception_group ?? "général";
-      byMisconception.set(m, [...(byMisconception.get(m) ?? []), r.student_id]);
+      const main = r.errors[0];
+      if (main && (primary.get(main) ?? 0) >= MIN_GROUP) join(main, r.student_id);
     }
-    const mixed: { students: string[]; misconceptions: string[] } = { students: [], misconceptions: [] };
-    const named = [...byMisconception.entries()].filter(([m, ids]) => m !== "général" && ids.length >= MIN_GROUP);
-    // One group is enough when nobody shares a misconception or the tier is tiny.
-    if (named.length === 0 || rows.length <= MIN_GROUP) {
-      entries.push({
-        objective_key,
-        tier,
-        group_key: MIXED,
-        misconceptions: [...byMisconception.keys()].filter((m) => m !== "général"),
-        studentIds: rows.map((r) => r.student_id),
-      });
-      continue;
+    // 2. secondary error matching an existing group
+    for (const r of rows.filter((r) => !assigned.has(r.student_id))) {
+      const key = r.errors.find((k) => groups.has(k));
+      if (key) join(key, r.student_id);
     }
-    for (const [m, ids] of byMisconception) {
-      if (named.some(([n]) => n === m)) {
-        entries.push({ objective_key, tier, group_key: m, misconceptions: [m], studentIds: ids });
-      } else {
-        mixed.students.push(...ids);
-        if (m !== "général") mixed.misconceptions.push(m);
-      }
+    // 3. any error shared among the rest
+    for (;;) {
+      const rest = rows.filter((r) => !assigned.has(r.student_id));
+      const counts = tally(rest.map((r) => r.errors));
+      const best = [...counts.entries()].filter(([, n]) => n >= MIN_GROUP).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+      if (!best) break;
+      for (const r of rest.filter((r) => r.errors.includes(best[0]))) join(best[0], r.student_id);
     }
-    if (mixed.students.length) {
-      entries.push({ objective_key, tier, group_key: MIXED, misconceptions: mixed.misconceptions, studentIds: mixed.students });
+
+    for (const [key, ids] of [...groups.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))) {
+      entries.push({ tier, group_key: key, objective_key: objectiveOf(key) ?? ANY_OBJECTIVE, errorKeys: [key], studentIds: ids });
+    }
+
+    // 4. the rest of the level
+    const rest = rows.filter((r) => !assigned.has(r.student_id));
+    if (rest.length) {
+      const counts = tally(rest.map((r) => r.errors));
+      const keys = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, MIXED_ERRORS).map(([k]) => k);
+      entries.push({ tier, group_key: MIXED, objective_key: ANY_OBJECTIVE, errorKeys: keys, studentIds: rest.map((r) => r.student_id) });
     }
   }
   return entries;
+}
+
+/** In how many lists each key appears. */
+function tally(lists: string[][]) {
+  const counts = new Map<string, number>();
+  for (const list of lists) for (const k of new Set(list)) counts.set(k, (counts.get(k) ?? 0) + 1);
+  return counts;
 }
