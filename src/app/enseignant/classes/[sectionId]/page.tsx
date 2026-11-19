@@ -21,12 +21,12 @@ const STATUS_LABELS = {
 
 export default async function SectionPage({ params }: { params: Promise<{ sectionId: string }> }) {
   const { sectionId } = await params;
-  const { supabase } = await requireTeacher();
+  const { supabase, user } = await requireTeacher();
 
   const { data: section } = await supabase
     .from("sections")
     .select(
-      "id, name, class_code, current_unit_id, last_slide_covered, language, passed_threshold, fragile_threshold, quiz_minutes, quiz_items, short_items, difficulty, course:courses(id, name, units(id, title, position, slides(count))), students(id, first_name, last_initial, login_code), sessions(id, status, slide_from, slide_to, created_at, unit:units(title))",
+      "id, name, class_code, current_unit_id, last_slide_covered, language, passed_threshold, fragile_threshold, quiz_minutes, quiz_items, short_items, difficulty, course:courses(id, name, units(id, title, position, slides(count), materials(id, title, kind))), students(id, first_name, last_initial, login_code), sessions(id, status, slide_from, slide_to, created_at, unit:units(title))",
     )
     .eq("id", sectionId)
     .maybeSingle();
@@ -38,7 +38,12 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
 
   const units = [...section.course.units]
     .sort((a, b) => a.position - b.position)
-    .map((u) => ({ id: u.id, title: u.title, slideCount: u.slides[0]?.count ?? 0 }))
+    .map((u) => ({
+      id: u.id,
+      title: u.title,
+      slideCount: u.slides[0]?.count ?? 0,
+      documents: u.materials.filter((m) => m.kind !== "slides").map((m) => ({ id: m.id, title: m.title, kind: m.kind })),
+    }))
     .filter((u) => u.slideCount > 0);
   const defaultUnit = units.find((u) => u.id === section.current_unit_id) ?? units[0];
   const sessions = [...section.sessions].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 10);
@@ -88,6 +93,16 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
         {defaultUnit ? (
           <PrepareQuizForm
             sectionId={section.id}
+            teacherId={user.id}
+            classSettings={{
+              language: section.language,
+              passedThreshold: section.passed_threshold,
+              fragileThreshold: section.fragile_threshold,
+              quizMinutes: section.quiz_minutes,
+              quizItems: section.quiz_items,
+              shortItems: section.short_items,
+              difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
+            }}
             units={units}
             defaultUnitId={defaultUnit.id}
             defaultFrom={section.current_unit_id === defaultUnit.id ? section.last_slide_covered + 1 : 1}

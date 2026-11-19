@@ -144,10 +144,15 @@ export function DocumentUploader({
   unitId,
   teacherId,
   kinds,
+  onUploaded,
+  label = "Ajouter un document",
 }: {
   unitId: string;
   teacherId: string;
   kinds: { value: Exclude<MaterialKind, "slides">; label: string }[];
+  /** Called with the new material's id (e.g. to tick it in the quiz form). */
+  onUploaded?: (id: string) => void;
+  label?: string;
 }) {
   const { inputRef, busy, status, setStatus, run } = useUpload();
   const [kind, setKind] = useState(kinds[0].value);
@@ -168,6 +173,7 @@ export function DocumentUploader({
 
     setStatus({ tone: "info", text: `Lecture de ${file.name}…` });
     const result = await registerDocument({ unitId, path, fileName: file.name, mime: file.type, size: file.size, kind });
+    if (result.ok && result.id) onUploaded?.(result.id);
     setStatus(result.ok ? { tone: "success", text: `${file.name} : ${result.summary}` } : { tone: "error", text: `${file.name} : ${result.error}` });
   }
 
@@ -187,7 +193,7 @@ export function DocumentUploader({
           ))}
         </select>
         <FilePicker
-          label="Ajouter un document"
+          label={label}
           accept=".pdf,.docx,.pptx,.txt,.md"
           busy={busy}
           inputRef={inputRef}

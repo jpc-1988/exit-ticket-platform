@@ -8,7 +8,7 @@ import { requireTeacher } from "@/lib/teacher";
 
 const BUCKET = "materials";
 
-export type RegisterResult = { ok: true; summary: string } | { ok: false; error: string };
+export type RegisterResult = { ok: true; summary: string; id?: string } | { ok: false; error: string };
 type Client = Awaited<ReturnType<typeof requireTeacher>>["supabase"];
 
 /** What a material row keeps in `metadata`. */
@@ -189,17 +189,21 @@ export async function registerDocument(input: z.infer<typeof documentSchema>): P
       mime,
       size,
     };
-    const { error } = await supabase.from("materials").insert({
-      unit_id: unitId,
-      kind,
-      title: fileName,
-      storage_path: path,
-      extracted_text: text,
-      metadata: meta as Json,
-    });
+    const { data: created, error } = await supabase
+      .from("materials")
+      .insert({
+        unit_id: unitId,
+        kind,
+        title: fileName,
+        storage_path: path,
+        extracted_text: text,
+        metadata: meta as Json,
+      })
+      .select("id")
+      .single();
     if (error) throw new Error(error.message);
     revalidatePath(`/enseignant/unites/${unitId}`);
-    return { ok: true, summary: `Document ajouté (${text.length.toLocaleString("fr")} caractères lus).` };
+    return { ok: true, id: created.id, summary: `Document ajouté (${text.length.toLocaleString("fr")} caractères lus).` };
   } catch (e) {
     await supabase.storage.from(BUCKET).remove([path]);
     console.error(e);

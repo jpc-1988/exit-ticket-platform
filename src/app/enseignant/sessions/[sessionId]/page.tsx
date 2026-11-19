@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Breadcrumb, Button, Card, Notice } from "@/components/ui";
+import { languageName } from "@/lib/i18n/languages";
 import { requireTeacher } from "@/lib/teacher";
 import { deleteSession } from "../../classes/[sectionId]/quiz-actions";
 import { getLiveStatus } from "./actions";
@@ -22,7 +23,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const { data: session } = await supabase
     .from("sessions")
     .select(
-      "id, status, slide_from, slide_to, voice_note, join_code, objectives, error, generation, section:sections(id, name, course:courses(id, name)), unit:units(id, title), items(*)",
+      "id, status, slide_from, slide_to, voice_note, join_code, objectives, error, generation, settings, duration_seconds, section:sections(id, name, course:courses(id, name)), unit:units(id, title), items(*)",
     )
     .eq("id", sessionId)
     .maybeSingle();
@@ -71,6 +72,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         <h1 className="text-2xl font-semibold">
           Quiz · {session.unit?.title} · diapos {session.slide_from}–{session.slide_to}
         </h1>
+        <p className="mt-1 text-sm text-neutral-600">{settingsSummary(session.settings, session.duration_seconds)}</p>
         {session.voice_note && <p className="mt-1 text-sm text-neutral-600">Note : {session.voice_note}</p>}
       </div>
 
@@ -178,4 +180,16 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       )}
     </div>
   );
+}
+
+function settingsSummary(settings: unknown, durationSeconds: number) {
+  const st = (settings ?? {}) as { language?: string; difficulty?: string; item_count?: number; short_items?: number; document_ids?: string[] };
+  const parts = [
+    st.language && languageName(st.language),
+    `${Math.round(durationSeconds / 60)} min`,
+    st.item_count !== undefined && `${st.item_count} questions dont ${st.short_items ?? 0} ouverte${(st.short_items ?? 0) > 1 ? "s" : ""}`,
+    st.difficulty && `difficulté ${st.difficulty}`,
+    st.document_ids?.length && `${st.document_ids.length} document${st.document_ids.length > 1 ? "s" : ""}`,
+  ];
+  return parts.filter(Boolean).join(" · ");
 }

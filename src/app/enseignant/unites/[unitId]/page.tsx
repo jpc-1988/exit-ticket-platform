@@ -84,7 +84,8 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
       <Card title="Documents complémentaires">
         <p className="mb-4 text-sm text-neutral-600">
           Lectures, sources, anciennes fiches d&apos;exercices (l&apos;IA s&apos;inspirera de leur style), grilles
-          d&apos;évaluation. PDF, Word, PowerPoint ou texte, 50 Mo maximum par fichier.
+          d&apos;évaluation. PDF, Word, PowerPoint ou texte, 50 Mo maximum par fichier. L&apos;IA ne les utilise que
+          pour les quiz où vous les cochez.
         </p>
         {documents.length > 0 && (
           <ul className="mb-4 divide-y divide-neutral-100 text-sm">

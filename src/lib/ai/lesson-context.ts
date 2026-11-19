@@ -29,7 +29,20 @@ export type LessonContext = {
  */
 export async function buildLessonContext(
   supabase: Client,
-  { unitId, from, to, teacherNote }: { unitId: string; from: number; to: number; teacherNote?: string | null },
+  {
+    unitId,
+    from,
+    to,
+    teacherNote,
+    documentIds = [],
+  }: {
+    unitId: string;
+    from: number;
+    to: number;
+    teacherNote?: string | null;
+    /** Supporting documents the teacher chose for this quiz. None by default. */
+    documentIds?: string[];
+  },
 ): Promise<LessonContext> {
   if (to - from + 1 > MAX_SLIDES_PER_LESSON) {
     throw new Error(`${MAX_SLIDES_PER_LESSON} diapositives maximum par quiz.`);
@@ -38,7 +51,7 @@ export async function buildLessonContext(
   const { data: unit, error } = await supabase
     .from("units")
     .select(
-      "title, course:courses(name, grade_level), materials(kind, title, extracted_text, metadata), slides(number, text, notes, video_urls, video_transcript)",
+      "title, course:courses(name, grade_level), materials(id, kind, title, extracted_text, metadata), slides(number, text, notes, video_urls, video_transcript)",
     )
     .eq("id", unitId)
     .single();
@@ -106,7 +119,7 @@ export async function buildLessonContext(
     }
   }
 
-  const docs = unit.materials.filter((m) => m.kind !== "slides" && m.extracted_text);
+  const docs = unit.materials.filter((m) => m.kind !== "slides" && m.extracted_text && documentIds.includes(m.id));
   for (const d of docs) {
     const labels: Record<string, string> = {
       reading: "Lecture / source",
@@ -115,7 +128,7 @@ export async function buildLessonContext(
       transcript: "Transcription",
     };
     const label = labels[d.kind] ?? "Document";
-    lines.push(`\n## ${label} : ${d.title}\n${d.extracted_text!.slice(0, 12_000)}`);
+    lines.push(`\n## ${label} : ${d.title}\n${d.extracted_text!.slice(0, 30_000)}`);
   }
 
   blocks.push({ type: "text", text: lines.join("\n") });

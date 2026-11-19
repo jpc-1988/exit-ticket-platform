@@ -7,6 +7,7 @@ import { z } from "zod";
 import { estimateCostUsd } from "@/lib/ai/cost";
 import { buildLessonContext, MAX_SLIDES_PER_LESSON } from "@/lib/ai/lesson-context";
 import { generateQuiz } from "@/lib/ai/quiz";
+import { isLanguage } from "@/lib/i18n/languages";
 import type { Json } from "@/lib/supabase/database.types";
 import { requireTeacher } from "@/lib/teacher";
 
@@ -17,6 +18,12 @@ const schema = z.object({
   from: z.coerce.number().int().min(1),
   to: z.coerce.number().int().min(1),
   note: z.string().max(2000).optional(),
+  // Per-quiz overrides of the class settings.
+  language: z.string().regex(/^[a-z]{2}$/),
+  minutes: z.coerce.number().int().min(1).max(30),
+  itemCount: z.coerce.number().int().min(3).max(20),
+  shortItems: z.coerce.number().int().min(0).max(5),
+  difficulty: z.enum(["accessible", "standard", "exigeant"]),
 });
 
 /**
@@ -28,6 +35,9 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Formulaire incomplet." };
   const { unitId, from, to, note } = parsed.data;
+  const documentIds = formData.getAll("documentIds").map(String).filter((id) => z.uuid().safeParse(id).success);
+  if (!isLanguage(parsed.data.language)) return { error: "Langue non prise en charge." };
+  if (parsed.data.shortItems > parsed.data.itemCount) return { error: "Plus de questions ouvertes que de questions au total." };
   if (to < from) return { error: "La dernière diapositive doit suivre la première." };
   if (to - from + 1 > MAX_SLIDES_PER_LESSON) {
     return { error: `${MAX_SLIDES_PER_LESSON} diapositives maximum par quiz.` };
@@ -36,16 +46,17 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
   const { supabase } = await requireTeacher();
   const { data: section } = await supabase
     .from("sections")
-    .select("id, language, quiz_items, quiz_minutes, short_items, difficulty")
+    .select("id")
     .eq("id", sectionId)
     .maybeSingle();
   if (!section) return { error: "Classe introuvable." };
   const settings = {
-    language: section.language,
-    item_count: section.quiz_items,
-    short_items: Math.min(section.short_items, section.quiz_items),
-    difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
-    minutes: section.quiz_minutes,
+    language: parsed.data.language,
+    item_count: parsed.data.itemCount,
+    short_items: parsed.data.shortItems,
+    difficulty: parsed.data.difficulty,
+    minutes: parsed.data.minutes,
+    document_ids: documentIds,
   };
 
   const { data: session, error: insertError } = await supabase
@@ -66,7 +77,7 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
 
   const started = Date.now();
   try {
-    const ctx = await buildLessonContext(supabase, { unitId, from, to, teacherNote: note });
+    const ctx = await buildLessonContext(supabase, { unitId, from, to, teacherNote: note, documentIds });
     const quiz = await generateQuiz(ctx, {
       itemCount: settings.item_count,
       shortItems: settings.short_items,
