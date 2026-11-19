@@ -1,9 +1,8 @@
 import { createBrowserClient } from "@supabase/ssr";
+import type { Database } from "./database.types";
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./env";
 
-/** Supabase client for Client Components. Uses only the public anon key. */
+/** Supabase client for Client Components. Uses only the publishable key. */
 export function createClient() {
-  return createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-  );
+  return createBrowserClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 }
