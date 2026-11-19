@@ -29,7 +29,7 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 ## Auth and data access (see supabase/migrations/)
 - Teachers: Supabase Auth email + password. Routes under `/enseignant`.
 - Students: class code + personal login code → `src/lib/auth/student-sign-in.ts` creates/uses an auth user with a synthetic email `s-<student id>@students.invalid` and `app_metadata.role = "student"`. Routes under `/eleve`.
-- `src/middleware.ts` keeps each role in its own space.
+- `src/proxy.ts` keeps each role in its own space.
 - Students have RLS read access to their own rows only, and **no** access to `items`, `exercise_sets` or `rechecks` (answer keys). Serve that content from the server with `createAdminClient()` after stripping answers.
 - `createAdminClient()` (secret key) is server-only and bypasses RLS: use it only for student sign-in, serving stripped content, and the AI pipeline.
 - After every migration: run the Supabase security advisor and regenerate `src/lib/supabase/database.types.ts`.
