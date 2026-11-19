@@ -106,12 +106,36 @@ Write ${
 
 const verdictSchema = z.object({
   ok: z.boolean(),
-  problem: z.string().optional().describe("If not ok: precise problems, in English, by round and step."),
+  problem: z
+    .string()
+    .optional()
+    .describe("If not ok: each problem in French (the teacher reads it): round and step, what is wrong, what would be right."),
 });
 
+const patchSchema = z.object({
+  patches: z.array(
+    z.object({
+      round: z.number().int().describe("1-based round number."),
+      target: z.enum(["title", "intro", "step", "recheck"]),
+      index: z.number().int().describe("step / recheck: 1-based number of the step or re-check question; 0 for title and intro."),
+      field: z
+        .enum(["text", "prompt", "explanation", "model_answer", "option", "option_feedback", "order_item", "correct_option"])
+        .describe('"text" for title and intro. "option", "option_feedback", "order_item" use `option`. "correct_option": put the new 0-based index in `text`.'),
+      option: z.number().int().describe("0-based option / order item index; -1 when not used."),
+      text: z.string().describe("The complete replacement text, in the students' language."),
+    }),
+  ),
+});
+
+type Patch = z.infer<typeof patchSchema>["patches"][number];
+
+/** Patch rounds after a failed review: only the faulty passages are rewritten. */
+const PATCH_ROUNDS = 2;
+
 /**
- * Write one exercise set, check it with a second model, rewrite it once if
- * the check fails. The lesson context is cached across the class's groups.
+ * Write one exercise set, check it with a second model, then correct only
+ * the faulty passages (up to two rounds) while the check fails. The lesson
+ * context is cached across the class's groups.
  */
 export async function generateExerciseSet(
   ctx: LessonContext,
@@ -147,11 +171,70 @@ export async function generateExerciseSet(
 
   let content = await write();
   let verdict = await review(blocks, content, opts.language, usage);
-  if (!verdict.ok) {
-    content = await write(`A reviewer found problems in a previous version. Avoid them:\n${verdict.problem ?? ""}`);
+  // Targeted correction: the model returns only the passages to replace
+  // (a few hundred tokens), instead of rewriting the whole set.
+  for (let i = 0; i < PATCH_ROUNDS && !verdict.ok; i++) {
+    const { data, usage: u } = await generateObject({
+      model: MODELS.design,
+      system: sys,
+      content: [
+        ...blocks,
+        {
+          type: "text",
+          text: `${req}
+
+You already wrote this practice:
+${JSON.stringify(content)}
+
+A reviewer found these problems:
+${verdict.problem ?? "(unspecified)"}
+
+Fix ONLY these problems, staying faithful to the lesson material. Return the minimal list of replacements; leave everything else untouched. If an answer key changes, also fix the feedback and explanation that depend on it.`,
+        },
+      ],
+      schema: patchSchema,
+      maxTokens: 4_000,
+    });
+    usage.push(u);
+    let patched: ExerciseContent;
+    try {
+      patched = normalize(applyPatches(content, data.patches), mandatory);
+    } catch {
+      break; // a correction that breaks the structure is discarded
+    }
+    content = patched;
     verdict = await review(blocks, content, opts.language, usage);
   }
   return { content, checkerPassed: verdict.ok, checkerNote: verdict.ok ? undefined : verdict.problem, usage };
+}
+
+function applyPatches(content: ExerciseContent, patches: Patch[]): ExerciseContent {
+  const next = structuredClone(content);
+  for (const p of patches) {
+    const round = next.rounds[p.round - 1];
+    if (!round) continue;
+    if (p.target === "title") round.title = p.text;
+    else if (p.target === "intro") round.intro = p.text;
+    else if (p.target === "step") {
+      const step = round.steps[p.index - 1];
+      if (!step) continue;
+      if (p.field === "prompt" || p.field === "text") step.prompt = p.text;
+      else if (p.field === "explanation") step.explanation = p.text;
+      else if (p.field === "model_answer") step.model_answer = p.text;
+      else if (p.field === "option" && step.options?.[p.option] !== undefined) step.options[p.option] = p.text;
+      else if (p.field === "option_feedback" && step.option_feedback?.[p.option] !== undefined) step.option_feedback[p.option] = p.text;
+      else if (p.field === "order_item" && step.items?.[p.option] !== undefined) step.items[p.option] = p.text;
+      else if (p.field === "correct_option" && /^[0-3]$/.test(p.text.trim())) step.correct_option = Number(p.text.trim());
+    } else {
+      const q = round.recheck?.[p.index - 1];
+      if (!q) continue;
+      if (p.field === "prompt" || p.field === "text") q.prompt = p.text;
+      else if (p.field === "explanation") q.explanation = p.text;
+      else if (p.field === "option" && q.options[p.option] !== undefined) q.options[p.option] = p.text;
+      else if (p.field === "correct_option" && /^[0-3]$/.test(p.text.trim())) q.correct_option = Number(p.text.trim());
+    }
+  }
+  return next;
 }
 
 async function review(
@@ -162,7 +245,7 @@ async function review(
 ) {
   const { data, usage: u } = await generateObject({
     model: MODELS.fast,
-    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; "order" items are given in a correct order; facts are supported by the lesson material; language is clear and age-appropriate. Be strict on answer keys.`,
+    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate. Be strict on answer keys and facts. Write each problem in French, for the teacher: where (tour, étape), what is wrong, what would be right.`,
     content: [...blocks, { type: "text", text: `Exercises to review:\n${JSON.stringify(content)}` }],
     schema: verdictSchema,
     maxTokens: 3_000,

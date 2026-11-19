@@ -80,7 +80,7 @@ export function Results({
     pct: Number(r.score_pct),
     tier: tierOf(r),
     computed: r.tier,
-    errors: r.errors.map((k) => idx.label(k)),
+    errors: r.errors.map((k) => ({ short: idx.short(k), label: idx.label(k) })),
   }));
 
   return (

@@ -1,7 +1,7 @@
 import type { Json } from "@/lib/supabase/database.types";
 
 /** A wrong idea from a quiz's catalogue (written with the quiz, teacher-facing). */
-export type CatalogueError = { key: string; label: string; objective_key: string };
+export type CatalogueError = { key: string; label: string; short?: string; objective_key: string };
 export type ItemMisconception = { option: number; misconception: string; error_key?: string };
 
 type ItemLike = { objective_key: string; misconceptions: Json };
@@ -32,6 +32,8 @@ export function errorIndex(catalogueJson: Json | null | undefined, items: ItemLi
     catalogue,
     keyOf,
     label: (key: string) => known.get(key)?.label ?? key,
+    /** A few words, for tables; long legacy texts are cut at a word boundary. */
+    short: (key: string) => known.get(key)?.short?.trim() || clip(known.get(key)?.label ?? key, 60),
     objective: (key: string) => known.get(key)?.objective_key ?? legacyObjective.get(key),
     isKnown: (key: string) => known.has(key),
   };
@@ -48,4 +50,10 @@ export function rankKeys(counts: Map<string, number>, classCounts: Map<string, n
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || (classCounts.get(b[0]) ?? 0) - (classCounts.get(a[0]) ?? 0) || a[0].localeCompare(b[0]))
     .map(([k]) => k);
+}
+
+function clip(text: string, max: number) {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > 30 ? cut.lastIndexOf(" ") : max).replace(/[\s,;:]+$/, "")}…`;
 }

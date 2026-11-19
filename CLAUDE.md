@@ -18,7 +18,7 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 ## Pedagogy defaults (teacher-configurable per class)
 - Tiers per student on the **whole quiz** (2 items per objective are too few to classify a student): passed ≥80%, fragile 50–79%, not understood <50% (`quiz_results`). Unanswered = wrong.
 - Objectives frame the quiz and the class report (per-objective success rates in `objective_scores`), not the student's level.
-- Each quiz has an error catalogue (`sessions.errors`: key, label, objective). Every MCQ distractor carries an `error_key`; the short-answer grader assigns one (`responses.error_key`). Same wrong idea across items = same key. Quizzes from before the catalogue fall back to the distractor's text as key (`src/lib/errors.ts`).
+- Each quiz has an error catalogue (`sessions.errors`: key, label, short label for tables, objective), covering short-answer errors too. Every MCQ distractor carries an `error_key`; the short-answer grader assigns one (`responses.error_key`). Same wrong idea across items = same key. Quizzes from before the catalogue fall back to the distractor's text as key (`src/lib/errors.ts`).
 - Quiz items must be independent: no item gives away another's answer (prompt rule + checker rule).
 - Passed → nothing (spaced review in later quizzes). Fragile → optional ~5–10 min. Not understood → mandatory ~15 min + re-check; flag teacher after 2 failed rounds.
 - Absent students are never counted as failing.
@@ -49,5 +49,6 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 - Published as soon as the teacher closes a quiz: `publishExercises` → `syncExercises` (`src/lib/exercises/publish.ts`), a few sets per call, the client loops until done.
 - Grouping is deterministic (`src/lib/exercises/plan.ts`): tier × shared error key (≥2 students; main error first, then secondary errors), the rest of a tier in one "plusieurs" group. Teacher overrides (`quiz_results.tier_override`) re-sync assignments; started work is never removed; sets left without students are kept but hidden.
 - A mandatory set holds two rounds, each ending with a 3-MCQ re-check scored in code (pass = 2/3). Fail round 2 → `flags.recheck_failed`. Optional sets: one round, no re-check.
+- Quality loop per set: write → Haiku review → targeted correction (the model returns only replacement passages, up to 2 rounds) → review. Still failing → published anyway (no review step) with a `bad_exercise` flag shown in the class's "À suivre". Reviewer notes are in French (teacher-facing).
 - Exercise feedback is pre-written and sent with the steps (practice, low stakes); re-check answer keys stay on the server.
 - The lesson context is sent with prompt caching (`cacheable()`), so several sets per quiz pay for the slides about once.

@@ -28,7 +28,7 @@ export type SyncResult = { generated: number; remaining: number; failed: string[
 export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: string): Promise<SyncResult> {
   const { data: session, error } = await admin
     .from("sessions")
-    .select("id, unit_id, slide_from, slide_to, voice_note, settings, objectives, errors, due_at, generation, items(*), quiz_results(*), exercise_sets(id, objective_key, tier, group_key)")
+    .select("id, unit_id, slide_from, slide_to, voice_note, settings, objectives, errors, due_at, section:sections(course:courses(teacher_id)), generation, items(*), quiz_results(*), exercise_sets(id, objective_key, tier, group_key)")
     .eq("id", sessionId)
     .single();
   if (error || !session) throw new Error("Quiz introuvable.");
@@ -87,6 +87,16 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
           .single();
         if (insErr) throw new Error(insErr.message);
         existing.set(key(entry), set.id);
+        // Still faulty after the targeted corrections: published (no review step), but the teacher is told.
+        const teacherId = session.section?.course?.teacher_id;
+        if (!res.checkerPassed && teacherId) {
+          await admin.from("flags").insert({
+            teacher_id: teacherId,
+            kind: "bad_exercise",
+            session_id: sessionId,
+            note: `« ${res.content.rounds[0]?.title ?? "Exercice"} » : ${res.checkerNote ?? "problème signalé par le vérificateur"}`,
+          });
+        }
       } catch (e) {
         console.error(e);
         failed.push(`${entry.objective_key} · ${entry.tier} · ${entry.group_key} : ${e instanceof Error ? e.message : "échec"}`);

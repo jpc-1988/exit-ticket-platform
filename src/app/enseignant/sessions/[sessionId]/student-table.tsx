@@ -14,8 +14,8 @@ export type StudentRow = {
   pct: number;
   tier: Tier;
   computed: Tier;
-  /** Error labels, most frequent first. */
-  errors: string[];
+  /** Errors, most frequent first: a few words for the table, the full sentence on hover. */
+  errors: { short: string; label: string }[];
 };
 
 const TIER = {
@@ -67,9 +67,13 @@ export function StudentTable({ sessionId, rows }: { sessionId: string; rows: Stu
                 <td className="py-2 pr-4 whitespace-nowrap">
                   <TierPill sessionId={sessionId} studentId={r.id} value={r.tier} computed={r.computed} />
                 </td>
-                <td className="py-2 text-neutral-700" title={r.errors.join("\n")}>
-                  {r.errors[0] ?? <span className="text-neutral-400">—</span>}
-                  {r.errors.length > 1 && <span className="ml-1 text-xs text-neutral-400">+{r.errors.length - 1}</span>}
+                <td className="py-2 text-neutral-700" title={r.errors.map((e) => `• ${e.label}`).join("\n")}>
+                  {r.errors[0]?.short ?? <span className="text-neutral-400">—</span>}
+                  {r.errors.length > 1 && (
+                    <span className="ml-1 text-xs text-neutral-400">
+                      + {r.errors.slice(1).map((e) => e.short).join(" · ")}
+                    </span>
+                  )}
                 </td>
               </tr>
             ))}

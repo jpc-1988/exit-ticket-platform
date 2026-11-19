@@ -38,7 +38,8 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
 
   // To follow up: two failed re-checks, and mandatory practice past its due date.
   const studentIds = section.students.map((st) => st.id);
-  const [{ data: flags }, { data: late }] = await Promise.all([
+  const sessionIds = section.sessions.map((q) => q.id);
+  const [{ data: flags }, { data: late }, { data: badExercises }] = await Promise.all([
     supabase
       .from("flags")
       .select("id, created_at, student_id")
@@ -52,12 +53,24 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       .neq("status", "completed")
       .lt("due_at", new Date().toISOString())
       .in("student_id", studentIds.length ? studentIds : ["00000000-0000-0000-0000-000000000000"]),
+    supabase
+      .from("flags")
+      .select("id, session_id, note")
+      .eq("kind", "bad_exercise")
+      .is("resolved_at", null)
+      .in("session_id", sessionIds.length ? sessionIds : ["00000000-0000-0000-0000-000000000000"]),
   ]);
   const studentName = (id: string | null) => {
     const st = section.students.find((x) => x.id === id);
     return st ? `${st.first_name}${st.last_initial ? ` ${st.last_initial}.` : ""}` : "?";
   };
   const followUps = [
+    ...(badExercises ?? []).map((f) => ({
+      id: f.id,
+      flag: true,
+      text: `Exercice publié malgré un signalement du vérificateur. ${f.note ?? ""}`,
+      href: f.session_id ? `/enseignant/sessions/${f.session_id}` : null,
+    })),
     ...(flags ?? []).map((f) => ({ id: f.id, flag: true, text: `${studentName(f.student_id)} : deux vérifications échouées après les exercices obligatoires.`, href: null as string | null })),
     ...(late ?? []).map((a) => ({
       id: a.id,

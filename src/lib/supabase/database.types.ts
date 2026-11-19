@@ -957,7 +957,7 @@ export type Database = {
     }
     Enums: {
       assignment_status: "assigned" | "in_progress" | "completed"
-      flag_kind: "bad_item" | "missing_mandatory" | "recheck_failed"
+      flag_kind: "bad_item" | "missing_mandatory" | "recheck_failed" | "bad_exercise"
       item_type: "mcq" | "short"
       material_kind:
         | "slides"

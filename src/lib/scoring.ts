@@ -252,7 +252,7 @@ async function gradeShortAnswers(
   // Answers are keyed by pseudonymous student ids; no names reach the model.
   const { data, usage: u } = await generateObject({
     model: MODELS.fast,
-    system: `You grade short answers written by middle-school students (in their working language) against a rubric. Be fair and consistent: judge understanding, not spelling or style. Give "1" for full credit, "0.5" for partial credit, "0" otherwise, exactly as the rubric defines. Grade every answer, using its id. For an answer below full credit, also say which error of the catalogue it shows (its key), only if the answer clearly expresses that wrong idea; otherwise "" (e.g. empty, vague or off-topic answers).`,
+    system: `You grade short answers written by middle-school students (in their working language) against a rubric. Be fair and consistent: judge understanding, not spelling or style. Give "1" for full credit, "0.5" for partial credit, "0" otherwise, exactly as the rubric defines. Grade every answer, using its id. For an answer below full credit, also say which error of the catalogue it shows (its key), only if the answer clearly states that very wrong idea. Never pick the closest error by default: if none matches exactly, or the answer is empty, vague, off-topic or merely incomplete, use "".`,
     content: [
       {
         type: "text",

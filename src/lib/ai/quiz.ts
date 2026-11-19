@@ -11,6 +11,7 @@ import { MODELS } from "./models";
 const errorSchema = z.object({
   key: z.string().describe('Short key: "e1", "e2", …'),
   label: z.string().describe("The wrong idea, in French, for the teacher: what the student believes and why it is wrong, in one sentence."),
+  short: z.string().describe("The same wrong idea in 3–6 French words, for tables (e.g. « Monde déconnecté avant 1492 »)."),
   objective_key: z.string().describe("The objective this error mostly concerns."),
 });
 
@@ -106,7 +107,7 @@ Difficulty requested — ${DIFFICULTY[opts.difficulty]}
 
 Produce:
 1. 2–4 learning objectives for today's lesson. Infer them from the slides and, above all, from the teacher's notes, which reveal the real intent ("objectif réel : …"). Objectives are about understanding (causes, meaning, comparison, change over time, reading a source), not about trivia.
-2. An error catalogue: 3–8 wrong ideas a ${grade} student might really hold about today's lesson, each with a key ("e1", "e2", …), a label (French) and the objective it concerns. These are the errors practice will target, so make them distinct from one another: one wrong idea per entry, never two wordings of the same idea.
+2. An error catalogue: 3–8 wrong ideas a ${grade} student might really hold about today's lesson, each with a key ("e1", "e2", …), a label (French) and the objective it concerns. These are the errors practice will target, so make them distinct from one another: one wrong idea per entry, never two wordings of the same idea. Cover the wrong ideas behind the short-answer questions too (what a student who misunderstood would write), not only the multiple-choice distractors.
 3. Exactly ${opts.count} items, spread across the objectives:
    - exactly ${mcqCount} multiple choice ("mcq") and exactly ${opts.shortCount} short-answer ("short", 1–2 sentence answers);
    ${hasEarlier ? "- 1 item (at most 2) of spaced review on earlier slides of the unit, marked is_spaced_review = true;" : "- no spaced review (this is the first lesson of the unit);"}
@@ -242,7 +243,9 @@ Write ${failing.length} replacement item(s), one per rejected item, same objecti
 /** Unique keys, known objectives. */
 function cleanErrors(errors: QuizError[], objectiveKeys: Set<string>) {
   const seen = new Set<string>();
-  return errors.filter((e) => e.key.trim() && e.label.trim() && !seen.has(e.key) && seen.add(e.key) && objectiveKeys.has(e.objective_key));
+  return errors
+    .filter((e) => e.key.trim() && e.label.trim() && !seen.has(e.key) && seen.add(e.key) && objectiveKeys.has(e.objective_key))
+    .map((e) => ({ ...e, short: e.short?.trim() || e.label.slice(0, 60) }));
 }
 
 /** A distractor pointing to an unknown error falls back to its own text (scoring does the same). */
