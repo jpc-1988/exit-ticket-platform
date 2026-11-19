@@ -4,6 +4,7 @@ import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { TruncatedError } from "@/lib/ai/client";
 import { estimateCostUsd } from "@/lib/ai/cost";
 import { buildLessonContext, MAX_SLIDES_PER_LESSON } from "@/lib/ai/lesson-context";
 import { generateQuiz } from "@/lib/ai/quiz";
@@ -173,7 +174,12 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
     const message = e instanceof Error ? e.message : "Échec de la génération.";
     await supabase
       .from("sessions")
-      .update({ status: "failed", error: message, generation: { ms: Date.now() - started } as Json })
+      .update({
+        status: "failed",
+        error: message,
+        // The end of a cut-off answer shows what the model was doing when it ran out of room.
+        generation: { ms: Date.now() - started, ...(e instanceof TruncatedError ? { truncated_tail: e.tail } : {}) } as Json,
+      })
       .eq("id", session.id);
     revalidatePath(`/enseignant/classes/${sectionId}`);
     return { error: `La génération a échoué : ${message}` };

@@ -2,7 +2,7 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { languageForPrompt } from "@/lib/i18n/languages";
-import { generateObject, itemBudget, type Usage } from "./client";
+import { generateObject, itemBudget, TruncatedError, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
 
@@ -130,6 +130,8 @@ Multiple choice rules:
 
 Short-answer rules: the rubric says what full credit and half credit look like, so another grader would agree.
 
+Length (keep the whole answer compact): question prompts under 40 words; options under 20 words; each misconception and error label one sentence; rubric fields one or two sentences each; explanations one or two sentences. Never repeat yourself.
+
 Languages:
 - student-facing text (prompt, options, explanation): clear ${lang} suited to the age group, short sentences. If the slides are in another language, translate the ideas faithfully; keep proper nouns and quoted source titles as is.
 - teacher-facing text (objective labels, error labels, misconceptions, rubric): French.`;
@@ -164,17 +166,18 @@ export type QuizResult = {
  * re-check → drop what still fails (keeping at least `minItems`).
  */
 export async function generateQuiz(ctx: LessonContext, opts: QuizOptions): Promise<QuizResult> {
-  const track = { step: "" };
+  const track = { step: "", tail: "" };
   try {
     return await generateQuizSteps(ctx, opts, track);
   } catch (e) {
     // Say which step failed, so a recurring failure can be traced.
     if (e instanceof Error && track.step) e.message = `${e.message} (étape : ${track.step})`;
+    if (e instanceof TruncatedError && !e.tail) e.tail = track.tail;
     throw e;
   }
 }
 
-async function generateQuizSteps(ctx: LessonContext, opts: QuizOptions, track: { step: string }): Promise<QuizResult> {
+async function generateQuizSteps(ctx: LessonContext, opts: QuizOptions, track: { step: string; tail: string }): Promise<QuizResult> {
   // Spaced review is a separate, teacher-chosen option (lib/ai/review.ts).
   const hasEarlier = false;
   const usage: Usage[] = [];
@@ -182,15 +185,29 @@ async function generateQuizSteps(ctx: LessonContext, opts: QuizOptions, track: {
   const shortCount = Math.min(opts.shortItems, itemCount);
 
   track.step = "rédaction";
-  const first = await generateObject({
-    model: MODELS.design,
-    system: generationSystem({ ...opts, count: itemCount, shortCount }, ctx.gradeLevel, hasEarlier),
-    content: [...ctx.blocks, { type: "text", text: `Write the exit ticket now: ${itemCount} items (${itemCount - shortCount} mcq, ${shortCount} short).` }],
-    schema: quizSchema,
-    maxTokens: itemBudget(itemCount),
-    toolName: "save_exit_ticket",
-    toolDescription: "Save the objectives and items of the exit ticket.",
-  });
+  const write = (note = "") =>
+    generateObject({
+      model: MODELS.design,
+      system: generationSystem({ ...opts, count: itemCount, shortCount }, ctx.gradeLevel, hasEarlier),
+      content: [...ctx.blocks, { type: "text", text: `Write the exit ticket now: ${itemCount} items (${itemCount - shortCount} mcq, ${shortCount} short).${note}` }],
+      schema: quizSchema,
+      // A normal answer is ~1,000 tokens per item; a tighter cap makes a runaway fail fast enough
+      // to leave time for the retry within the 300 s function limit.
+      maxTokens: Math.min(itemBudget(itemCount), 2_500 + 1_300 * itemCount),
+      toolName: "save_exit_ticket",
+      toolDescription: "Save the objectives and items of the exit ticket.",
+    });
+  let first: Awaited<ReturnType<typeof write>>;
+  try {
+    first = await write();
+  } catch (e) {
+    // A runaway answer: one retry, told to be brief. The cut-off end is kept for diagnosis.
+    if (!(e instanceof TruncatedError)) throw e;
+    usage.push(e.usage);
+    track.tail = e.tail;
+    track.step = "rédaction (2e essai)";
+    first = await write("\n\nA previous attempt ran far too long and was cut off. Be brief: follow the length rules strictly; at most 6 errors in the catalogue.");
+  }
   usage.push(first.usage);
 
   const objectives = first.data.objectives;

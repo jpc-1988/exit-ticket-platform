@@ -41,7 +41,11 @@ export function itemBudget(items: number) {
 
 /** The model hit max_tokens. Carries the usage, which is billed all the same. */
 export class TruncatedError extends Error {
-  constructor(public usage: Usage) {
+  constructor(
+    public usage: Usage,
+    /** End of the cut-off answer, kept for diagnosis. */
+    public tail = "",
+  ) {
     super("Réponse de l'IA tronquée (limite de longueur atteinte). Réessayez ; si cela se reproduit, réduisez le nombre de questions.");
   }
 }
@@ -78,7 +82,8 @@ export async function generateObject<T extends z.ZodType>({
   });
 
   if (response.stop_reason === "max_tokens") {
-    throw new TruncatedError(usageOf(response, model, started));
+    const text = response.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+    throw new TruncatedError(usageOf(response, model, started), text.slice(-2_000));
   }
   if (response.stop_reason === "refusal") {
     throw new Error("L'IA a refusé de répondre pour ce contenu.");
