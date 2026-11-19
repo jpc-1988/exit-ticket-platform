@@ -4,6 +4,13 @@ import { Breadcrumb, Button, Card, DangerZone } from "@/components/ui";
 import { requireTeacher } from "@/lib/teacher";
 import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag } from "../../actions";
 import { ClassSettingsForm } from "./class-settings-form";
+import { after } from "next/server";
+import { BriefCard } from "@/components/brief-card";
+import { Sparkline } from "@/components/sparkline";
+import { briefDue, writeBrief, type Brief } from "@/lib/brief";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { studentsToSee } from "@/lib/to-see";
+import { classHistory, reviewCandidates, type StudentHistory } from "@/lib/review";
 import { PrepareQuizForm } from "./prepare-quiz-form";
 import { RosterImportForm } from "./roster-import-form";
 
@@ -88,6 +95,30 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     }))
     .sort((x, y) => Number(y.late) - Number(x.late) || x.name.localeCompare(y.name, "fr"));
 
+  const history = await classHistory(supabase, section.id, nowMs);
+
+  // Brief of the latest closed quiz, for the next class with this group.
+  const { data: lastClosed } = await supabase
+    .from("sessions")
+    .select("id, status, created_at, due_at, brief, brief_stage, brief_claimed_at")
+    .eq("section_id", section.id)
+    .eq("status", "closed")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const briefWanted = lastClosed ? briefDue(lastClosed, nowMs) : null;
+  if (lastClosed && briefWanted) after(() => writeBrief(createAdminClient(), lastClosed.id, briefWanted).catch((e) => console.error(e)));
+  // On this page the students to see are in « À suivre » just below; only review results are added here.
+  const lastToSee = lastClosed ? (await studentsToSee(supabase, lastClosed.id, nowMs)).filter((s) => s.why.includes("après révision")) : [];
+
+  const reviewOpts = (await reviewCandidates(supabase, section.id)).map((c) => ({
+    id: `${c.session_id}|${encodeURIComponent(c.error_key)}`,
+    short: c.short,
+    label: c.label,
+    count: c.count,
+    date: new Date(c.session_date).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "America/New_York" }),
+  }));
+
   const units = [...section.course.units]
     .sort((a, b) => a.position - b.position)
     .map((u) => ({
@@ -117,6 +148,20 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
           </p>
         </div>
       </div>
+
+      {lastClosed && (
+        <BriefCard
+          sessionId={lastClosed.id}
+          brief={lastClosed.brief as Brief | null}
+          writing={Boolean(briefWanted) || Boolean(lastClosed.brief_claimed_at && !lastClosed.brief)}
+          toSee={lastToSee}
+          title={`Prochain cours avec ${section.name}`}
+          quizLink={{
+            href: `/enseignant/sessions/${lastClosed.id}`,
+            label: `quiz du ${new Date(lastClosed.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "America/New_York" })}`,
+          }}
+        />
+      )}
 
       <details className="rounded-lg border border-neutral-200 bg-white p-5" open={!section.sessions.length}>
         <summary className="cursor-pointer font-semibold">
@@ -234,6 +279,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
               difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
             }}
             units={units}
+            reviewOptions={reviewOpts}
             defaultUnitId={defaultUnit.id}
             defaultFrom={section.current_unit_id === defaultUnit.id ? section.last_slide_covered + 1 : 1}
           />
@@ -277,6 +323,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
             <thead>
               <tr className="border-b border-neutral-200 text-left text-neutral-500">
                 <th className="py-2 font-medium">Élève</th>
+                <th className="py-2 font-medium">Derniers quiz</th>
                 <th className="py-2 font-medium">Code personnel</th>
                 <th className="py-2" />
               </tr>
@@ -285,7 +332,12 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
               {students.map((s) => (
                 <tr key={s.id}>
                   <td className="py-2">
-                    {s.first_name} {s.last_initial && `${s.last_initial}.`}
+                    <Link href={`/enseignant/classes/${section.id}/eleves/${s.id}`} className="underline-offset-2 hover:underline">
+                      {s.first_name} {s.last_initial && `${s.last_initial}.`}
+                    </Link>
+                  </td>
+                  <td className="py-2">
+                    <Trend h={history.get(s.id)} />
                   </td>
                   <td className="py-2 font-mono">{s.login_code}</td>
                   <td className="py-2">
@@ -327,4 +379,23 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
 /** Request time, kept out of the component body (lint: impure call in render). */
 function nowTime() {
   return Date.now();
+}
+
+/** Last 5 scores, the latest one, and errors still there after a review question. */
+function Trend({ h }: { h: StudentHistory | undefined }) {
+  const last = (h?.quizzes ?? []).slice(-5);
+  const taken = last.filter((q) => q.pct !== null);
+  if (!taken.length) return <span className="text-xs text-neutral-400">—</span>;
+  const persistent = (h?.errors ?? []).filter((e) => e.status === "persistent").length;
+  return (
+    <span className="flex items-center gap-2 text-xs text-neutral-600">
+      {last.length > 1 && <Sparkline values={last.map((q) => q.pct)} width={70} height={20} />}
+      <span>{Math.round(taken.at(-1)!.pct ?? 0)} %</span>
+      {persistent > 0 && (
+        <span className="rounded bg-red-50 px-1.5 text-red-800" title="Erreur toujours là après une question de révision">
+          {persistent} erreur{persistent > 1 ? "s" : ""} persistante{persistent > 1 ? "s" : ""}
+        </span>
+      )}
+    </span>
+  );
 }

@@ -7,6 +7,8 @@ import { DocumentUploader } from "../../unites/[unitId]/uploader";
 import { DIFFICULTIES, estimatedMinutes, type ClassSettings } from "./class-settings-form";
 import { prepareQuiz, type PrepareState } from "./quiz-actions";
 
+export type ReviewOption = { id: string; short: string; label: string; count: number; date: string };
+
 type Unit = { id: string; title: string; slideCount: number; documents: { id: string; title: string; kind: string }[] };
 
 const KIND_LABELS: Record<string, string> = {
@@ -26,7 +28,9 @@ export function PrepareQuizForm({
   defaultUnitId,
   defaultFrom,
   classSettings,
+  reviewOptions,
 }: {
+  reviewOptions: ReviewOption[];
   sectionId: string;
   teacherId: string;
   units: Unit[];
@@ -42,9 +46,14 @@ export function PrepareQuizForm({
   const [short, setShort] = useState(classSettings.shortItems);
   const [language, setLanguage] = useState(classSettings.language);
   const [difficulty, setDifficulty] = useState(classSettings.difficulty);
+  const [reviewOn, setReviewOn] = useState(false);
+  const [reviewCount, setReviewCount] = useState(2);
+  const [ticked, setTicked] = useState<string[]>(() => reviewOptions.slice(0, 3).map((o) => o.id));
+  const reviewN = reviewOn && ticked.length ? reviewCount : 0;
   const unit = units.find((u) => u.id === unitId) ?? units[0];
   const from = Math.min(defaultFrom, unit.slideCount);
-  const need = estimatedMinutes(items, short);
+  // Review questions are added to today's: they need their own time.
+  const need = estimatedMinutes(items + reviewN, short);
   const changed =
     minutes !== classSettings.quizMinutes ||
     items !== classSettings.quizItems ||
@@ -197,7 +206,7 @@ export function PrepareQuizForm({
           <Field label="Nombre de questions" name="itemCount" type="number" min={3} max={20} value={items} onChange={(e) => setItems(Number(e.target.value))} required />
           <Field label="Dont questions ouvertes" name="shortItems" type="number" min={0} max={Math.min(5, items)} value={short} onChange={(e) => setShort(Number(e.target.value))} required />
         </div>
-        {need > minutes && (
+        {need > minutes && !reviewN && (
           <div className="mt-3">
             <Notice tone="info">
               {items} questions dont {short} ouverte{short > 1 ? "s" : ""} demandent environ {Math.ceil(need)} minutes pour {minutes} prévue
@@ -206,6 +215,76 @@ export function PrepareQuizForm({
           </div>
         )}
       </details>
+
+      {reviewOptions.length > 0 && (
+        <details className="rounded-md border border-neutral-200 p-4" open={reviewOn}>
+          <summary className="cursor-pointer text-sm font-medium">
+            Révision ciblée
+            <span className="ml-2 font-normal text-neutral-500">
+              {reviewN ? `${reviewN} question${reviewN > 1 ? "s" : ""} en plus, sur ${ticked.length} erreur${ticked.length > 1 ? "s" : ""}` : "non"}
+            </span>
+          </summary>
+          <div className="mt-3 flex flex-col gap-3 text-sm">
+            <p className="text-neutral-600">
+              Des questions nouvelles qui vérifient si les erreurs fréquentes des derniers quiz sont corrigées. Elles s&apos;ajoutent
+              aux questions du jour et ne comptent pas dans le niveau de l&apos;élève.
+            </p>
+            <label className="flex items-center gap-2 font-medium">
+              <input type="checkbox" checked={reviewOn} onChange={(e) => setReviewOn(e.target.checked)} />
+              Ajouter des questions de révision
+            </label>
+            {reviewOn && (
+              <>
+                <label className="flex items-center gap-2">
+                  Nombre de questions
+                  <select value={reviewCount} onChange={(e) => setReviewCount(Number(e.target.value))} className={selectClass}>
+                    {[1, 2, 3].map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <ul className="flex flex-col gap-1">
+                  {reviewOptions.map((o) => (
+                    <li key={o.id}>
+                      <label className="flex items-start gap-2" title={o.label}>
+                        <input
+                          type="checkbox"
+                          name="review"
+                          value={o.id}
+                          className="mt-1"
+                          checked={ticked.includes(o.id)}
+                          onChange={(e) => setTicked((t) => (e.target.checked ? [...t, o.id] : t.filter((x) => x !== o.id)))}
+                        />
+                        <span>
+                          {o.short} <span className="text-neutral-500">· {o.count} élève{o.count > 1 ? "s" : ""} · quiz du {o.date}</span>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                {!ticked.length && <p className="text-amber-800">Cochez au moins une erreur.</p>}
+              </>
+            )}
+            <input type="hidden" name="reviewCount" value={reviewN} />
+          </div>
+        </details>
+      )}
+
+      {reviewN > 0 && need > minutes && (
+        <Notice tone="info">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>
+              Avec {reviewN} question{reviewN > 1 ? "s" : ""} de révision, le quiz demande environ {Math.ceil(need)} min ({minutes} prévue
+              {minutes > 1 ? "s" : ""}).
+            </span>
+            <button type="button" className="underline" onClick={() => setMinutes(Math.ceil(need))}>
+              Passer à {Math.ceil(need)} min
+            </button>
+          </span>
+        </Notice>
+      )}
 
       {state.error && <Notice tone="error">{state.error}</Notice>}
       <div className="flex items-center gap-3">

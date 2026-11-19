@@ -6,6 +6,7 @@ import { RerunScoringButton } from "./rerun-button";
 import { StudentTable, type StudentRow } from "./student-table";
 
 type Objective = { key: string; label: string };
+export type ReviewLine = { position: number; prompt: string; label: string; short: string; from: string; had: number; fixed: number; still: string[]; classRate: number };
 type Tier = Enums<"tier">;
 
 const TIER_LABEL = { passed: "acquis", fragile: "fragiles", not_understood: "non acquis" } as const;
@@ -25,6 +26,7 @@ export function Results({
   participantIds,
   error,
   practice,
+  review,
 }: {
   sessionId: string;
   objectives: Objective[];
@@ -41,6 +43,8 @@ export function Results({
   error: string | null;
   /** Each student's practice status for this quiz. */
   practice: Record<string, PracticeStatus>;
+  /** Targeted review questions and what they showed. */
+  review: ReviewLine[];
 }) {
   const name = (id: string) => {
     const s = students.find((x) => x.id === id);
@@ -172,6 +176,27 @@ export function Results({
           </div>
         </div>
       </Card>
+
+      {review.length > 0 && (
+        <Card title="Révision ciblée">
+          <ul className="flex flex-col gap-3 text-sm">
+            {review.map((r) => (
+              <li key={r.position}>
+                <p>
+                  <span className="font-medium">{r.short}</span> <span className="text-neutral-500">· erreur du quiz du {r.from}</span>
+                </p>
+                <p className="mt-0.5 text-neutral-700">
+                  {r.had > 0
+                    ? `${r.fixed}/${r.had} élève${r.had > 1 ? "s" : ""} qui l'avaient répondent juste maintenant.`
+                    : "Aucun élève présent aujourd'hui n'avait fait cette erreur."}
+                  {r.still.length > 0 && <span className="text-red-800"> Toujours là : {r.still.join(", ")}.</span>}
+                  <span className="text-neutral-500"> Classe entière : {Math.round(r.classRate * 100)} % de réussite (Q{r.position}).</span>
+                </p>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <Card title="Par élève">
         <StudentTable sessionId={sessionId} rows={rows} />

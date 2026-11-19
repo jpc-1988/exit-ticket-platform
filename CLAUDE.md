@@ -22,6 +22,8 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 - Quiz items must be independent: no item gives away another's answer (prompt rule + checker rule).
 - Passed → nothing (spaced review in later quizzes). Not understood → mandatory ~15 min + re-check; flag teacher after 2 failed rounds. Fragile → no generated practice: if they share a mandatory group's error they get that set's round 1 as optional practice (`assignments.optional`, no re-check, no due date); otherwise spaced review only.
 - Absent students are never counted as failing.
+- Targeted spaced review is a per-quiz option (« Révision ciblée »): 1–3 extra questions on the class's frequent errors from its last 2 closed quizzes (`lib/review.ts` candidates, `lib/ai/review.ts` writer). Items are `is_spaced_review` with `review_of {session_id, error_key}`, added on top of today's items (the form suggests extra time), never counted in the level. They settle earlier errors as fixed / persistent in the student history (`classHistory`).
+- Brief for the next class (`lib/brief.ts`, Sonnet, aggregates + slide text, no names): written in `after()` at close (stage "quiz") and again once the exercises' due date has passed (stage "exercises"), claimed via `sessions.brief_claimed_at`. Students to see are computed by code (`lib/to-see.ts`).
 
 ## Engineering
 - Next.js (App Router, TypeScript) + Supabase (Postgres, auth, RLS, storage, realtime).

@@ -67,7 +67,7 @@ export async function regenerateItem(
   const target = items[index];
   const { data, usage } = await generateObject({
     model: MODELS.design,
-    system: generationSystem({ ...opts, count: 1, shortCount: target.type === "short" ? 1 : 0 }, ctx.gradeLevel, ctx.from > 1),
+    system: generationSystem({ ...opts, count: 1, shortCount: target.type === "short" ? 1 : 0 }, ctx.gradeLevel, false),
     content: [
       ...ctx.blocks,
       {
@@ -115,7 +115,7 @@ export async function proposeChanges(
 ): Promise<{ proposal: Proposal; usage: Usage }> {
   const { data, usage } = await generateObject({
     model: MODELS.design,
-    system: `${generationSystem({ ...opts, count: items.length, shortCount: items.filter((i) => i.type === "short").length }, ctx.gradeLevel, ctx.from > 1)}
+    system: `${generationSystem({ ...opts, count: items.length, shortCount: items.filter((i) => i.type === "short").length }, ctx.gradeLevel, false)}
 
 You are now EDITING an existing exit ticket at the teacher's request. Change only what the request asks for; leave every other item untouched (do not list it). Use the existing objective keys and error keys. A new or changed item must not give away the answer of another item. Every new or updated item follows all the rules above.`,
     content: [

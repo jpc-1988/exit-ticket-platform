@@ -110,7 +110,7 @@ Produce:
 2. An error catalogue: 3–8 wrong ideas a ${grade} student might really hold about today's lesson, each with a key ("e1", "e2", …), a label (French) and the objective it concerns. These are the errors practice will target, so make them distinct from one another: one wrong idea per entry, never two wordings of the same idea. Cover the wrong ideas behind the short-answer questions too (what a student who misunderstood would write), not only the multiple-choice distractors.
 3. Exactly ${opts.count} items, spread across the objectives:
    - exactly ${mcqCount} multiple choice ("mcq") and exactly ${opts.shortCount} short-answer ("short", 1–2 sentence answers);
-   ${hasEarlier ? "- 1 item (at most 2) of spaced review on earlier slides of the unit, marked is_spaced_review = true;" : "- no spaced review (this is the first lesson of the unit);"}
+   ${hasEarlier ? "- 1 item (at most 2) of spaced review on earlier slides of the unit, marked is_spaced_review = true;" : "- no spaced review: every item is about today's slides (review questions, if any, are written separately);"}
    - items test understanding, not memorized wording or dates for their own sake;
    - every item is answerable from today's content alone (or earlier slides for spaced review). If the teacher's note says something was not covered, do not ask about it;
    - never ask about a video that has no transcript, nor about classroom logistics found in the notes (timing, materials, instructions to the teacher);
@@ -158,7 +158,8 @@ export type QuizResult = {
  * re-check → drop what still fails (keeping at least `minItems`).
  */
 export async function generateQuiz(ctx: LessonContext, opts: QuizOptions): Promise<QuizResult> {
-  const hasEarlier = ctx.from > 1;
+  // Spaced review is a separate, teacher-chosen option (lib/ai/review.ts).
+  const hasEarlier = false;
   const usage: Usage[] = [];
   const itemCount = opts.itemCount;
   const shortCount = Math.min(opts.shortItems, itemCount);

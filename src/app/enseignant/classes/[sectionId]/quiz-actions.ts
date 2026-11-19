@@ -7,6 +7,8 @@ import { z } from "zod";
 import { estimateCostUsd } from "@/lib/ai/cost";
 import { buildLessonContext, MAX_SLIDES_PER_LESSON } from "@/lib/ai/lesson-context";
 import { generateQuiz } from "@/lib/ai/quiz";
+import { generateReviewItems } from "@/lib/ai/review";
+import { reviewCandidates } from "@/lib/review";
 import { isLanguage } from "@/lib/i18n/languages";
 import type { Json } from "@/lib/supabase/database.types";
 import { requireTeacher } from "@/lib/teacher";
@@ -24,6 +26,7 @@ const schema = z.object({
   itemCount: z.coerce.number().int().min(3).max(20),
   shortItems: z.coerce.number().int().min(0).max(5),
   difficulty: z.enum(["accessible", "standard", "exigeant"]),
+  reviewCount: z.coerce.number().int().min(0).max(3).default(0),
 });
 
 /**
@@ -50,6 +53,12 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
     .eq("id", sectionId)
     .maybeSingle();
   if (!section) return { error: "Classe introuvable." };
+  // Targeted review: errors ticked by the teacher, re-read from the database (never trusted from the form).
+  const ticked = new Set(formData.getAll("review").map(String));
+  const reviewTargets =
+    parsed.data.reviewCount > 0 && ticked.size
+      ? (await reviewCandidates(supabase, sectionId)).filter((c) => ticked.has(`${c.session_id}|${encodeURIComponent(c.error_key)}`))
+      : [];
   const settings = {
     language: parsed.data.language,
     item_count: parsed.data.itemCount,
@@ -57,6 +66,9 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
     difficulty: parsed.data.difficulty,
     minutes: parsed.data.minutes,
     document_ids: documentIds,
+    review: reviewTargets.length
+      ? { count: parsed.data.reviewCount, targets: reviewTargets.map((t) => ({ session_id: t.session_id, error_key: t.error_key, short: t.short })) }
+      : null,
   };
 
   const { data: session, error: insertError } = await supabase
@@ -105,12 +117,40 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
     );
     if (itemsError) throw new Error(itemsError.message);
 
+    // Review questions come after today's, in addition to them.
+    const usage = [...quiz.usage];
+    if (reviewTargets.length) {
+      const review = await generateReviewItems(ctx, reviewTargets, parsed.data.reviewCount, settings.language);
+      usage.push(...review.usage);
+      if (review.items.length) {
+        const { error: revError } = await supabase.from("items").insert(
+          review.items.map((it, i) => ({
+            session_id: session.id,
+            position: quiz.items.length + i + 1,
+            objective_key: it.objective_key,
+            type: it.type,
+            prompt: it.prompt,
+            options: it.options as Json,
+            correct_option: it.correct_option,
+            rubric: null,
+            misconceptions: (it.misconceptions ?? []) as Json,
+            source_slides: [],
+            is_spaced_review: true,
+            review_of: { session_id: it.target.session_id, error_key: it.target.error_key } as Json,
+            explanation: it.explanation,
+            checker_passed: it.checker_passed,
+          })),
+        );
+        if (revError) throw new Error(revError.message);
+      }
+    }
+
     const generation = {
       ms: Date.now() - started,
       has_pdf: ctx.hasPdf,
       dropped_items: quiz.dropped,
-      cost_usd: Number(estimateCostUsd(quiz.usage).toFixed(4)),
-      calls: quiz.usage,
+      cost_usd: Number(estimateCostUsd(usage).toFixed(4)),
+      calls: usage,
     };
 
     // Join code: 6 digits, unique among sessions students can still join.

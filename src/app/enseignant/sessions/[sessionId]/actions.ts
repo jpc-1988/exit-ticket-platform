@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { writeBrief } from "@/lib/brief";
 import type { Json } from "@/lib/supabase/database.types";
 import { finalizeSession } from "@/lib/scoring";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -49,6 +51,8 @@ export async function closeSession(sessionId: string, dueAt: string | null): Pro
     return { ok: false, error: "Le quiz est clos, mais la correction a échoué. Utilisez « Relancer la correction »." };
   }
   await supabase.from("sessions").update({ error: null }).eq("id", sessionId);
+  // Brief for the next class, written after the response.
+  after(() => writeBrief(createAdminClient(), sessionId, "quiz").catch((e) => console.error(e)));
   revalidatePath(`/enseignant/sessions/${sessionId}`);
   return { ok: true };
 }
@@ -104,7 +108,7 @@ export async function rerunScoring(sessionId: string): Promise<CloseResult> {
   try {
     await finalizeSession(createAdminClient(), sessionId);
     // Levels may have changed: practice is brought back in line (the panel resumes publishing).
-    await supabase.from("sessions").update({ error: null, exercises_status: "pending", exercises_error: null }).eq("id", sessionId);
+    await supabase.from("sessions").update({ error: null, exercises_status: "pending", exercises_error: null, brief_stage: null }).eq("id", sessionId);
   } catch (e) {
     console.error(e);
     return { ok: false, error: e instanceof Error ? e.message : "Correction impossible." };
@@ -224,7 +228,8 @@ export async function duplicateSession(sessionId: string, targetSectionId: strin
 
   const { error: itemsError } = await supabase.from("items").insert(
     source.items
-      .filter((it) => !it.excluded)
+      // Review items target this class's own earlier errors: not copied.
+      .filter((it) => !it.excluded && !it.review_of)
       .sort((a, b) => a.position - b.position)
       .map((it, i) => ({
         session_id: created!.id,

@@ -256,6 +256,7 @@ export type Database = {
           options: Json | null
           position: number
           prompt: string
+          review_of: Json | null
           rubric: Json | null
           session_id: string
           source_slides: number[]
@@ -275,6 +276,7 @@ export type Database = {
           options?: Json | null
           position: number
           prompt: string
+          review_of?: Json | null
           rubric?: Json | null
           session_id: string
           source_slides?: number[]
@@ -294,6 +296,7 @@ export type Database = {
           options?: Json | null
           position?: number
           prompt?: string
+          review_of?: Json | null
           rubric?: Json | null
           session_id?: string
           source_slides?: number[]
@@ -694,6 +697,9 @@ export type Database = {
           generation: Json
           objectives: Json
           closed_at: string | null
+          brief: Json | null
+          brief_claimed_at: string | null
+          brief_stage: string | null
           created_at: string
           duration_seconds: number
           id: string
@@ -717,6 +723,9 @@ export type Database = {
           generation?: Json
           objectives?: Json
           closed_at?: string | null
+          brief?: Json | null
+          brief_claimed_at?: string | null
+          brief_stage?: string | null
           created_at?: string
           duration_seconds?: number
           id?: string
@@ -740,6 +749,9 @@ export type Database = {
           generation?: Json
           objectives?: Json
           closed_at?: string | null
+          brief?: Json | null
+          brief_claimed_at?: string | null
+          brief_stage?: string | null
           created_at?: string
           duration_seconds?: number
           id?: string

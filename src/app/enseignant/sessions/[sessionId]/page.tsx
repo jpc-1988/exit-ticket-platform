@@ -11,6 +11,13 @@ import { ExercisesPanel, type PanelSet } from "./exercises-panel";
 import { QuizEditor } from "./quiz-editor";
 import { Results } from "./results";
 import { practiceStatus } from "@/lib/exercises/status";
+import { errorIndex } from "@/lib/errors";
+import { reviewOf } from "@/lib/review";
+import { after } from "next/server";
+import { BriefCard } from "@/components/brief-card";
+import { briefDue, writeBrief, type Brief } from "@/lib/brief";
+import { studentsToSee } from "@/lib/to-see";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 // Closing a quiz grades short answers and computes tiers in this route's Server Action.
 export const maxDuration = 300;
@@ -35,7 +42,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const { data: session } = await supabase
     .from("sessions")
     .select(
-      "id, status, slide_from, slide_to, voice_note, join_code, objectives, errors, error, generation, settings, duration_seconds, due_at, exercises_status, exercises_error, section:sections(id, name, course:courses(id, name, sections(id, name))), unit:units(id, title), items(*)",
+      "id, status, slide_from, slide_to, voice_note, join_code, objectives, errors, error, generation, brief, brief_stage, brief_claimed_at, settings, duration_seconds, due_at, exercises_status, exercises_error, section:sections(id, name, course:courses(id, name, sections(id, name))), unit:units(id, title), items(*)",
     )
     .eq("id", sessionId)
     .maybeSingle();
@@ -47,6 +54,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const unverified = items.filter((i) => !i.checker_passed).length;
 
   let results: React.ReactNode = null;
+  let briefCard: React.ReactNode = null;
   let exercises: React.ReactNode = null;
   if (session.status === "closed") {
     const [{ data: quizResults }, { data: scores }, { data: responses }, { data: students }, { data: absences }, { data: subs }] = await Promise.all([
@@ -67,6 +75,32 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       return st ? `${st.first_name}${st.last_initial ? ` ${st.last_initial}.` : ""}` : "?";
     };
     const nowMs = requestTime();
+    // Targeted review: for each review question, did the students who made that error last time get it right?
+    const reviewItems = items.filter((i) => reviewOf(i.review_of));
+    const earlierIds = [...new Set(reviewItems.map((i) => reviewOf(i.review_of)!.session_id))];
+    const { data: earlier } = earlierIds.length
+      ? await supabase.from("sessions").select("id, created_at, errors, items(objective_key, misconceptions), quiz_results(student_id, errors)").in("id", earlierIds)
+      : { data: [] };
+    const participants = new Set((subs ?? []).map((x) => x.student_id));
+    const reviewReport = reviewItems.map((it) => {
+      const ro = reviewOf(it.review_of)!;
+      const src = (earlier ?? []).find((e) => e.id === ro.session_id);
+      const idx = errorIndex(src?.errors ?? null, src?.items ?? []);
+      const had = (src?.quiz_results ?? []).filter((r) => r.errors.includes(ro.error_key) && participants.has(r.student_id)).map((r) => r.student_id);
+      const score = (sid: string) => Number((responses ?? []).find((r) => r.item_id === it.id && r.student_id === sid)?.score ?? 0);
+      const allRate = participants.size ? [...participants].reduce((n, sid) => n + score(sid), 0) / participants.size : 0;
+      return {
+        position: it.position,
+        prompt: it.prompt,
+        label: idx.label(ro.error_key),
+        short: idx.short(ro.error_key),
+        from: src ? new Date(src.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "America/New_York" }) : "?",
+        had: had.length,
+        fixed: had.filter((sid) => score(sid) >= 1).length,
+        still: had.filter((sid) => score(sid) < 1).map(nameOf),
+        classRate: allRate,
+      };
+    });
     const { data: seenFlags } = await supabase
       .from("flags")
       .select("student_id")
@@ -96,6 +130,17 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         .map((a) => ({ id: a.student_id, name: nameOf(a.student_id), optional: a.optional, ...practiceStatus(a, nowMs, seen.has(a.student_id)) }))
         .sort((a, b) => Number(a.optional) - Number(b.optional) || a.name.localeCompare(b.name, "fr")),
     }));
+    // Brief for the next class: written after the response when due (at close, then after the exercises' due date).
+    const due = briefDue(session, nowMs);
+    if (due) after(() => writeBrief(createAdminClient(), session.id, due).catch((e) => console.error(e)));
+    briefCard = (
+      <BriefCard
+        sessionId={session.id}
+        brief={session.brief as Brief | null}
+        writing={Boolean(due) || Boolean(session.brief_claimed_at && !session.brief)}
+        toSee={await studentsToSee(supabase, session.id, nowMs)}
+      />
+    );
     exercises = (
       <Card title="Exercices ciblés">
         <ExercisesPanel
@@ -122,6 +167,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         participantIds={(subs ?? []).map((s) => s.student_id)}
         error={session.error}
         practice={Object.fromEntries(practiceOf)}
+        review={reviewReport}
       />
     );
   }
@@ -152,6 +198,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         </Card>
       )}
 
+      {briefCard}
       {exercises}
       {results}
 
