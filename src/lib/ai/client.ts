@@ -39,6 +39,13 @@ export function itemBudget(items: number) {
   return Math.min(20_000, 3_000 + 1_600 * Math.max(1, items));
 }
 
+/** The model hit max_tokens. Carries the usage, which is billed all the same. */
+export class TruncatedError extends Error {
+  constructor(public usage: Usage) {
+    super("Réponse de l'IA tronquée (limite de longueur atteinte). Réessayez ; si cela se reproduit, réduisez le nombre de questions.");
+  }
+}
+
 /**
  * Ask a model for one JSON object matching a zod schema, using the API's
  * structured outputs (output_config.format). The schema constrains the
@@ -71,7 +78,7 @@ export async function generateObject<T extends z.ZodType>({
   });
 
   if (response.stop_reason === "max_tokens") {
-    throw new Error("Réponse de l'IA tronquée (limite de longueur atteinte). Réessayez ; si cela se reproduit, réduisez le nombre de questions.");
+    throw new TruncatedError(usageOf(response, model, started));
   }
   if (response.stop_reason === "refusal") {
     throw new Error("L'IA a refusé de répondre pour ce contenu.");
@@ -96,16 +103,17 @@ export async function generateObject<T extends z.ZodType>({
         .join("; ")}`,
     );
   }
+  return { data: parsed.data, usage: usageOf(response, model, started) };
+}
+
+function usageOf(response: Anthropic.Messages.Message, model: string, started: number): Usage {
   return {
-    data: parsed.data,
-    usage: {
-      model,
-      input: response.usage.input_tokens,
-      output: response.usage.output_tokens,
-      ms: Date.now() - started,
-      cacheWrite: response.usage.cache_creation_input_tokens ?? 0,
-      cacheRead: response.usage.cache_read_input_tokens ?? 0,
-    },
+    model,
+    input: response.usage.input_tokens,
+    output: response.usage.output_tokens,
+    ms: Date.now() - started,
+    cacheWrite: response.usage.cache_creation_input_tokens ?? 0,
+    cacheRead: response.usage.cache_read_input_tokens ?? 0,
   };
 }
 

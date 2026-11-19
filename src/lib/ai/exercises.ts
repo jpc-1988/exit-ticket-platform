@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { languageForPrompt } from "@/lib/i18n/languages";
 import { MIXED, type PlanEntry } from "@/lib/exercises/plan";
-import { cacheable, generateObject, type Usage } from "./client";
+import { cacheable, generateObject, TruncatedError, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
 
@@ -45,6 +45,9 @@ export type ExerciseContent = z.infer<typeof exerciseSetSchema>;
 
 export const MINUTES = { fragile: 8, not_understood: 15 } as const;
 
+const LENGTH_NOTE =
+  "A previous attempt ran far too long and was cut off. Be concise: intro under 150 words, each step's text under 80 words, each feedback and explanation one or two sentences. Do not repeat yourself.";
+
 // ---------------------------------------------------------------- prompt
 
 export type MissedItem = { prompt: string; correct: string; explanation: string; frequentWrong?: string };
@@ -63,6 +66,8 @@ Pedagogical brief — every exercise must:
 6. Include all feedback now: per-option feedback for every multiple-choice step, a model answer for every short answer.
 
 Step types: "explain" (a short text to read: worked example or key idea), "mcq" (4 options, one correct, per-option feedback), "short" (1–2 sentence answer, compared with a model answer), "order" (put 3–6 events or steps in order; give them in the correct order). Start with the intro, then 3–6 steps that go from guided to independent.
+
+Length: intro 80–150 words; each step's text under 80 words; each feedback and explanation one or two sentences.
 
 Tone: warm, encouraging, never judging; short sentences; vocabulary suited to the age group. All student-facing text in ${lang}; keep proper nouns as is.
 
@@ -119,15 +124,25 @@ export async function generateExerciseSet(
   const mandatory = opts.entry.tier === "not_understood";
 
   const write = async (extra?: string) => {
-    const { data, usage: u } = await generateObject({
-      model: MODELS.design,
-      system: sys,
-      content: [...blocks, { type: "text", text: extra ? `${req}\n\n${extra}` : req }],
-      schema: exerciseSetSchema,
-      maxTokens: mandatory ? 16_000 : 8_000,
-    });
-    usage.push(u);
-    return normalize(data, mandatory);
+    const call = (note?: string, maxTokens = mandatory ? 16_000 : 8_000) =>
+      generateObject({
+        model: MODELS.design,
+        system: sys,
+        content: [...blocks, { type: "text", text: [req, extra, note].filter(Boolean).join("\n\n") }],
+        schema: exerciseSetSchema,
+        maxTokens,
+      });
+    let res;
+    try {
+      res = await call();
+    } catch (e) {
+      // A runaway answer: retry once, shorter and with more room.
+      if (!(e instanceof TruncatedError)) throw e;
+      usage.push(e.usage);
+      res = await call(LENGTH_NOTE, mandatory ? 24_000 : 12_000);
+    }
+    usage.push(res.usage);
+    return normalize(res.data, mandatory);
   };
 
   let content = await write();
