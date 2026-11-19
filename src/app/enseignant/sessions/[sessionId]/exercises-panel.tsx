@@ -103,6 +103,11 @@ export function ExercisesPanel({
           </div>
         </div>
       )}
+      {!running && status === null && (
+        <div>
+          <Button variant="secondary" onClick={publish}>Générer et publier les exercices</Button>
+        </div>
+      )}
       {!running && sets.length === 0 && status === "done" && (
         <p className="text-sm text-neutral-600">Tous les élèves ont acquis les objectifs : aucun exercice nécessaire.</p>
       )}
