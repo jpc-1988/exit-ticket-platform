@@ -13,6 +13,15 @@ export function anthropic() {
 export type Usage = { model: string; input: number; output: number; ms: number };
 
 /**
+ * Output budget for a quiz-like answer. A fully specified item (4 options,
+ * a misconception per wrong option, rubric, explanation) runs ~1,000 tokens,
+ * more in some languages. Kept under ~20k so non-streaming requests stay allowed.
+ */
+export function itemBudget(items: number) {
+  return Math.min(20_000, 3_000 + 1_600 * Math.max(1, items));
+}
+
+/**
  * Ask a model for one JSON object matching a zod schema, using the API's
  * structured outputs (output_config.format). The schema constrains the
  * model's output; zod then validates it (and enforces anything the API's
@@ -23,7 +32,7 @@ export async function generateObject<T extends z.ZodType>({
   system,
   content,
   schema,
-  maxTokens = 8000,
+  maxTokens = 16000,
 }: {
   model: string;
   system: string;
@@ -44,7 +53,7 @@ export async function generateObject<T extends z.ZodType>({
   });
 
   if (response.stop_reason === "max_tokens") {
-    throw new Error("Réponse de l'IA tronquée (trop longue). Réduisez le nombre de diapositives.");
+    throw new Error("Réponse de l'IA tronquée (limite de longueur atteinte). Réessayez ; si cela se reproduit, réduisez le nombre de questions.");
   }
   if (response.stop_reason === "refusal") {
     throw new Error("L'IA a refusé de répondre pour ce contenu.");

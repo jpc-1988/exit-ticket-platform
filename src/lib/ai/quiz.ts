@@ -2,7 +2,7 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { languageForPrompt } from "@/lib/i18n/languages";
-import { generateObject, type Usage } from "./client";
+import { generateObject, itemBudget, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
 
@@ -148,6 +148,7 @@ export async function generateQuiz(ctx: LessonContext, opts: QuizOptions): Promi
     system: generationSystem({ ...opts, count: itemCount, shortCount }, ctx.gradeLevel, hasEarlier),
     content: [...ctx.blocks, { type: "text", text: `Write the exit ticket now: ${itemCount} items (${itemCount - shortCount} mcq, ${shortCount} short).` }],
     schema: quizSchema,
+    maxTokens: itemBudget(itemCount),
     toolName: "save_exit_ticket",
     toolDescription: "Save the objectives and items of the exit ticket.",
   });
@@ -181,6 +182,7 @@ Write ${failing.length} replacement item(s), one per rejected item, same objecti
         },
       ],
       schema: quizSchema,
+      maxTokens: itemBudget(failing.length),
       toolName: "save_exit_ticket",
       toolDescription: "Save the objectives and the replacement items.",
     });
@@ -231,7 +233,7 @@ export async function check(ctx: LessonContext, items: GeneratedItem[], usage: U
     schema: verdictSchema,
     toolName: "save_verdicts",
     toolDescription: "Save one verdict per item.",
-    maxTokens: 4000,
+    maxTokens: Math.min(12_000, 1_000 + 300 * items.length),
   });
   usage.push(u);
   // Any item the checker skipped counts as not verified.

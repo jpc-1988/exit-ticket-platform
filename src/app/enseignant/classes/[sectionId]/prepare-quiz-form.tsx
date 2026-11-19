@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { Button, Field, Notice } from "@/components/ui";
 import { LANGUAGES } from "@/lib/i18n/languages";
 import { DocumentUploader } from "../../unites/[unitId]/uploader";
@@ -57,7 +57,16 @@ export function PrepareQuizForm({
   }
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form
+      // Submit without React's automatic form reset: after a failed generation
+      // the teacher keeps the range, note, documents and options.
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => action(data));
+      }}
+      className="flex flex-col gap-4"
+    >
       <label className="flex flex-col gap-1 text-sm font-medium text-neutral-800">
         Unité
         <select

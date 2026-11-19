@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { Json, Tables } from "@/lib/supabase/database.types";
-import { generateObject, type Usage } from "./client";
+import { generateObject, itemBudget, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
 import { generationSystem, itemSchema, type GeneratedItem, type QuizOptions } from "./quiz";
@@ -76,6 +76,7 @@ Return a single item.`,
       },
     ],
     schema: oneItemSchema,
+    maxTokens: itemBudget(1),
   });
   return { item: data.item, usage };
 }
@@ -117,6 +118,7 @@ You are now EDITING an existing exit ticket at the teacher's request. Change onl
       { type: "text", text: `${listing(objectives, items)}\n\nTeacher's request: ${instruction.trim()}` },
     ],
     schema: proposalSchema,
+    maxTokens: itemBudget(items.length),
   });
   return { proposal: data, usage };
 }
