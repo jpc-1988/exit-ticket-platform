@@ -140,7 +140,7 @@ For EACH item decide ok = true only if ALL of these hold:
 4. Clear, correct, age-appropriate ${lang}; no trick wording; no negative question.
 5. Not about a video without transcript, nor about classroom logistics.
 6. Independent: its answer is not given away, hinted at or presupposed by the wording of ANY other item in the list (e.g. one question names the right answer of another). When two items conflict this way, fail the later one.
-If not ok, state the precise problem. Be strict on 1, 2 and 6: an arguable distractor is a failure.`;
+If not ok, state the precise problem in at most two sentences. For an ok item, give no problem. Be strict on 1, 2 and 6: an arguable distractor is a failure.`;
 }
 
 // ---------------------------------------------------------------- pipeline
@@ -276,7 +276,8 @@ export async function check(ctx: LessonContext, items: GeneratedItem[], usage: U
     schema: verdictSchema,
     toolName: "save_verdicts",
     toolDescription: "Save one verdict per item.",
-    maxTokens: Math.min(12_000, 1_000 + 300 * items.length),
+    // Verdicts got longer with the independence rule (it compares every pair): ~600 tokens per item.
+    maxTokens: Math.min(16_000, 2_000 + 600 * items.length),
   });
   usage.push(u);
   // Any item the checker skipped counts as not verified.
