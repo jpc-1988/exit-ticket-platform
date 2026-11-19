@@ -57,7 +57,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       .order("created_at", { ascending: false }),
     supabase
       .from("assignments")
-      .select("id, student_id, due_at, status, set:exercise_sets!inner(mandatory, session:sessions(id, created_at))")
+      .select("id, student_id, due_at, status, set:exercise_sets!inner(mandatory, session:sessions(id, created_at, slide_from, slide_to))")
       .eq("set.mandatory", true)
       .eq("optional", false)
       .neq("status", "completed")
@@ -90,7 +90,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       started: a.status === "in_progress",
       late: a.due_at ? Date.parse(a.due_at) < nowMs : false,
       due: a.due_at,
-      quiz: a.set?.session ? quizDate(a.set.session.created_at) : null,
+      quiz: a.set?.session ? `${quizDate(a.set.session.created_at)}, diapos ${a.set.session.slide_from}–${a.set.session.slide_to}` : null,
       href: a.set?.session ? `/enseignant/sessions/${a.set.session.id}/eleves/${a.student_id}` : null,
     }))
     .sort((x, y) => Number(y.late) - Number(x.late) || x.name.localeCompare(y.name, "fr"));
@@ -332,7 +332,11 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
               {students.map((s) => (
                 <tr key={s.id}>
                   <td className="py-2">
-                    <Link href={`/enseignant/classes/${section.id}/eleves/${s.id}`} className="underline-offset-2 hover:underline">
+                    <Link
+                      href={`/enseignant/classes/${section.id}/eleves/${s.id}`}
+                      className="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-900"
+                      title="Parcours de l'élève"
+                    >
                       {s.first_name} {s.last_initial && `${s.last_initial}.`}
                     </Link>
                   </td>
@@ -358,7 +362,11 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
               ))}
             </tbody>
           </table>
-        ) : (
+        ) : null}
+        {students.length > 0 && (
+          <p className="mt-3 text-xs text-neutral-500">Cliquez sur un nom pour voir le parcours de l&apos;élève : tous ses quiz, ses exercices et ses erreurs.</p>
+        )}
+        {students.length > 0 ? null : (
           <p className="text-sm text-neutral-600">Aucun élève. Collez votre liste ci-dessous.</p>
         )}
       </Card>

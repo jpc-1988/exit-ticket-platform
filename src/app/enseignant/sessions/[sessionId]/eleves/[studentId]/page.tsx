@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumb, Card } from "@/components/ui";
 import { loadEvidence, type FollowUpSummary, type RecheckLine, type StepLine } from "@/lib/follow-up";
@@ -68,6 +69,11 @@ export default async function StudentReviewPage({ params }: { params: Promise<{ 
             <h1 className="text-2xl font-semibold">{name}</h1>
             <p className="mt-1 text-sm text-neutral-600">
               {session.section.name} · quiz du {date} · {session.unit?.title}, diapos {session.slide_from}–{session.slide_to}
+            </p>
+            <p className="mt-1 text-sm print:hidden">
+              <Link href={`/enseignant/classes/${session.section.id}/eleves/${student.id}`} className="text-blue-800 underline underline-offset-2">
+                Tout le parcours de {student.first_name} : quiz, exercices, erreurs →
+              </Link>
             </p>
             <p className="mt-1 text-sm text-neutral-600">
               {evidence.score && `Quiz : ${fmt(evidence.score.correct)}/${evidence.score.total} (${Math.round(evidence.score.pct)} %)`}
