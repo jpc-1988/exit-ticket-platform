@@ -1,0 +1,27 @@
+# Exit Ticket Platform — project rules
+
+AI exit-ticket and differentiation platform for middle-school teachers (grades 6–8).
+Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing product behaviour.
+
+## Non-negotiable product rules
+- **Teacher-facing AI only.** Students never interact with a model: no chat, no AI-generated text produced live in response to student input. Student-facing feedback is pre-written at generation time.
+- **No student names to the model.** AI calls receive pseudonymous IDs only. The name ↔ ID mapping never leaves the database.
+- **Formative only.** Nothing feeds a gradebook.
+- **No visible comparison between students.** No leaderboards, rankings, podiums or tier names on student screens. Student wording: "Done for today", "Optional practice", "Practice for next class".
+- **No teacher review step** before quizzes/exercises go out. Quality comes from grounding, an automatic checker pass, and item analysis.
+- Student-facing content is in **French** by default.
+
+## Pedagogy defaults (teacher-configurable)
+- Tiers per objective: passed ≥80%, fragile 50–79%, not understood <50%.
+- Passed → nothing (spaced review in later quizzes). Fragile → optional ~5–10 min. Not understood → mandatory ~15 min + re-check; flag teacher after 2 failed rounds.
+- Absent students are never counted as failing.
+
+## Engineering
+- Next.js (App Router, TypeScript) + Supabase (Postgres, auth, RLS, storage, realtime).
+- Anthropic SDK calls happen **only server-side** (`import "server-only"`). Model choice lives in `src/lib/ai/models.ts`.
+- MCQ scoring, item analysis and tiering are deterministic code, never a model.
+- AI outputs are structured JSON validated with zod.
+- Every table has row-level security. A student can read only their own data.
+- Schema changes go in `supabase/migrations/` as SQL files.
+- Never commit secrets; `.env.local` is git-ignored, `.env.example` lists the variables.
+- Minimal student data: first name + last initial, no email.
