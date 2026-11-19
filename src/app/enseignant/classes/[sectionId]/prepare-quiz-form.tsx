@@ -48,8 +48,9 @@ export function PrepareQuizForm({
   const [difficulty, setDifficulty] = useState(classSettings.difficulty);
   const [reviewOn, setReviewOn] = useState(false);
   const [reviewCount, setReviewCount] = useState(2);
-  const [ticked, setTicked] = useState<string[]>(() => reviewOptions.slice(0, 3).map((o) => o.id));
-  const reviewN = reviewOn && ticked.length ? reviewCount : 0;
+  // One question per error: no more errors ticked than questions asked (most frequent pre-ticked).
+  const [ticked, setTicked] = useState<string[]>(() => reviewOptions.slice(0, 2).map((o) => o.id));
+  const reviewN = reviewOn ? Math.min(reviewCount, ticked.length) : 0;
   const unit = units.find((u) => u.id === unitId) ?? units[0];
   const from = Math.min(defaultFrom, unit.slideCount);
   // Review questions are added to today's: they need their own time.
@@ -237,7 +238,19 @@ export function PrepareQuizForm({
               <>
                 <label className="flex items-center gap-2">
                   Nombre de questions
-                  <select value={reviewCount} onChange={(e) => setReviewCount(Number(e.target.value))} className={selectClass}>
+                  <select
+                    value={reviewCount}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      setReviewCount(n);
+                      setTicked((t) => {
+                        const kept = t.slice(0, n);
+                        for (const o of reviewOptions) if (kept.length < n && !kept.includes(o.id)) kept.push(o.id);
+                        return kept;
+                      });
+                    }}
+                    className={selectClass}
+                  >
                     {[1, 2, 3].map((n) => (
                       <option key={n} value={n}>
                         {n}
@@ -255,6 +268,7 @@ export function PrepareQuizForm({
                           value={o.id}
                           className="mt-1"
                           checked={ticked.includes(o.id)}
+                          disabled={!ticked.includes(o.id) && ticked.length >= reviewCount}
                           onChange={(e) => setTicked((t) => (e.target.checked ? [...t, o.id] : t.filter((x) => x !== o.id)))}
                         />
                         <span>
@@ -264,6 +278,7 @@ export function PrepareQuizForm({
                     </li>
                   ))}
                 </ul>
+                <p className="text-xs text-neutral-500">Une question par erreur cochée : décochez-en une pour en choisir une autre.</p>
                 {!ticked.length && <p className="text-amber-800">Cochez au moins une erreur.</p>}
               </>
             )}

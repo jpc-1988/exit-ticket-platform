@@ -23,7 +23,11 @@ const briefSchema = z.object({
       }),
     )
     .describe("1 or 2 points, most important first. Only what is frequent and not fixed by the practice."),
-  acquis: z.string().describe("One French sentence: what the class has, no need to redo."),
+  acquis: z
+    .string()
+    .describe(
+      "One short French sentence naming only what is solidly acquired (objectives at 80 % or more, errors made by almost no one), so the teacher can skip it. If nothing is, say « Rien de solide pour l'instant. » No advice here: advice goes in reprendre.",
+    ),
 });
 
 export type Brief = z.infer<typeof briefSchema> & { stage: BriefStage; written_at: string; cost_usd: number };
