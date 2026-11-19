@@ -63,10 +63,10 @@ export default async function CoursePage({ params }: { params: Promise<{ courseI
           <ol className="mb-4 divide-y divide-neutral-100">
             {units.map((u, i) => (
               <li key={u.id} className="flex items-center justify-between gap-4 py-3">
-                <span>
+                <Link href={`/enseignant/unites/${u.id}`} className="hover:text-neutral-600">
                   <span className="mr-2 text-neutral-400">{i + 1}.</span>
-                  <span className="font-medium">{u.title}</span>
-                </span>
+                  <span className="font-medium underline-offset-2 hover:underline">{u.title}</span>
+                </Link>
                 <form action={deleteUnit.bind(null, u.id, course.id)}>
                   <Button variant="link" type="submit">
                     Retirer
@@ -77,7 +77,7 @@ export default async function CoursePage({ params }: { params: Promise<{ courseI
           </ol>
         ) : (
           <p className="mb-4 text-sm text-neutral-600">
-            Aucune unité. Le dépôt des diaporamas et documents arrive à l&apos;étape suivante.
+            Aucune unité. Créez-en une, puis ouvrez-la pour y déposer le diaporama et les documents.
           </p>
         )}
         <form action={createUnit.bind(null, course.id)} className="flex flex-col gap-3 sm:flex-row sm:items-end">
