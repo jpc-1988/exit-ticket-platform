@@ -13,7 +13,7 @@ const objectiveSchema = z.object({
   label: z.string().describe("The learning objective, in French (for the teacher), from the student's point of view."),
 });
 
-const itemSchema = z.object({
+export const itemSchema = z.object({
   objective_key: z.string(),
   type: z.enum(["mcq", "short"]),
   prompt: z.string().describe("The question, in the students' language."),
@@ -73,7 +73,7 @@ const DIFFICULTY: Record<QuizOptions["difficulty"], string> = {
     "DEMANDING: check depth. Comparing, justifying, applying an idea to a new example, reading a source critically; wrong options are subtle but still clearly wrong given the material.",
 };
 
-function generationSystem(
+export function generationSystem(
   opts: QuizOptions & { count: number; shortCount: number },
   gradeLevel: number | null,
   hasEarlier: boolean,
@@ -213,7 +213,7 @@ Write ${failing.length} replacement item(s), one per rejected item, same objecti
   return { objectives, items: result, usage, dropped };
 }
 
-async function check(ctx: LessonContext, items: GeneratedItem[], usage: Usage[], language: string) {
+export async function check(ctx: LessonContext, items: GeneratedItem[], usage: Usage[], language: string) {
   const listing = items
     .map((it, i) =>
       [
@@ -238,7 +238,7 @@ async function check(ctx: LessonContext, items: GeneratedItem[], usage: Usage[],
   return items.map((_, i) => data.verdicts.find((v) => v.index === i) ?? { index: i, ok: false, problem: "Not reviewed." });
 }
 
-function isWellFormed(it: GeneratedItem, objectiveKeys: Set<string>) {
+export function isWellFormed(it: GeneratedItem, objectiveKeys: Set<string>) {
   if (!objectiveKeys.has(it.objective_key) || !it.prompt.trim()) return false;
   if (it.type === "mcq") {
     return (
@@ -253,7 +253,7 @@ function isWellFormed(it: GeneratedItem, objectiveKeys: Set<string>) {
 }
 
 /** Models favour some answer positions: shuffle options and remap keys. */
-function shuffleOptions(it: GeneratedItem): GeneratedItem {
+export function shuffleOptions(it: GeneratedItem): GeneratedItem {
   if (it.type !== "mcq" || !it.options) return it;
   const order = [0, 1, 2, 3];
   for (let i = order.length - 1; i > 0; i--) {

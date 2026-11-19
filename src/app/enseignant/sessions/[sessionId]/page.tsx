@@ -5,6 +5,7 @@ import { requireTeacher } from "@/lib/teacher";
 import { deleteSession } from "../../classes/[sectionId]/quiz-actions";
 import { getLiveStatus } from "./actions";
 import { LivePanel } from "./live-panel";
+import { QuizEditor } from "./quiz-editor";
 import { Results } from "./results";
 
 // Closing a quiz grades short answers and computes tiers in this route's Server Action.
@@ -33,6 +34,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const items = [...session.items].sort((a, b) => a.position - b.position);
   const gen = (session.generation as Generation) ?? {};
   const unverified = items.filter((i) => !i.checker_passed).length;
+  const editsCost = (session.generation as { edits_cost_usd?: number } | null)?.edits_cost_usd;
 
   let results: React.ReactNode = null;
   if (session.status === "closed") {
@@ -105,8 +107,10 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
           <summary className="cursor-pointer font-semibold">
             Questions et corrigé ({items.length})
             <span className="ml-3 text-xs font-normal text-neutral-500">
+              {session.status === "ready" && "modifiables avant le lancement · "}
               {unverified ? `${unverified} non validée(s) par le vérificateur · ` : "toutes validées par le vérificateur · "}
               {gen.cost_usd !== undefined && `génération ≈ ${gen.cost_usd.toFixed(3)} $ · `}
+              {editsCost ? `modifications ≈ ${editsCost.toFixed(3)} $ · ` : ""}
               {gen.ms !== undefined && `${Math.round(gen.ms / 1000)} s`}
             </span>
           </summary>
@@ -115,59 +119,30 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
               <Notice tone="error">Généré sans PDF : seul le texte des diapositives a été lu, pas les images.</Notice>
             </div>
           )}
-          <ol className="mt-4 flex flex-col gap-5">
-            {items.map((it) => {
-              const options = (it.options as string[] | null) ?? [];
-              const misconceptions = (it.misconceptions as Misconception[] | null) ?? [];
-              const rubric = it.rubric as Rubric | null;
-              return (
-                <li key={it.id} className="rounded-md border border-neutral-200 p-4">
-                  <div className="mb-2 flex flex-wrap gap-2 text-xs">
-                    <span className="rounded bg-neutral-100 px-2 py-0.5 font-mono">{it.objective_key}</span>
-                    <span className="rounded bg-neutral-100 px-2 py-0.5">{it.type === "mcq" ? "QCM" : "Réponse courte"}</span>
-                    {it.is_spaced_review && <span className="rounded bg-blue-50 px-2 py-0.5 text-blue-800">Révision</span>}
-                    <span className="rounded bg-neutral-100 px-2 py-0.5">diapo {it.source_slides.join(", ")}</span>
-                    {!it.checker_passed && (
-                      <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800">
-                        Non validée{it.checker_note ? ` : ${it.checker_note}` : ""}
-                      </span>
-                    )}
-                  </div>
-                  <p className="font-medium">
-                    {it.position}. {it.prompt}
-                  </p>
-                  {it.type === "mcq" && (
-                    <ul className="mt-2 flex flex-col gap-1 text-sm">
-                      {options.map((o, i) => {
-                        const correct = i === it.correct_option;
-                        const m = misconceptions.find((x) => x.option === i);
-                        return (
-                          <li key={i} className={correct ? "font-medium text-green-800" : "text-neutral-800"}>
-                            {correct ? "✓ " : "○ "}
-                            {o}
-                            {!correct && m && <span className="block pl-5 text-xs text-neutral-500">→ {m.misconception}</span>}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                  {rubric && (
-                    <div className="mt-2 space-y-1 text-sm text-neutral-700">
-                      <p><span className="font-medium">Attendu : </span>{rubric.expected}</p>
-                      <p><span className="font-medium">Réussi : </span>{rubric.full_credit}</p>
-                      <p><span className="font-medium">Partiel : </span>{rubric.partial_credit}</p>
-                    </div>
-                  )}
-                  {it.explanation && (
-                    <p className="mt-3 border-t border-neutral-100 pt-2 text-sm text-neutral-600">
-                      <span className="font-medium">Explication pour l&apos;élève : </span>
-                      {it.explanation}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
+          <div className="mt-4">
+            <QuizEditor
+              sessionId={session.id}
+              objectives={objectives}
+              editable={session.status === "ready"}
+              items={items.map((it) => ({
+                id: it.id,
+                position: it.position,
+                objective_key: it.objective_key,
+                type: it.type,
+                prompt: it.prompt,
+                options: (it.options as string[] | null) ?? [],
+                correct_option: it.correct_option,
+                misconceptions: (it.misconceptions as Misconception[] | null) ?? [],
+                rubric: it.rubric as Rubric | null,
+                explanation: it.explanation ?? "",
+                source_slides: it.source_slides,
+                is_spaced_review: it.is_spaced_review,
+                checker_passed: it.checker_passed,
+                checker_note: it.checker_note,
+                excluded: it.excluded,
+              }))}
+            />
+          </div>
         </details>
       )}
 
