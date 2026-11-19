@@ -2,10 +2,10 @@ import { notFound } from "next/navigation";
 import { Breadcrumb, Button, Card } from "@/components/ui";
 import { requireTeacher } from "@/lib/teacher";
 import { deleteMaterial, saveSlideTranscript } from "./actions";
-import { Uploader } from "./uploader";
+import { DeckUploader, DocumentUploader } from "./uploader";
 
-// Reading a 100-page deck can take a few seconds.
-export const maxDuration = 60;
+// Reading a 100-page deck (10 chunks) can take a while.
+export const maxDuration = 300;
 
 const KIND_LABELS = {
   slides: "Diaporama",
@@ -56,7 +56,9 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
         <p className="mb-4 text-sm text-neutral-600">
           Déposez la version <strong>PDF</strong> (Google Slides : Fichier → Télécharger → PDF) : c&apos;est elle
           que l&apos;IA regarde, images comprises. Ajoutez aussi le <strong>.pptx</strong> si vous voulez que les
-          notes de l&apos;orateur et les liens vidéo soient pris en compte.
+          notes de l&apos;orateur et les liens vidéo soient pris en compte. Aucune limite de taille : le PDF
+          est découpé par paquets de 10 pages avant l&apos;envoi, et le .pptx est lu sur votre ordinateur
+          (seul son texte est envoyé).
         </p>
         {decks.length > 0 && (
           <ul className="mb-4 divide-y divide-neutral-100 text-sm">
@@ -70,19 +72,17 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
             Sans PDF, l&apos;IA ne voit que le texte des diapositives, pas les images, cartes ou documents.
           </p>
         )}
-        <Uploader
+        <DeckUploader
           unitId={unit.id}
           teacherId={user.id}
-          accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation"
           label={decks.length ? "Remplacer ou compléter (PDF / PPTX)" : "Déposer le diaporama (PDF / PPTX)"}
-          kinds={[{ value: "slides", label: "Diaporama" }]}
         />
       </Card>
 
       <Card title="Documents complémentaires">
         <p className="mb-4 text-sm text-neutral-600">
           Lectures, sources, anciennes fiches d&apos;exercices (l&apos;IA s&apos;inspirera de leur style), grilles
-          d&apos;évaluation. PDF, Word, PowerPoint ou texte.
+          d&apos;évaluation. PDF, Word, PowerPoint ou texte, 50 Mo maximum par fichier.
         </p>
         {documents.length > 0 && (
           <ul className="mb-4 divide-y divide-neutral-100 text-sm">
@@ -91,11 +91,9 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
             ))}
           </ul>
         )}
-        <Uploader
+        <DocumentUploader
           unitId={unit.id}
           teacherId={user.id}
-          accept=".pdf,.docx,.pptx,.txt,.md"
-          label="Ajouter un document"
           kinds={[
             { value: "reading", label: KIND_LABELS.reading },
             { value: "worksheet", label: KIND_LABELS.worksheet },
