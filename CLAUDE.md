@@ -41,3 +41,10 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 ## Materials
 - PDF decks are stored as page chunks (`materials.metadata.chunks`); the PDF pages are what the AI reads, images included. PPTX decks are parsed in the browser and not stored.
 - Raw slide text keeps everything pdf.js extracted. Always pass it through `meaningfulText()` (`src/lib/materials/text.ts`) before display or AI context: it drops decorative label lines such as grid/frame letters and numbers.
+
+## Practice (exercises)
+- Published as soon as the teacher closes a quiz: `publishExercises` → `syncExercises` (`src/lib/exercises/publish.ts`), a few sets per call, the client loops until done.
+- Grouping is deterministic (`src/lib/exercises/plan.ts`): objective × tier × shared misconception (≥2 students), the rest of a tier in one "plusieurs" group. Teacher overrides (`objective_scores.tier_override`) re-sync assignments; started work is never removed.
+- A mandatory set holds two rounds, each ending with a 3-MCQ re-check scored in code (pass = 2/3). Fail round 2 → `flags.recheck_failed`. Optional sets: one round, no re-check.
+- Exercise feedback is pre-written and sent with the steps (practice, low stakes); re-check answer keys stay on the server.
+- The lesson context is sent with prompt caching (`cacheable()`), so several sets per quiz pay for the slides about once.

@@ -31,10 +31,14 @@ export async function openSession(sessionId: string) {
 
 export type CloseResult = { ok: true } | { ok: false; error: string };
 
-export async function closeSession(sessionId: string): Promise<CloseResult> {
+export async function closeSession(sessionId: string, dueAt: string | null): Promise<CloseResult> {
   const { supabase, session } = await ownedSession(sessionId);
   if (session.status !== "open") return { ok: true };
-  await supabase.from("sessions").update({ status: "closed", closed_at: new Date().toISOString() }).eq("id", sessionId);
+  const due = dueAt && !Number.isNaN(Date.parse(dueAt)) ? new Date(dueAt).toISOString() : null;
+  await supabase
+    .from("sessions")
+    .update({ status: "closed", closed_at: new Date().toISOString(), due_at: due, exercises_status: "pending" })
+    .eq("id", sessionId);
   try {
     // Ownership checked above; scoring writes grades the teacher cannot write directly.
     await finalizeSession(createAdminClient(), sessionId);
@@ -49,7 +53,55 @@ export async function closeSession(sessionId: string): Promise<CloseResult> {
   return { ok: true };
 }
 
+export type PublishResult = { ok: true; generated: number; remaining: number; failed: string[] } | { ok: false; error: string };
+
+/**
+ * Generate and publish practice for a closed quiz, a few sets per call.
+ * The client calls again while `remaining` > 0 and progress is made.
+ */
+export async function publishExercises(sessionId: string): Promise<PublishResult> {
+  const { supabase, session } = await ownedSession(sessionId);
+  if (session.status !== "closed") return { ok: false, error: "Le quiz n'est pas clos." };
+  try {
+    const { syncExercises } = await import("@/lib/exercises/publish");
+    const res = await syncExercises(supabase, createAdminClient(), sessionId);
+    revalidatePath(`/enseignant/sessions/${sessionId}`);
+    return { ok: true, ...res };
+  } catch (e) {
+    console.error(e);
+    await supabase.from("sessions").update({ exercises_status: "failed", exercises_error: e instanceof Error ? e.message : "Échec." }).eq("id", sessionId);
+    return { ok: false, error: e instanceof Error ? e.message : "Échec de la génération des exercices." };
+  }
+}
+
+/** Move a student to another level on one objective; practice follows. */
+export async function setTier(
+  sessionId: string,
+  studentId: string,
+  objectiveKey: string,
+  tier: "passed" | "fragile" | "not_understood",
+): Promise<PublishResult> {
+  const { supabase, session } = await ownedSession(sessionId);
+  if (session.status !== "closed") return { ok: false, error: "Le quiz n'est pas clos." };
+  const { data: row } = await supabase
+    .from("objective_scores")
+    .select("tier")
+    .eq("session_id", sessionId)
+    .eq("student_id", studentId)
+    .eq("objective_key", objectiveKey)
+    .maybeSingle();
+  if (!row) return { ok: false, error: "Score introuvable." };
+  await supabase
+    .from("objective_scores")
+    .update({ tier_override: tier === row.tier ? null : tier })
+    .eq("session_id", sessionId)
+    .eq("student_id", studentId)
+    .eq("objective_key", objectiveKey);
+  return publishExercises(sessionId);
+}
+
 export async function rerunScoring(sessionId: string): Promise<CloseResult> {
+  // Note: re-running recomputes tiers; teacher overrides are kept (tier_override).
   const { supabase, session } = await ownedSession(sessionId);
   if (session.status !== "closed") return { ok: false, error: "Le quiz n'est pas clos." };
   try {

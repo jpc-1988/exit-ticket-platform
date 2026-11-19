@@ -1,5 +1,6 @@
 import type { Enums, Json, Tables } from "@/lib/supabase/database.types";
 import { Card } from "@/components/ui";
+import { TierSelect } from "./exercises-panel";
 import { RerunScoringButton } from "./rerun-button";
 
 type Objective = { key: string; label: string };
@@ -172,12 +173,16 @@ export function Results({
                     {scoredObjectives.map((o) => {
                       const sc = scores.find((x) => x.student_id === s.id && x.objective_key === o.key);
                       if (!sc) return <td key={o.key} className="py-2 pr-4 text-neutral-400">—</td>;
-                      const t = TIER[tierOf(sc)];
                       return (
-                        <td key={o.key} className="py-2 pr-4">
-                          <span className={`rounded px-2 py-0.5 text-xs ${t.className}`} title={sc.misconception_group ?? ""}>
-                            {t.label} · {Math.round(Number(sc.score_pct))} %
-                          </span>
+                        <td key={o.key} className="py-2 pr-4" title={sc.misconception_group ?? ""}>
+                          <TierSelect
+                            sessionId={sessionId}
+                            studentId={s.id}
+                            objectiveKey={o.key}
+                            value={tierOf(sc)}
+                            computed={sc.tier}
+                            score={Number(sc.score_pct)}
+                          />
                         </td>
                       );
                     })}
@@ -187,8 +192,8 @@ export function Results({
           </table>
         </div>
         <p className="mt-3 text-xs text-neutral-500">
-          Ces niveaux ne sont visibles que par vous. Les exercices ciblés, et la possibilité de déplacer un élève d&apos;un
-          niveau à l&apos;autre, arrivent à l&apos;étape suivante.
+          Ces niveaux ne sont visibles que par vous. Changer le niveau d&apos;un élève met à jour ses exercices (un
+          exercice déjà commencé n&apos;est pas retiré).
         </p>
       </Card>
     </div>

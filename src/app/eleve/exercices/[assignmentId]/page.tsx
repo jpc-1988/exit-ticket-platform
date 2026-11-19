@@ -1,0 +1,89 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { ExerciseContent } from "@/lib/ai/exercises";
+import { isRtl } from "@/lib/i18n/languages";
+import { requireStudent } from "@/lib/student";
+import { ExerciseRunner, type QuizReviewItem } from "./exercise-runner";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await requireStudent();
+  return { title: `${t.myPractice} · Exit Ticket` };
+}
+
+export default async function ExercisePage({ params }: { params: Promise<{ assignmentId: string }> }) {
+  const { assignmentId } = await params;
+  const { student, admin, lang, t } = await requireStudent();
+
+  const { data: a } = await admin
+    .from("assignments")
+    .select("id, student_id, status, round, answers, release_at, set:exercise_sets(objective_key, mandatory, minutes, content, session:sessions(id, settings, items(id, objective_key, type, prompt, options, correct_option, rubric, explanation, excluded, is_spaced_review)))")
+    .eq("id", assignmentId)
+    .maybeSingle();
+  if (!a || a.student_id !== student.id || !a.set || new Date(a.release_at) > new Date()) notFound();
+
+  const contentLang = ((a.set.session?.settings as { language?: string } | null)?.language ?? lang) as string;
+
+  if (a.status === "completed") {
+    return (
+      <main lang={lang} className="mx-auto max-w-2xl px-4 py-10">
+        <p className="text-xl font-semibold">{t.practiceDone}</p>
+        <Link href="/eleve" className="mt-6 inline-block underline">
+          {t.backHome}
+        </Link>
+      </main>
+    );
+  }
+
+  const content = a.set.content as ExerciseContent;
+  const round = content.rounds[a.round - 1] ?? content.rounds[0];
+
+  // "Back to the quiz": this student's missed questions on the objective,
+  // with the right answer and the explanation written at generation time.
+  let review: QuizReviewItem[] = [];
+  if (a.round === 1 && a.set.session) {
+    const objectiveItems = a.set.session.items.filter(
+      (i) => i.objective_key === a.set!.objective_key && !i.excluded && !i.is_spaced_review,
+    );
+    const { data: responses } = await admin
+      .from("responses")
+      .select("item_id, score")
+      .eq("student_id", student.id)
+      .in("item_id", objectiveItems.map((i) => i.id));
+    review = objectiveItems
+      .filter((i) => Number(responses?.find((r) => r.item_id === i.id)?.score ?? 0) < 1)
+      .map((i) => ({
+        prompt: i.prompt,
+        answer:
+          i.type === "mcq"
+            ? ((i.options as string[] | null) ?? [])[i.correct_option ?? 0] ?? ""
+            : ((i.rubric as { expected?: string } | null)?.expected ?? ""),
+        explanation: i.explanation ?? "",
+      }));
+  }
+
+  // Practice steps carry their feedback (shown right after each step).
+  // Re-check answer keys never leave the server.
+  const recheck = (round.recheck ?? []).map((q) => ({ prompt: q.prompt, options: q.options }));
+  const saved = ((a.answers ?? {}) as Record<string, unknown>)[`round${a.round}`];
+
+  return (
+    <main lang={contentLang} dir={isRtl(contentLang) ? "rtl" : undefined} className="mx-auto max-w-2xl px-4 py-8">
+      <ExerciseRunner
+        key={a.round}
+        lang={lang}
+        assignmentId={a.id}
+        round={a.round}
+        mandatory={a.set.mandatory}
+        title={round.title}
+        intro={round.intro}
+        steps={round.steps}
+        recheck={recheck}
+        review={review}
+        saved={Array.isArray(saved) ? (saved as unknown[]) : []}
+      />
+    </main>
+  );
+}

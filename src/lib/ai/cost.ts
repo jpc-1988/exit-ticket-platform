@@ -10,6 +10,7 @@ const PRICES: Record<string, [number, number]> = {
 export function estimateCostUsd(usage: Usage[]) {
   return usage.reduce((sum, u) => {
     const [i, o] = PRICES[u.model] ?? [4, 20];
-    return sum + (u.input * i + u.output * o) / 1_000_000;
+    const cached = (u.cacheWrite ?? 0) * i * 1.25 + (u.cacheRead ?? 0) * i * 0.1;
+    return sum + (u.input * i + u.output * o + cached) / 1_000_000;
   }, 0);
 }

@@ -1,0 +1,175 @@
+import "server-only";
+import type { Usage } from "@/lib/ai/client";
+import { estimateCostUsd } from "@/lib/ai/cost";
+import { generateExerciseSet, MINUTES, type MissedItem } from "@/lib/ai/exercises";
+import { buildLessonContext } from "@/lib/ai/lesson-context";
+import type { createAdminClient } from "@/lib/supabase/admin";
+import type { Json } from "@/lib/supabase/database.types";
+import type { createClient } from "@/lib/supabase/server";
+import { planExercises, type PlanEntry } from "./plan";
+
+type Admin = ReturnType<typeof createAdminClient>;
+type Teacher = Awaited<ReturnType<typeof createClient>>;
+
+/** Sets generated per call: each call must finish inside one function run. */
+const PER_CALL = 4;
+
+export type SyncResult = { generated: number; remaining: number; failed: string[] };
+
+/**
+ * Bring a closed quiz's practice up to date with its tiers:
+ * 1. generate missing exercise sets (a few per call; the caller loops);
+ * 2. make each set's assignments match its group: add newcomers, remove
+ *    students moved out (only if they have not started).
+ * Assignments are released immediately; mandatory ones are due at the
+ * quiz's due_at (start of the next class).
+ */
+export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: string): Promise<SyncResult> {
+  const { data: session, error } = await admin
+    .from("sessions")
+    .select("id, unit_id, slide_from, slide_to, voice_note, settings, objectives, due_at, generation, items(*), objective_scores(*), exercise_sets(id, objective_key, tier, group_key)")
+    .eq("id", sessionId)
+    .single();
+  if (error || !session) throw new Error("Quiz introuvable.");
+
+  const plan = planExercises(session.objective_scores);
+  const key = (e: { objective_key: string; tier: string; group_key: string }) => `${e.objective_key}|${e.tier}|${e.group_key}`;
+  const existing = new Map(session.exercise_sets.map((s) => [key(s), s.id]));
+  const missing = plan.filter((e) => !existing.has(key(e)));
+  const batch = missing.slice(0, PER_CALL);
+
+  const settings = (session.settings ?? {}) as { language?: string; document_ids?: string[] };
+  const objectives = (session.objectives as { key: string; label: string }[]) ?? [];
+  const usage: Usage[] = [];
+  const failed: string[] = [];
+
+  if (batch.length) {
+    const ctx = await buildLessonContext(teacher, {
+      unitId: session.unit_id,
+      from: session.slide_from,
+      to: session.slide_to,
+      teacherNote: session.voice_note,
+      documentIds: settings.document_ids ?? [],
+    });
+    const { data: responses } = await admin
+      .from("responses")
+      .select("item_id, answer")
+      .in("item_id", session.items.map((i) => i.id));
+
+    const one = async (entry: PlanEntry) => {
+      try {
+        const res = await generateExerciseSet(ctx, {
+          language: settings.language ?? "fr",
+          entry,
+          objectiveLabel: objectives.find((o) => o.key === entry.objective_key)?.label ?? entry.objective_key,
+          missed: missedItems(session.items, responses ?? [], entry.objective_key),
+        });
+        usage.push(...res.usage);
+        const { data: set, error: insErr } = await admin
+          .from("exercise_sets")
+          .insert({
+            session_id: sessionId,
+            objective_key: entry.objective_key,
+            tier: entry.tier,
+            group_key: entry.group_key,
+            misconception_group: entry.group_key,
+            misconceptions: entry.misconceptions,
+            mandatory: entry.tier === "not_understood",
+            minutes: MINUTES[entry.tier],
+            content: res.content as Json,
+            checker_passed: res.checkerPassed,
+            checker_note: res.checkerNote ?? null,
+          })
+          .select("id")
+          .single();
+        if (insErr) throw new Error(insErr.message);
+        existing.set(key(entry), set.id);
+      } catch (e) {
+        console.error(e);
+        failed.push(`${entry.objective_key} · ${entry.tier} · ${entry.group_key} : ${e instanceof Error ? e.message : "échec"}`);
+      }
+    };
+
+    // First set alone so the lesson context is cached, then the rest in parallel.
+    await one(batch[0]);
+    await Promise.all(batch.slice(1).map(one));
+  }
+
+  await syncAssignments(admin, plan, existing, key, session.due_at);
+
+  const gen = (session.generation ?? {}) as { exercises_cost_usd?: number };
+  const remaining = plan.filter((e) => !existing.has(key(e))).length;
+  await admin
+    .from("sessions")
+    .update({
+      exercises_status: remaining ? (failed.length ? "failed" : "generating") : "done",
+      exercises_error: failed.length ? failed.join("\n") : null,
+      generation: { ...gen, exercises_cost_usd: Number(((gen.exercises_cost_usd ?? 0) + estimateCostUsd(usage)).toFixed(4)) } as Json,
+    })
+    .eq("id", sessionId);
+
+  return { generated: batch.length - failed.length, remaining, failed };
+}
+
+async function syncAssignments(
+  admin: Admin,
+  plan: PlanEntry[],
+  sets: Map<string, string>,
+  key: (e: PlanEntry) => string,
+  dueAt: string | null,
+) {
+  const setIds = [...sets.values()];
+  if (!setIds.length) return;
+  const { data: current } = await admin
+    .from("assignments")
+    .select("id, exercise_set_id, student_id, status")
+    .in("exercise_set_id", setIds);
+  const now = new Date().toISOString();
+
+  const wanted = new Set<string>();
+  const inserts: { exercise_set_id: string; student_id: string; due_at: string | null; release_at: string }[] = [];
+  for (const entry of plan) {
+    const setId = sets.get(key(entry));
+    if (!setId) continue;
+    for (const studentId of entry.studentIds) {
+      wanted.add(`${setId}|${studentId}`);
+      if (!current?.some((a) => a.exercise_set_id === setId && a.student_id === studentId)) {
+        inserts.push({
+          exercise_set_id: setId,
+          student_id: studentId,
+          due_at: entry.tier === "not_understood" ? dueAt : null,
+          release_at: now,
+        });
+      }
+    }
+  }
+  if (inserts.length) await admin.from("assignments").insert(inserts);
+
+  // Students the teacher moved elsewhere lose practice they have not started.
+  const stale = (current ?? []).filter((a) => !wanted.has(`${a.exercise_set_id}|${a.student_id}`) && a.status === "assigned");
+  if (stale.length) await admin.from("assignments").delete().in("id", stale.map((a) => a.id));
+}
+
+function missedItems(
+  items: { id: string; objective_key: string; type: string; prompt: string; options: Json; correct_option: number | null; rubric: Json; explanation: string | null; excluded: boolean; is_spaced_review: boolean }[],
+  responses: { item_id: string; answer: Json }[],
+  objectiveKey: string,
+): MissedItem[] {
+  return items
+    .filter((i) => i.objective_key === objectiveKey && !i.excluded && !i.is_spaced_review)
+    .map((i) => {
+      const options = (i.options as string[] | null) ?? [];
+      const counts = new Map<number, number>();
+      for (const r of responses.filter((r) => r.item_id === i.id)) {
+        const c = (r.answer as { choice?: number }).choice;
+        if (c !== undefined && c !== i.correct_option) counts.set(c, (counts.get(c) ?? 0) + 1);
+      }
+      const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+      return {
+        prompt: i.prompt,
+        correct: i.type === "mcq" ? (options[i.correct_option ?? 0] ?? "") : ((i.rubric as { expected?: string } | null)?.expected ?? ""),
+        explanation: i.explanation ?? "",
+        frequentWrong: top ? options[top[0]] : undefined,
+      };
+    });
+}

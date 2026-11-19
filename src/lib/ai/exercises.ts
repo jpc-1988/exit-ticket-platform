@@ -1,0 +1,171 @@
+import "server-only";
+import { z } from "zod";
+import { languageForPrompt } from "@/lib/i18n/languages";
+import type { PlanEntry } from "@/lib/exercises/plan";
+import { cacheable, generateObject, type Usage } from "./client";
+import type { LessonContext } from "./lesson-context";
+import { MODELS } from "./models";
+
+// ---------------------------------------------------------------- content schema
+
+const stepSchema = z.object({
+  type: z.enum(["explain", "mcq", "short", "order"]),
+  prompt: z.string().describe("explain: the text to read. Otherwise the question or instruction."),
+  options: z.array(z.string()).optional().describe("mcq: exactly 4 options."),
+  correct_option: z.number().int().optional().describe("mcq: 0-based index of the correct option."),
+  option_feedback: z
+    .array(z.string())
+    .optional()
+    .describe("mcq: one feedback per option, same order, shown right after the student picks it. For wrong options, address the specific misconception kindly."),
+  items: z.array(z.string()).optional().describe("order: 3–6 elements given IN THE CORRECT ORDER (they will be shuffled for the student)."),
+  model_answer: z.string().optional().describe("short: a model answer the student compares theirs with."),
+  explanation: z.string().describe("Shown after the step: why, in 1–2 sentences. Empty for explain steps."),
+});
+
+const recheckSchema = z.object({
+  prompt: z.string(),
+  options: z.array(z.string()).describe("Exactly 4 options."),
+  correct_option: z.number().int(),
+  explanation: z.string().describe("Shown after the re-check: why the right answer is right."),
+});
+
+const roundSchema = z.object({
+  title: z.string().describe("Short, encouraging title for the student."),
+  intro: z.string().describe("A fresh re-explanation of the idea, 80–150 words, from a different angle than the slides."),
+  steps: z.array(stepSchema),
+  recheck: z.array(recheckSchema).optional().describe("Mandatory practice only: exactly 3 new MCQ checking the same objective."),
+});
+
+export const exerciseSetSchema = z.object({ rounds: z.array(roundSchema) });
+
+export type ExerciseStep = z.infer<typeof stepSchema>;
+export type RecheckItem = z.infer<typeof recheckSchema>;
+export type ExerciseRound = z.infer<typeof roundSchema>;
+export type ExerciseContent = z.infer<typeof exerciseSetSchema>;
+
+export const MINUTES = { fragile: 8, not_understood: 15 } as const;
+
+// ---------------------------------------------------------------- prompt
+
+export type MissedItem = { prompt: string; correct: string; explanation: string; frequentWrong?: string };
+
+function system(gradeLevel: number | null, language: string) {
+  const grade = gradeLevel ? `grade ${gradeLevel} (age ${gradeLevel + 5}–${gradeLevel + 6})` : "middle school";
+  const lang = languageForPrompt(language);
+  return `You design short practice for ${grade} Humanities students who did not fully understand today's lesson. They work in ${lang}. They will do it alone, without a teacher and without any AI: everything they read, including feedback, is written now by you.
+
+Pedagogical brief — every exercise must:
+1. Target the specific misconception(s) the group showed, not the topic in general.
+2. Approach the idea from a DIFFERENT angle than the slides (the slides did not work for these students): an everyday analogy, a concrete example or story, a contrast, a simple diagram described in words.
+3. Stay grounded in the lesson material provided (slides, notes, chosen documents). No new facts that the material does not support.
+4. Fit the time budget.
+5. End with something checkable.
+6. Include all feedback now: per-option feedback for every multiple-choice step, a model answer for every short answer.
+
+Step types: "explain" (a short text to read: worked example or key idea), "mcq" (4 options, one correct, per-option feedback), "short" (1–2 sentence answer, compared with a model answer), "order" (put 3–6 events or steps in order; give them in the correct order). Start with the intro, then 3–6 steps that go from guided to independent.
+
+Tone: warm, encouraging, never judging; short sentences; vocabulary suited to the age group. All student-facing text in ${lang}; keep proper nouns as is.
+
+Re-check (mandatory practice only): 3 NEW multiple-choice questions on the same objective, of similar difficulty to the quiz, not reusing the quiz questions or the exercise steps, each with exactly one defensible answer.`;
+}
+
+function request(entry: PlanEntry, objectiveLabel: string, missed: MissedItem[]) {
+  const mandatory = entry.tier === "not_understood";
+  const who =
+    entry.misconceptions.length > 0
+      ? `Misconception(s) observed in this group:\n${entry.misconceptions.map((m) => `- ${m}`).join("\n")}`
+      : "No single dominant misconception: the students gave various wrong answers or did not answer.";
+  return `Objective: ${objectiveLabel}
+Group: ${entry.studentIds.length} student(s), level ${mandatory ? "NOT UNDERSTOOD (mandatory practice)" : "FRAGILE (optional practice)"}.
+${who}
+
+Quiz questions on this objective (what was asked, the right answer, the most common wrong answer):
+${missed.map((m, i) => `${i + 1}. ${m.prompt}\n   Right answer: ${m.correct}${m.frequentWrong ? `\n   Most common wrong answer: ${m.frequentWrong}` : ""}`).join("\n")}
+
+Write ${
+    mandatory
+      ? `TWO rounds:
+- round 1: about ${MINUTES.not_understood} minutes, 4–6 steps, then "recheck" with exactly 3 MCQ;
+- round 2 (for students who fail the round-1 re-check): about 8 minutes, yet another angle, more guided, 3–4 steps, then "recheck" with exactly 3 different MCQ.`
+      : `ONE round of about ${MINUTES.fragile} minutes, 3–4 steps, no recheck.`
+  }`;
+}
+
+const verdictSchema = z.object({
+  ok: z.boolean(),
+  problem: z.string().optional().describe("If not ok: precise problems, in English, by round and step."),
+});
+
+/**
+ * Write one exercise set, check it with a second model, rewrite it once if
+ * the check fails. The lesson context is cached across the class's groups.
+ */
+export async function generateExerciseSet(
+  ctx: LessonContext,
+  opts: { language: string; entry: PlanEntry; objectiveLabel: string; missed: MissedItem[] },
+): Promise<{ content: ExerciseContent; checkerPassed: boolean; checkerNote?: string; usage: Usage[] }> {
+  const usage: Usage[] = [];
+  const blocks = cacheable(ctx.blocks);
+  const sys = system(ctx.gradeLevel, opts.language);
+  const req = request(opts.entry, opts.objectiveLabel, opts.missed);
+  const mandatory = opts.entry.tier === "not_understood";
+
+  const write = async (extra?: string) => {
+    const { data, usage: u } = await generateObject({
+      model: MODELS.design,
+      system: sys,
+      content: [...blocks, { type: "text", text: extra ? `${req}\n\n${extra}` : req }],
+      schema: exerciseSetSchema,
+      maxTokens: mandatory ? 16_000 : 8_000,
+    });
+    usage.push(u);
+    return normalize(data, mandatory);
+  };
+
+  let content = await write();
+  let verdict = await review(blocks, content, opts.language, usage);
+  if (!verdict.ok) {
+    content = await write(`A reviewer found problems in a previous version. Avoid them:\n${verdict.problem ?? ""}`);
+    verdict = await review(blocks, content, opts.language, usage);
+  }
+  return { content, checkerPassed: verdict.ok, checkerNote: verdict.ok ? undefined : verdict.problem, usage };
+}
+
+async function review(
+  blocks: ReturnType<typeof cacheable>,
+  content: ExerciseContent,
+  language: string,
+  usage: Usage[],
+) {
+  const { data, usage: u } = await generateObject({
+    model: MODELS.fast,
+    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; "order" items are given in a correct order; facts are supported by the lesson material; language is clear and age-appropriate. Be strict on answer keys.`,
+    content: [...blocks, { type: "text", text: `Exercises to review:\n${JSON.stringify(content)}` }],
+    schema: verdictSchema,
+    maxTokens: 3_000,
+  });
+  usage.push(u);
+  return data;
+}
+
+/** Keep only well-formed steps; enforce round count and re-check size. */
+function normalize(content: ExerciseContent, mandatory: boolean): ExerciseContent {
+  const rounds = content.rounds.slice(0, mandatory ? 2 : 1).map((r) => ({
+    ...r,
+    steps: r.steps.filter((s) => {
+      if (s.type === "mcq") {
+        return s.options?.length === 4 && typeof s.correct_option === "number" && s.correct_option >= 0 && s.correct_option < 4;
+      }
+      if (s.type === "order") return (s.items?.length ?? 0) >= 3;
+      return Boolean(s.prompt.trim());
+    }),
+    recheck: mandatory
+      ? (r.recheck ?? []).filter((q) => q.options.length === 4 && q.correct_option >= 0 && q.correct_option < 4).slice(0, 3)
+      : undefined,
+  }));
+  if (!rounds.length || rounds.some((r) => r.steps.length === 0)) throw new Error("Exercice incomplet.");
+  if (mandatory && (rounds.length < 2 || rounds.some((r) => (r.recheck?.length ?? 0) < 3))) {
+    throw new Error("Exercice obligatoire incomplet (deux tours et trois questions de vérification attendus).");
+  }
+  return { rounds };
+}

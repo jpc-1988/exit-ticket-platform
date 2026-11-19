@@ -5,7 +5,9 @@ import { requireTeacher } from "@/lib/teacher";
 import { deleteSession } from "../../classes/[sectionId]/quiz-actions";
 import { getLiveStatus } from "./actions";
 import { LivePanel } from "./live-panel";
+import type { ExerciseContent } from "@/lib/ai/exercises";
 import { DuplicateForm } from "./duplicate-form";
+import { ExercisesPanel, type PanelSet } from "./exercises-panel";
 import { QuizEditor } from "./quiz-editor";
 import { Results } from "./results";
 
@@ -25,7 +27,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const { data: session } = await supabase
     .from("sessions")
     .select(
-      "id, status, slide_from, slide_to, voice_note, join_code, objectives, error, generation, settings, duration_seconds, section:sections(id, name, course:courses(id, name, sections(id, name))), unit:units(id, title), items(*)",
+      "id, status, slide_from, slide_to, voice_note, join_code, objectives, error, generation, settings, duration_seconds, due_at, exercises_status, exercises_error, section:sections(id, name, course:courses(id, name, sections(id, name))), unit:units(id, title), items(*)",
     )
     .eq("id", sessionId)
     .maybeSingle();
@@ -38,6 +40,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const editsCost = (session.generation as { edits_cost_usd?: number } | null)?.edits_cost_usd;
 
   let results: React.ReactNode = null;
+  let exercises: React.ReactNode = null;
   if (session.status === "closed") {
     const [{ data: scores }, { data: responses }, { data: students }, { data: absences }, { data: subs }] = await Promise.all([
       supabase.from("objective_scores").select("*").eq("session_id", session.id),
@@ -46,6 +49,42 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       supabase.from("session_absences").select("student_id").eq("session_id", session.id),
       supabase.from("submissions").select("student_id").eq("session_id", session.id),
     ]);
+    const { data: sets } = await supabase
+      .from("exercise_sets")
+      .select("id, objective_key, tier, group_key, misconceptions, minutes, checker_passed, checker_note, content, assignments(student_id, status, round, rechecks(round, passed))")
+      .eq("session_id", session.id)
+      .order("objective_key");
+    const nameOf = (id: string) => {
+      const st = (students ?? []).find((x) => x.id === id);
+      return st ? `${st.first_name}${st.last_initial ? ` ${st.last_initial}.` : ""}` : "?";
+    };
+    const panelSets: PanelSet[] = (sets ?? []).map((x) => ({
+      id: x.id,
+      objective_key: x.objective_key,
+      objective_label: objectives.find((o) => o.key === x.objective_key)?.label ?? x.objective_key,
+      tier: x.tier as PanelSet["tier"],
+      group_key: x.group_key,
+      misconceptions: x.misconceptions,
+      minutes: x.minutes,
+      checker_passed: x.checker_passed,
+      checker_note: x.checker_note,
+      content: x.content as unknown as ExerciseContent,
+      students: x.assignments
+        .map((a) => ({ name: nameOf(a.student_id), status: a.status, round: a.round, rechecks: a.rechecks }))
+        .sort((a, b) => a.name.localeCompare(b.name, "fr")),
+    }));
+    exercises = (
+      <Card title="Exercices ciblés">
+        <ExercisesPanel
+          sessionId={session.id}
+          status={session.exercises_status}
+          error={session.exercises_error}
+          dueAt={session.due_at}
+          costUsd={(session.generation as { exercises_cost_usd?: number } | null)?.exercises_cost_usd}
+          sets={panelSets}
+        />
+      </Card>
+    );
     results = (
       <Results
         sessionId={session.id}
@@ -88,6 +127,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         </Card>
       )}
 
+      {exercises}
       {results}
 
       {objectives.length > 0 && session.status !== "closed" && (

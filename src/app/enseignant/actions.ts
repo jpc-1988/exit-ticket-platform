@@ -203,3 +203,9 @@ export async function regenerateStudentCode(studentId: string, sectionId: string
   }
   revalidatePath(`/enseignant/classes/${sectionId}`);
 }
+
+export async function resolveFlag(flagId: string, sectionId: string) {
+  const { supabase } = await requireTeacher();
+  await supabase.from("flags").update({ resolved_at: new Date().toISOString() }).eq("id", flagId);
+  revalidatePath(`/enseignant/classes/${sectionId}`);
+}

@@ -15,6 +15,8 @@ export type Database = {
     Tables: {
       assignments: {
         Row: {
+          round: number
+          started_at: string | null
           answers: Json | null
           completed_at: string | null
           created_at: string
@@ -26,6 +28,8 @@ export type Database = {
           student_id: string
         }
         Insert: {
+          round?: number
+          started_at?: string | null
           answers?: Json | null
           completed_at?: string | null
           created_at?: string
@@ -37,6 +41,8 @@ export type Database = {
           student_id: string
         }
         Update: {
+          round?: number
+          started_at?: string | null
           answers?: Json | null
           completed_at?: string | null
           created_at?: string
@@ -104,6 +110,9 @@ export type Database = {
       }
       exercise_sets: {
         Row: {
+          checker_note: string | null
+          group_key: string
+          misconceptions: string[]
           checker_passed: boolean | null
           content: Json
           created_at: string
@@ -117,6 +126,9 @@ export type Database = {
           tier: Database["public"]["Enums"]["tier"]
         }
         Insert: {
+          checker_note?: string | null
+          group_key?: string
+          misconceptions?: string[]
           checker_passed?: boolean | null
           content: Json
           created_at?: string
@@ -130,6 +142,9 @@ export type Database = {
           tier: Database["public"]["Enums"]["tier"]
         }
         Update: {
+          checker_note?: string | null
+          group_key?: string
+          misconceptions?: string[]
           checker_passed?: boolean | null
           content?: Json
           created_at?: string
@@ -607,6 +622,9 @@ export type Database = {
       }
       sessions: {
         Row: {
+          due_at: string | null
+          exercises_error: string | null
+          exercises_status: string | null
           settings: Json
           error: string | null
           generation: Json
@@ -626,6 +644,9 @@ export type Database = {
           voice_note: string | null
         }
         Insert: {
+          due_at?: string | null
+          exercises_error?: string | null
+          exercises_status?: string | null
           settings?: Json
           error?: string | null
           generation?: Json
@@ -645,6 +666,9 @@ export type Database = {
           voice_note?: string | null
         }
         Update: {
+          due_at?: string | null
+          exercises_error?: string | null
+          exercises_status?: string | null
           settings?: Json
           error?: string | null
           generation?: Json

@@ -10,7 +10,25 @@ export function anthropic() {
   return client;
 }
 
-export type Usage = { model: string; input: number; output: number; ms: number };
+export type Usage = {
+  model: string;
+  input: number;
+  output: number;
+  ms: number;
+  /** Prompt-cache tokens (billed at 1.25× to write, 0.1× to read). */
+  cacheWrite?: number;
+  cacheRead?: number;
+};
+
+/**
+ * Mark the end of a shared prefix (e.g. the lesson's PDF pages and text) as
+ * cacheable, so several calls on the same lesson pay for it about once.
+ */
+export function cacheable(blocks: Anthropic.Messages.ContentBlockParam[]): Anthropic.Messages.ContentBlockParam[] {
+  if (!blocks.length) return blocks;
+  const last = blocks[blocks.length - 1];
+  return [...blocks.slice(0, -1), { ...last, cache_control: { type: "ephemeral" } } as Anthropic.Messages.ContentBlockParam];
+}
 
 /**
  * Output budget for a quiz-like answer. A fully specified item (4 options,
@@ -85,6 +103,8 @@ export async function generateObject<T extends z.ZodType>({
       input: response.usage.input_tokens,
       output: response.usage.output_tokens,
       ms: Date.now() - started,
+      cacheWrite: response.usage.cache_creation_input_tokens ?? 0,
+      cacheRead: response.usage.cache_read_input_tokens ?? 0,
     },
   };
 }

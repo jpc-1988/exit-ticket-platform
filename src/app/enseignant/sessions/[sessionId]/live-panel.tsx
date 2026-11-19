@@ -45,10 +45,12 @@ export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string;
     });
   }
 
+  const [dueAt, setDueAt] = useState(defaultDue);
+
   async function close() {
     setClosing(true);
     setError(null);
-    const res = await closeSession(sessionId).catch(() => ({ ok: false as const, error: "Connexion interrompue. Rechargez la page." }));
+    const res = await closeSession(sessionId, dueAt ? new Date(dueAt).toISOString() : null).catch(() => ({ ok: false as const, error: "Connexion interrompue. Rechargez la page." }));
     if (!res.ok) setError(res.error);
     setClosing(false);
     router.refresh();
@@ -75,14 +77,23 @@ export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string;
               {counts.submitted} terminé{counts.submitted > 1 ? "s" : ""} · {counts.in_progress} en cours · {present} présent
               {present > 1 ? "s" : ""}
             </p>
+            <label className="flex items-center gap-2 text-xs text-neutral-600">
+              Exercices obligatoires à rendre pour le
+              <input
+                type="datetime-local"
+                value={dueAt}
+                onChange={(e) => setDueAt(e.target.value)}
+                className="rounded border border-neutral-300 px-2 py-1 text-sm"
+              />
+            </label>
             <Button variant="danger" onClick={close} disabled={closing}>
-              {closing ? "Correction en cours…" : "Clore le quiz"}
+              {closing ? "Correction en cours…" : "Clore le quiz et publier les exercices"}
             </Button>
           </div>
         )}
       </div>
       {closing && (
-        <Notice tone="info">Correction des réponses courtes, analyse des questions et calcul des niveaux (≈ 20–60 s)…</Notice>
+        <Notice tone="info">Correction des réponses courtes, analyse des questions et calcul des niveaux (≈ 20–60 s). Les exercices sont ensuite générés et publiés.</Notice>
       )}
       {error && <Notice tone="error">{error}</Notice>}
 
@@ -135,4 +146,14 @@ export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string;
       </div>
     </div>
   );
+}
+
+/** Next weekday at 08:00, local time, as a datetime-local value. */
+function defaultDue() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+  d.setHours(8, 0, 0, 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }

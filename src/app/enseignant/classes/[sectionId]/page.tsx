@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumb, Button, Card, DangerZone } from "@/components/ui";
 import { requireTeacher } from "@/lib/teacher";
-import { deleteSection, regenerateStudentCode, removeStudent } from "../../actions";
+import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag } from "../../actions";
 import { ClassSettingsForm } from "./class-settings-form";
 import { PrepareQuizForm } from "./prepare-quiz-form";
 import { RosterImportForm } from "./roster-import-form";
@@ -35,6 +35,37 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const students = [...section.students].sort((a, b) =>
     `${a.first_name} ${a.last_initial}`.localeCompare(`${b.first_name} ${b.last_initial}`, "fr"),
   );
+
+  // To follow up: two failed re-checks, and mandatory practice past its due date.
+  const studentIds = section.students.map((st) => st.id);
+  const [{ data: flags }, { data: late }] = await Promise.all([
+    supabase
+      .from("flags")
+      .select("id, created_at, student_id")
+      .eq("kind", "recheck_failed")
+      .is("resolved_at", null)
+      .in("student_id", studentIds.length ? studentIds : ["00000000-0000-0000-0000-000000000000"]),
+    supabase
+      .from("assignments")
+      .select("id, student_id, due_at, status, set:exercise_sets!inner(mandatory, objective_key, session:sessions(id, created_at))")
+      .eq("set.mandatory", true)
+      .neq("status", "completed")
+      .lt("due_at", new Date().toISOString())
+      .in("student_id", studentIds.length ? studentIds : ["00000000-0000-0000-0000-000000000000"]),
+  ]);
+  const studentName = (id: string | null) => {
+    const st = section.students.find((x) => x.id === id);
+    return st ? `${st.first_name}${st.last_initial ? ` ${st.last_initial}.` : ""}` : "?";
+  };
+  const followUps = [
+    ...(flags ?? []).map((f) => ({ id: f.id, flag: true, text: `${studentName(f.student_id)} : deux vérifications échouées après les exercices obligatoires.`, href: null as string | null })),
+    ...(late ?? []).map((a) => ({
+      id: a.id,
+      flag: false,
+      text: `${studentName(a.student_id)} : exercice obligatoire (${a.set?.objective_key}) non terminé, échéance passée.`,
+      href: a.set?.session ? `/enseignant/sessions/${a.set.session.id}` : null,
+    })),
+  ];
 
   const units = [...section.course.units]
     .sort((a, b) => a.position - b.position)
@@ -88,6 +119,27 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
           />
         </div>
       </details>
+
+      {followUps.length > 0 && (
+        <Card title={`À suivre (${followUps.length})`}>
+          <ul className="flex flex-col gap-2 text-sm">
+            {followUps.map((f) => (
+              <li key={f.id} className="flex items-center justify-between gap-4">
+                {f.href ? (
+                  <Link href={f.href} className="hover:underline">{f.text}</Link>
+                ) : (
+                  <span>{f.text}</span>
+                )}
+                {f.flag && (
+                  <form action={resolveFlag.bind(null, f.id, section.id)}>
+                    <Button variant="link" type="submit">Traité</Button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <Card title="Quiz de fin de cours">
         {defaultUnit ? (
