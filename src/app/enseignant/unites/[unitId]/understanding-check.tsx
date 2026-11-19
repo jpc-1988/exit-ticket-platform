@@ -34,7 +34,7 @@ export function UnderstandingCheck({ unitId, slideCount }: { unitId: string; sli
       setBatches((bs) => bs.map((b, j) => (j === i ? { ...b, status: "running" } : b)));
       const res = await describeRange(unitId, ranges[i].from, ranges[i].to).catch((e: unknown) => ({
         ok: false as const,
-        error: e instanceof Error ? e.message : "Échec.",
+        error: networkError(e),
       }));
       setBatches((bs) =>
         bs.map((b, j) =>
@@ -49,7 +49,9 @@ export function UnderstandingCheck({ unitId, slideCount }: { unitId: string; sli
     setRunning(false);
   }
 
-  function runRange(formData: FormData) {
+  function runRange(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
     const from = Number(formData.get("from"));
     const to = Number(formData.get("to"));
     if (!from || !to || to < from || to > slideCount) return setFormError("Plage de diapositives invalide.");
@@ -69,7 +71,7 @@ export function UnderstandingCheck({ unitId, slideCount }: { unitId: string; sli
 
   return (
     <div className="flex flex-col gap-4">
-      <form action={runRange} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <form onSubmit={runRange} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="sm:w-28">
           <Field label="De la diapo" name="from" type="number" min={1} max={slideCount} defaultValue={1} required />
         </div>
@@ -77,7 +79,7 @@ export function UnderstandingCheck({ unitId, slideCount }: { unitId: string; sli
           <Field label="À la diapo" name="to" type="number" min={1} max={slideCount} defaultValue={Math.min(5, slideCount)} required />
         </div>
         <Button type="submit" variant="secondary" disabled={running}>
-          Voir ce que l&apos;IA comprend
+          {running ? "Lecture en cours…" : "Voir ce que l\u2019IA comprend"}
         </Button>
         <Button type="button" variant="secondary" disabled={running} onClick={runWholeUnit}>
           Vérifier toute l&apos;unité ({batchCount} lots)
@@ -127,7 +129,9 @@ export function UnderstandingCheck({ unitId, slideCount }: { unitId: string; sli
             </p>
           )}
           {batches.length === 1 && b.status === "running" && (
-            <Notice tone="info">Lecture des diapositives {b.from} à {b.to}…</Notice>
+            <Notice tone="info">
+              Lecture des diapositives {b.from} à {b.to}… (≈ {Math.round(10 + (b.to - b.from + 1) * 2)} s)
+            </Notice>
           )}
           {b.status === "error" && <Notice tone="error">{b.error}</Notice>}
           {b.status === "done" && !b.hasPdf && (
@@ -164,4 +168,16 @@ export function UnderstandingCheck({ unitId, slideCount }: { unitId: string; sli
       )}
     </div>
   );
+}
+
+/** Errors thrown before the server answered: network, timeout, stale page after a deploy. */
+function networkError(e: unknown) {
+  const msg = e instanceof Error ? e.message : "";
+  if (/Server Action|action.*not found/i.test(msg)) {
+    return "La page n'est plus à jour (nouvelle version du site). Rechargez la page et recommencez.";
+  }
+  if (/fetch|network|Load failed/i.test(msg)) {
+    return "La connexion a été interrompue ou la lecture a pris trop de temps. Rechargez la page et réessayez avec moins de diapositives.";
+  }
+  return msg || "Échec.";
 }
