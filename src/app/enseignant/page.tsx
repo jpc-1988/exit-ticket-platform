@@ -3,7 +3,7 @@ import { Button, Card, Field } from "@/components/ui";
 import { requireTeacher } from "@/lib/teacher";
 import { createCourse } from "./actions";
 
-export const metadata = { title: "Tableau de bord · Exit Ticket" };
+export const metadata = { title: "Mes niveaux · Exit Ticket" };
 
 export default async function TeacherHome() {
   const { supabase, user } = await requireTeacher();
@@ -21,7 +21,7 @@ export default async function TeacherHome() {
         Bonjour{teacher?.display_name ? `, ${teacher.display_name}` : ""}
       </h1>
 
-      <Card title="Mes cours">
+      <Card title="Mes niveaux">
         {courses && courses.length > 0 ? (
           <ul className="divide-y divide-neutral-100">
             {courses.map((c) => (
@@ -39,17 +39,17 @@ export default async function TeacherHome() {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-neutral-600">Aucun cours pour l&apos;instant.</p>
+          <p className="text-sm text-neutral-600">Aucun niveau pour l&apos;instant. Créez-en un par année que vous enseignez (ex. Grade 8).</p>
         )}
       </Card>
 
-      <Card title="Nouveau cours">
+      <Card title="Nouveau niveau">
         <form action={createCourse} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <Field label="Nom du cours" name="name" placeholder="ex. Humanities — Grade 8" required />
+            <Field label="Nom du niveau" name="name" placeholder="ex. Humanities — Grade 8" required />
           </div>
           <div className="sm:w-28">
-            <Field label="Niveau" name="gradeLevel" type="number" min={1} max={12} placeholder="8" />
+            <Field label="Grade" name="gradeLevel" type="number" min={1} max={12} placeholder="8" />
           </div>
           <Button type="submit">Créer</Button>
         </form>

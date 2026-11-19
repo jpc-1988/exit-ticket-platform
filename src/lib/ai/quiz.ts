@@ -1,6 +1,7 @@
 import "server-only";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
+import { languageForPrompt } from "@/lib/i18n/languages";
 import { generateObject, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
@@ -9,14 +10,14 @@ import { MODELS } from "./models";
 
 const objectiveSchema = z.object({
   key: z.string().describe('Short key: "o1", "o2", …'),
-  label: z.string().describe("The learning objective, in French, from the student's point of view."),
+  label: z.string().describe("The learning objective, in French (for the teacher), from the student's point of view."),
 });
 
 const itemSchema = z.object({
   objective_key: z.string(),
   type: z.enum(["mcq", "short"]),
-  prompt: z.string().describe("The question, in French."),
-  options: z.array(z.string()).optional().describe("mcq only: exactly 4 options, in French, no letters."),
+  prompt: z.string().describe("The question, in the students' language."),
+  options: z.array(z.string()).optional().describe("mcq only: exactly 4 options, in the students' language, no letters."),
   correct_option: z.number().int().optional().describe("mcq only: 0-based index of the single correct option."),
   misconceptions: z
     .array(z.object({ option: z.number().int(), misconception: z.string() }))
@@ -30,7 +31,7 @@ const itemSchema = z.object({
     })
     .optional()
     .describe("short only."),
-  explanation: z.string().describe("1–2 sentences shown to the student after answering: why the right answer is right. French, kind, no judgment."),
+  explanation: z.string().describe("1–2 sentences shown to the student after answering: why the right answer is right. Students' language, kind, no judgment."),
   source_slides: z.array(z.number().int()).describe("Slide numbers this item is grounded in."),
   is_spaced_review: z.boolean().describe("true if the item revisits an earlier lesson instead of today's slides."),
 });
@@ -55,18 +56,43 @@ const verdictSchema = z.object({
 
 // ---------------------------------------------------------------- prompts
 
-function generationSystem(itemCount: number, gradeLevel: number | null, hasEarlier: boolean) {
+export type QuizOptions = {
+  itemCount: number;
+  shortItems: number;
+  difficulty: "accessible" | "standard" | "exigeant";
+  /** Language code of the students' working language (see lib/i18n/languages). */
+  language: string;
+};
+
+const DIFFICULTY: Record<QuizOptions["difficulty"], string> = {
+  accessible:
+    "ACCESSIBLE: check that the essentials were caught. Mostly recognizing and restating the key ideas, direct questions, simple vocabulary; wrong options are typical misconceptions but clearly distinguishable for a student who followed.",
+  standard:
+    "STANDARD: check understanding. Explaining causes, meanings and links in their own words, reading a slide's document or map; wrong options are plausible misconceptions.",
+  exigeant:
+    "DEMANDING: check depth. Comparing, justifying, applying an idea to a new example, reading a source critically; wrong options are subtle but still clearly wrong given the material.",
+};
+
+function generationSystem(
+  opts: QuizOptions & { count: number; shortCount: number },
+  gradeLevel: number | null,
+  hasEarlier: boolean,
+) {
   const grade = gradeLevel ? `grade ${gradeLevel} (age ${gradeLevel + 5}–${gradeLevel + 6})` : "middle school";
-  return `You write end-of-class exit tickets for a Humanities teacher. Students are in ${grade} at an international school; the class is taught in French.
+  const lang = languageForPrompt(opts.language);
+  const mcqCount = opts.count - opts.shortCount;
+  return `You write end-of-class exit tickets for a Humanities teacher at an international school. Students are in ${grade}. The students work in ${lang}; the slides and notes may be in another language.
 
 You receive the slides covered today (as PDF pages: read the images, maps, documents and charts too), their text, the teacher's speaker notes, video transcripts, and sometimes a note about how today's class actually went.
 
-Goal: in 5 minutes, find out what each student understood of TODAY's lesson, objective by objective, so the right students get targeted practice. This is formative and ungraded.
+Goal: find out what each student understood of TODAY's lesson, objective by objective, so the right students get targeted practice. This is formative and ungraded.
+
+Difficulty requested — ${DIFFICULTY[opts.difficulty]}
 
 Produce:
 1. 2–4 learning objectives for today's lesson. Infer them from the slides and, above all, from the teacher's notes, which reveal the real intent ("objectif réel : …"). Objectives are about understanding (causes, meaning, comparison, change over time, reading a source), not about trivia.
-2. Exactly ${itemCount} items, spread across the objectives (at least 2 per objective when possible):
-   - mostly multiple choice ("mcq"), plus 1 or 2 short-answer items ("short", 1–2 sentence answers);
+2. Exactly ${opts.count} items, spread across the objectives (at least 2 per objective when possible):
+   - exactly ${mcqCount} multiple choice ("mcq") and exactly ${opts.shortCount} short-answer ("short", 1–2 sentence answers);
    ${hasEarlier ? "- 1 item (at most 2) of spaced review on earlier slides of the unit, marked is_spaced_review = true;" : "- no spaced review (this is the first lesson of the unit);"}
    - items test understanding, not memorized wording or dates for their own sake;
    - every item is answerable from today's content alone (or earlier slides for spaced review). If the teacher's note says something was not covered, do not ask about it;
@@ -75,23 +101,28 @@ Produce:
 Multiple choice rules:
 - exactly 4 options, one and only one defensible correct answer;
 - each wrong option is a plausible misconception a ${grade} student might really hold, not a joke; record it in "misconceptions" for every wrong option;
-- options of similar length and form; no "all/none of the above"; no negative questions ("Lequel n'est pas…");
+- options of similar length and form; no "all/none of the above"; no negative questions;
 - do not reuse the exact wording of a slide as the correct option.
 
 Short-answer rules: the rubric says what full credit and half credit look like, so another grader would agree.
 
-Language: all student-facing text (prompt, options, explanation) in clear French suited to the age group, short sentences. Objectives in French. Misconceptions and rubric in French, written for the teacher.`;
+Languages:
+- student-facing text (prompt, options, explanation): clear ${lang} suited to the age group, short sentences. If the slides are in another language, translate the ideas faithfully; keep proper nouns and quoted source titles as is.
+- teacher-facing text (objective labels, misconceptions, rubric): French.`;
 }
 
-const CHECKER_SYSTEM = `You are a strict reviewer of exit-ticket items for middle-school Humanities, written in French.
+function checkerSystem(language: string) {
+  const lang = languageForPrompt(language);
+  return `You are a strict reviewer of exit-ticket items for middle-school Humanities. Student-facing text must be in ${lang}.
 You receive the lesson material (slides as PDF pages and text) and a numbered list of items with their answer keys.
 For EACH item decide ok = true only if ALL of these hold:
 1. Grounded: answerable from the provided material (no outside knowledge required beyond common sense).
 2. MCQ: exactly one defensible correct answer; the keyed answer is that one; every wrong option is clearly wrong given the material (not arguable).
 3. Short answer: the rubric makes grading unambiguous.
-4. Clear, age-appropriate French; no trick wording; no negative question.
+4. Clear, correct, age-appropriate ${lang}; no trick wording; no negative question.
 5. Not about a video without transcript, nor about classroom logistics.
 If not ok, state the precise problem. Be strict on 1 and 2: an arguable distractor is a failure.`;
+}
 
 // ---------------------------------------------------------------- pipeline
 
@@ -106,14 +137,16 @@ export type QuizResult = {
  * Generate → check with a second model → regenerate failing items once →
  * re-check → drop what still fails (keeping at least `minItems`).
  */
-export async function generateQuiz(ctx: LessonContext, itemCount: number): Promise<QuizResult> {
+export async function generateQuiz(ctx: LessonContext, opts: QuizOptions): Promise<QuizResult> {
   const hasEarlier = ctx.from > 1;
   const usage: Usage[] = [];
+  const itemCount = opts.itemCount;
+  const shortCount = Math.min(opts.shortItems, itemCount);
 
   const first = await generateObject({
     model: MODELS.design,
-    system: generationSystem(itemCount, ctx.gradeLevel, hasEarlier),
-    content: [...ctx.blocks, { type: "text", text: `Write the exit ticket now: ${itemCount} items.` }],
+    system: generationSystem({ ...opts, count: itemCount, shortCount }, ctx.gradeLevel, hasEarlier),
+    content: [...ctx.blocks, { type: "text", text: `Write the exit ticket now: ${itemCount} items (${itemCount - shortCount} mcq, ${shortCount} short).` }],
     schema: quizSchema,
     toolName: "save_exit_ticket",
     toolDescription: "Save the objectives and items of the exit ticket.",
@@ -125,14 +158,18 @@ export async function generateQuiz(ctx: LessonContext, itemCount: number): Promi
   let items = first.data.items.filter((it) => isWellFormed(it, keys)).slice(0, itemCount);
 
   // ---- check
-  let verdicts = await check(ctx, items, usage);
+  let verdicts = await check(ctx, items, usage, opts.language);
   const failing = verdicts.filter((v) => !v.ok);
 
   // ---- regenerate failing items once
   if (failing.length) {
     const replacement = await generateObject({
       model: MODELS.design,
-      system: generationSystem(failing.length, ctx.gradeLevel, hasEarlier),
+      system: generationSystem(
+        { ...opts, count: failing.length, shortCount: failing.filter((v) => items[v.index]?.type === "short").length },
+        ctx.gradeLevel,
+        hasEarlier,
+      ),
       content: [
         ...ctx.blocks,
         {
@@ -154,7 +191,7 @@ Write ${failing.length} replacement item(s), one per rejected item, same objecti
       const k = failingIdx.indexOf(i);
       return k >= 0 && fresh[k] ? fresh[k] : it;
     });
-    verdicts = await check(ctx, items, usage);
+    verdicts = await check(ctx, items, usage, opts.language);
   }
 
   // ---- drop what still fails, but keep a usable quiz
@@ -176,7 +213,7 @@ Write ${failing.length} replacement item(s), one per rejected item, same objecti
   return { objectives, items: result, usage, dropped };
 }
 
-async function check(ctx: LessonContext, items: GeneratedItem[], usage: Usage[]) {
+async function check(ctx: LessonContext, items: GeneratedItem[], usage: Usage[], language: string) {
   const listing = items
     .map((it, i) =>
       [
@@ -189,7 +226,7 @@ async function check(ctx: LessonContext, items: GeneratedItem[], usage: Usage[])
     .join("\n\n");
   const { data, usage: u } = await generateObject({
     model: MODELS.fast,
-    system: CHECKER_SYSTEM,
+    system: checkerSystem(language),
     content: [...ctx.blocks, { type: "text", text: `Items to review:\n\n${listing}` }],
     schema: verdictSchema,
     toolName: "save_verdicts",

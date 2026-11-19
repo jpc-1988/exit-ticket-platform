@@ -9,8 +9,8 @@ export type JoinState = { error?: string };
 
 export async function joinQuiz(_: JoinState, formData: FormData): Promise<JoinState> {
   const code = String(formData.get("code") ?? "").replace(/\D/g, "");
-  if (code.length !== 6) return { error: "Le code a 6 chiffres." };
-  const { student, admin } = await requireStudent();
+  const { student, admin, t } = await requireStudent();
+  if (code.length !== 6) return { error: t.codeSixDigits };
 
   const { data: session } = await admin
     .from("sessions")
@@ -19,7 +19,7 @@ export async function joinQuiz(_: JoinState, formData: FormData): Promise<JoinSt
     .eq("status", "open")
     .maybeSingle();
   if (!session || session.section_id !== student.section_id) {
-    return { error: "Aucun quiz ouvert avec ce code pour ta classe." };
+    return { error: t.noOpenQuiz };
   }
   redirect(`/eleve/quiz/${session.id}`);
 }
@@ -33,11 +33,11 @@ export type SaveResult = { ok: true } | { ok: false; error: string; closed?: boo
 
 /** Autosave one answer. MCQ answers are scored here, deterministically. */
 export async function saveAnswer(sessionId: string, itemId: string, answer: unknown): Promise<SaveResult> {
+  const { student, admin, t } = await requireStudent();
   const parsed = answerSchema.safeParse(answer);
-  if (!parsed.success) return { ok: false, error: "Réponse invalide." };
-  const { student, admin } = await requireStudent();
+  if (!parsed.success) return { ok: false, error: t.invalidAnswer };
 
-  const check = await canAnswer(admin, sessionId, student.id, student.section_id);
+  const check = await canAnswer(admin, t, sessionId, student.id, student.section_id);
   if (!check.ok) return check;
 
   const { data: item } = await admin
@@ -46,16 +46,16 @@ export async function saveAnswer(sessionId: string, itemId: string, answer: unkn
     .eq("id", itemId)
     .eq("session_id", sessionId)
     .maybeSingle();
-  if (!item) return { ok: false, error: "Question introuvable." };
+  if (!item) return { ok: false, error: t.questionNotFound };
 
   let score: number | null = null;
   if (item.type === "mcq") {
-    if (!("choice" in parsed.data)) return { ok: false, error: "Réponse invalide." };
+    if (!("choice" in parsed.data)) return { ok: false, error: t.invalidAnswer };
     const n = ((item.options as string[] | null) ?? []).length;
-    if (parsed.data.choice >= n) return { ok: false, error: "Réponse invalide." };
+    if (parsed.data.choice >= n) return { ok: false, error: t.invalidAnswer };
     score = parsed.data.choice === item.correct_option ? 1 : 0;
   } else if (!("text" in parsed.data)) {
-    return { ok: false, error: "Réponse invalide." };
+    return { ok: false, error: t.invalidAnswer };
   }
 
   const { error } = await admin.from("responses").upsert(
@@ -68,18 +68,18 @@ export async function saveAnswer(sessionId: string, itemId: string, answer: unkn
     },
     { onConflict: "item_id,student_id" },
   );
-  if (error) return { ok: false, error: "Enregistrement impossible, réessaie." };
+  if (error) return { ok: false, error: t.saveFailed };
   return { ok: true };
 }
 
 export async function submitQuiz(sessionId: string): Promise<SaveResult> {
-  const { student, admin } = await requireStudent();
+  const { student, admin, t } = await requireStudent();
   const { data: session } = await admin
     .from("sessions")
     .select("section_id")
     .eq("id", sessionId)
     .maybeSingle();
-  if (!session || session.section_id !== student.section_id) return { ok: false, error: "Quiz introuvable." };
+  if (!session || session.section_id !== student.section_id) return { ok: false, error: t.quizNotFound };
   // Submitting after the deadline or after closing is fine: it only records the time.
   await admin
     .from("submissions")
@@ -91,15 +91,16 @@ export async function submitQuiz(sessionId: string): Promise<SaveResult> {
 }
 
 type Admin = Awaited<ReturnType<typeof requireStudent>>["admin"];
+type T = Awaited<ReturnType<typeof requireStudent>>["t"];
 
-async function canAnswer(admin: Admin, sessionId: string, studentId: string, sectionId: string): Promise<SaveResult> {
+async function canAnswer(admin: Admin, t: T, sessionId: string, studentId: string, sectionId: string): Promise<SaveResult> {
   const { data: session } = await admin
     .from("sessions")
     .select("status, section_id, duration_seconds")
     .eq("id", sessionId)
     .maybeSingle();
-  if (!session || session.section_id !== sectionId) return { ok: false, error: "Quiz introuvable." };
-  if (session.status !== "open") return { ok: false, error: "Le quiz est terminé.", closed: true };
+  if (!session || session.section_id !== sectionId) return { ok: false, error: t.quizNotFound };
+  if (session.status !== "open") return { ok: false, error: t.quizOver, closed: true };
 
   const { data: sub } = await admin
     .from("submissions")
@@ -107,9 +108,9 @@ async function canAnswer(admin: Admin, sessionId: string, studentId: string, sec
     .eq("session_id", sessionId)
     .eq("student_id", studentId)
     .maybeSingle();
-  if (!sub) return { ok: false, error: "Quiz non commencé." };
-  if (sub.submitted_at) return { ok: false, error: "Tu as déjà rendu ce quiz.", closed: true };
+  if (!sub) return { ok: false, error: t.notStarted };
+  if (sub.submitted_at) return { ok: false, error: t.alreadySubmitted, closed: true };
   const limit = deadlineFor(sub.started_at, session.duration_seconds).getTime() + GRACE_SECONDS * 1000;
-  if (Date.now() > limit) return { ok: false, error: "Le temps est écoulé.", closed: true };
+  if (Date.now() > limit) return { ok: false, error: t.timeUp, closed: true };
   return { ok: true };
 }

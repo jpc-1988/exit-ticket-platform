@@ -1,6 +1,8 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Breadcrumb } from "@/components/ui";
+import { uiLanguage } from "@/lib/i18n/languages";
+import { studentDict } from "@/lib/i18n/student";
 import { requireTeacher } from "@/lib/teacher";
 import { PrintButton } from "./print-button";
 
@@ -10,14 +12,17 @@ export default async function StudentCardsPage({ params }: { params: Promise<{ s
 
   const { data: section } = await supabase
     .from("sections")
-    .select("id, name, class_code, students(id, first_name, last_initial, login_code)")
+    .select("id, name, class_code, language, students(id, first_name, last_initial, login_code)")
     .eq("id", sectionId)
     .maybeSingle();
   if (!section) notFound();
 
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
-  const loginUrl = `${host}/eleve/connexion`;
+  // Cards speak the class's language, and the URL opens the login page in it.
+  const t = studentDict(section.language);
+  const lang = uiLanguage(section.language);
+  const loginUrl = `${host}/eleve/connexion${lang === "fr" ? "" : `?lang=${lang}`}`;
 
   const students = [...section.students].sort((a, b) =>
     `${a.first_name} ${a.last_initial}`.localeCompare(`${b.first_name} ${b.last_initial}`, "fr"),
@@ -49,9 +54,9 @@ export default async function StudentCardsPage({ params }: { params: Promise<{ s
               {s.first_name} {s.last_initial && `${s.last_initial}.`}
             </p>
             <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-              <dt className="text-neutral-500">Code de la classe</dt>
+              <dt className="text-neutral-500">{t.classCode}</dt>
               <dd className="font-mono text-base font-semibold">{section.class_code}</dd>
-              <dt className="text-neutral-500">Mon code</dt>
+              <dt className="text-neutral-500">{t.myCode}</dt>
               <dd className="font-mono text-base font-semibold">{s.login_code}</dd>
             </dl>
             <p className="mt-3 text-xs text-neutral-500">{loginUrl}</p>

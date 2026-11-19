@@ -1,17 +1,22 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { isRtl } from "@/lib/i18n/languages";
 import { deadlineFor, requireStudent } from "@/lib/student";
 import { QuizRunner } from "./quiz-runner";
 
-export const metadata = { title: "Quiz · Exit Ticket" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await requireStudent();
+  return { title: `${t.titleQuiz} · Exit Ticket` };
+}
 
 export default async function StudentQuizPage({ params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = await params;
-  const { student, admin } = await requireStudent();
+  const { student, admin, lang, t } = await requireStudent();
 
   const { data: session } = await admin
     .from("sessions")
-    .select("id, status, section_id, duration_seconds")
+    .select("id, status, section_id, duration_seconds, settings")
     .eq("id", sessionId)
     .maybeSingle();
   if (!session || session.section_id !== student.section_id) notFound();
@@ -37,13 +42,11 @@ export default async function StudentQuizPage({ params }: { params: Promise<{ se
   const finished = !sub || Boolean(sub.submitted_at) || session.status !== "open";
   if (finished) {
     return (
-      <Shell>
-        <p className="text-xl font-semibold">C&apos;est fini pour aujourd&apos;hui.</p>
-        <p className="mt-2 text-neutral-600">
-          {sub ? "Tes réponses sont enregistrées. Merci !" : "Ce quiz n'est plus ouvert."}
-        </p>
+      <Shell lang={lang}>
+        <p className="text-xl font-semibold">{t.doneToday}</p>
+        <p className="mt-2 text-neutral-600">{sub ? t.answersSaved : t.quizClosed}</p>
         <Link href="/eleve" className="mt-6 inline-block underline">
-          Retour à mon espace
+          {t.backHome}
         </Link>
       </Shell>
     );
@@ -66,8 +69,9 @@ export default async function StudentQuizPage({ params }: { params: Promise<{ se
   for (const r of responses ?? []) saved[r.item_id] = r.answer as { choice?: number; text?: string };
 
   return (
-    <Shell>
+    <Shell lang={lang} contentLang={(session.settings as { language?: string } | null)?.language ?? lang}>
       <QuizRunner
+        lang={lang}
         sessionId={session.id}
         deadline={deadlineFor(sub!.started_at, session.duration_seconds).toISOString()}
         items={(items ?? []).map((i) => ({
@@ -82,6 +86,12 @@ export default async function StudentQuizPage({ params }: { params: Promise<{ se
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return <main className="mx-auto max-w-2xl px-4 py-8">{children}</main>;
+/** Interface in the class language; question text may be in the quiz's own language. */
+function Shell({ lang, contentLang, children }: { lang: string; contentLang?: string; children: React.ReactNode }) {
+  const l = contentLang ?? lang;
+  return (
+    <main lang={l} dir={isRtl(l) ? "rtl" : undefined} className="mx-auto max-w-2xl px-4 py-8">
+      {children}
+    </main>
+  );
 }

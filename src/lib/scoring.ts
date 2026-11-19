@@ -32,11 +32,16 @@ export type FinalizeSummary = {
 export async function finalizeSession(admin: Admin, sessionId: string): Promise<FinalizeSummary> {
   const { data: session, error } = await admin
     .from("sessions")
-    .select("id, generation, section:sections(course:courses(passed_threshold, fragile_threshold, teacher_id)), items(*), submissions(student_id)")
+    .select("id, generation, section:sections(passed_threshold, fragile_threshold, course:courses(teacher_id)), items(*), submissions(student_id)")
     .eq("id", sessionId)
     .single();
   if (error || !session?.section?.course) throw new Error("Quiz introuvable.");
-  const course = session.section.course;
+  // Thresholds are the class's at scoring time (the teacher may adjust and re-run).
+  const course = {
+    teacher_id: session.section.course.teacher_id,
+    passed_threshold: session.section.passed_threshold,
+    fragile_threshold: session.section.fragile_threshold,
+  };
 
   const participants = session.submissions.map((s) => s.student_id);
   const items = [...session.items].sort((a, b) => a.position - b.position);
@@ -205,7 +210,7 @@ async function gradeShortAnswers(
   // Answers are keyed by pseudonymous student ids; no names reach the model.
   const { data, usage: u } = await generateObject({
     model: MODELS.fast,
-    system: `You grade short answers written by middle-school students (in French) against a rubric. Be fair and consistent: judge understanding, not spelling or style. Give "1" for full credit, "0.5" for partial credit, "0" otherwise, exactly as the rubric defines. Grade every answer, using its id.`,
+    system: `You grade short answers written by middle-school students (in their working language) against a rubric. Be fair and consistent: judge understanding, not spelling or style. Give "1" for full credit, "0.5" for partial credit, "0" otherwise, exactly as the rubric defines. Grade every answer, using its id.`,
     content: [
       {
         type: "text",

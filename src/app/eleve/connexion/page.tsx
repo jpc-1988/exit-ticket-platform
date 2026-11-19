@@ -1,18 +1,47 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
+import { UI_LANGUAGES, uiLanguage } from "@/lib/i18n/languages";
+import { studentDict } from "@/lib/i18n/student";
 import { StudentLoginForm } from "./student-login-form";
 
-export const metadata = { title: "Connexion élève · Exit Ticket" };
+const LABELS = { fr: "Français", en: "English", es: "Español" } as const;
 
-export default function StudentLoginPage() {
+/** Before sign-in the class is unknown: use ?lang=, else the browser language. */
+async function pickLanguage(searchParams: Promise<{ lang?: string }>) {
+  const { lang } = await searchParams;
+  if (lang) return uiLanguage(lang);
+  const accept = (await headers()).get("accept-language") ?? "";
+  return uiLanguage(accept.split(",")[0]);
+}
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ lang?: string }> }): Promise<Metadata> {
+  const t = studentDict(await pickLanguage(searchParams));
+  return { title: `${t.titleLogin} · Exit Ticket` };
+}
+
+export default async function StudentLoginPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
+  const lang = await pickLanguage(searchParams);
+  const t = studentDict(lang);
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-4 py-10">
+    <main lang={lang} className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-4 py-10">
       <div>
-        <h1 className="text-2xl font-semibold">Espace élève</h1>
+        <h1 className="text-2xl font-semibold">{t.studentSpace}</h1>
         <p className="mt-1 text-sm text-neutral-600">
-          Professeur ? <Link href="/connexion" className="underline">Connexion enseignant</Link>
+          {t.teacherQuestion}{" "}
+          <Link href="/connexion" className="underline">
+            {t.teacherLogin}
+          </Link>
         </p>
       </div>
-      <StudentLoginForm />
+      <StudentLoginForm lang={lang} />
+      <nav className="flex gap-3 text-xs text-neutral-500" aria-label="Langue / Language">
+        {UI_LANGUAGES.map((l) => (
+          <Link key={l} href={`/eleve/connexion?lang=${l}`} className={l === lang ? "font-semibold text-neutral-900" : "underline"}>
+            {LABELS[l]}
+          </Link>
+        ))}
+      </nav>
     </main>
   );
 }

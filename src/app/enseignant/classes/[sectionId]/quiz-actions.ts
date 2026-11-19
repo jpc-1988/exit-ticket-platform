@@ -36,10 +36,17 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
   const { supabase } = await requireTeacher();
   const { data: section } = await supabase
     .from("sections")
-    .select("id, course:courses(id, quiz_items, quiz_minutes)")
+    .select("id, language, quiz_items, quiz_minutes, short_items, difficulty")
     .eq("id", sectionId)
     .maybeSingle();
-  if (!section?.course) return { error: "Classe introuvable." };
+  if (!section) return { error: "Classe introuvable." };
+  const settings = {
+    language: section.language,
+    item_count: section.quiz_items,
+    short_items: Math.min(section.short_items, section.quiz_items),
+    difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
+    minutes: section.quiz_minutes,
+  };
 
   const { data: session, error: insertError } = await supabase
     .from("sessions")
@@ -50,7 +57,8 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
       slide_to: to,
       voice_note: note?.trim() || null,
       status: "generating",
-      duration_seconds: section.course.quiz_minutes * 60,
+      duration_seconds: settings.minutes * 60,
+      settings: settings as Json,
     })
     .select("id")
     .single();
@@ -59,7 +67,12 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
   const started = Date.now();
   try {
     const ctx = await buildLessonContext(supabase, { unitId, from, to, teacherNote: note });
-    const quiz = await generateQuiz(ctx, section.course.quiz_items);
+    const quiz = await generateQuiz(ctx, {
+      itemCount: settings.item_count,
+      shortItems: settings.short_items,
+      difficulty: settings.difficulty,
+      language: settings.language,
+    });
 
     const { error: itemsError } = await supabase.from("items").insert(
       quiz.items.map((it, i) => ({

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Breadcrumb, Button, Card, DangerZone } from "@/components/ui";
 import { requireTeacher } from "@/lib/teacher";
 import { deleteSection, regenerateStudentCode, removeStudent } from "../../actions";
+import { ClassSettingsForm } from "./class-settings-form";
 import { PrepareQuizForm } from "./prepare-quiz-form";
 import { RosterImportForm } from "./roster-import-form";
 
@@ -25,7 +26,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const { data: section } = await supabase
     .from("sections")
     .select(
-      "id, name, class_code, current_unit_id, last_slide_covered, course:courses(id, name, units(id, title, position, slides(count))), students(id, first_name, last_initial, login_code), sessions(id, status, slide_from, slide_to, created_at, unit:units(title))",
+      "id, name, class_code, current_unit_id, last_slide_covered, language, passed_threshold, fragile_threshold, quiz_minutes, quiz_items, short_items, difficulty, course:courses(id, name, units(id, title, position, slides(count))), students(id, first_name, last_initial, login_code), sessions(id, status, slide_from, slide_to, created_at, unit:units(title))",
     )
     .eq("id", sectionId)
     .maybeSingle();
@@ -47,7 +48,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       <div>
         <Breadcrumb
           items={[
-            { href: "/enseignant", label: "Mes cours" },
+            { href: "/enseignant", label: "Mes niveaux" },
             { href: `/enseignant/cours/${section.course.id}`, label: section.course.name },
             { label: section.name },
           ]}
@@ -59,6 +60,29 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
           </p>
         </div>
       </div>
+
+      <details className="rounded-lg border border-neutral-200 bg-white p-5" open={!section.sessions.length}>
+        <summary className="cursor-pointer font-semibold">
+          Réglages de la classe
+          <span className="ml-3 text-xs font-normal text-neutral-500">
+            valeurs par défaut de chaque quiz, modifiables quiz par quiz
+          </span>
+        </summary>
+        <div className="mt-4">
+          <ClassSettingsForm
+            sectionId={section.id}
+            defaults={{
+              language: section.language,
+              passedThreshold: section.passed_threshold,
+              fragileThreshold: section.fragile_threshold,
+              quizMinutes: section.quiz_minutes,
+              quizItems: section.quiz_items,
+              shortItems: section.short_items,
+              difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
+            }}
+          />
+        </div>
+      </details>
 
       <Card title="Quiz de fin de cours">
         {defaultUnit ? (

@@ -9,9 +9,13 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 - **Formative only.** Nothing feeds a gradebook.
 - **No visible comparison between students.** No leaderboards, rankings, podiums or tier names on student screens. Student wording: "Done for today", "Optional practice", "Practice for next class".
 - **No teacher review step** before quizzes/exercises go out. Quality comes from grounding, an automatic checker pass, and item analysis.
-- Student-facing content is in **French** by default.
+- Student-facing content (interface, quizzes, exercises) is in the **class's working language** (`sections.language`, default French). Student UI strings live in `src/lib/i18n/student.ts`; never hard-code student-visible text. Teacher-facing text stays in French.
 
-## Pedagogy defaults (teacher-configurable)
+## Structure and settings
+- Level (`courses`) → units (shared by the level's classes) and classes (`sections`).
+- Settings live on the class: language, thresholds, quiz length, item count, open-question count, difficulty. They are the defaults of each quiz; a quiz snapshots what it used in `sessions.settings`.
+
+## Pedagogy defaults (teacher-configurable per class)
 - Tiers per objective: passed ≥80%, fragile 50–79%, not understood <50%.
 - Passed → nothing (spaced review in later quizzes). Fragile → optional ~5–10 min. Not understood → mandatory ~15 min + re-check; flag teacher after 2 failed rounds.
 - Absent students are never counted as failing.

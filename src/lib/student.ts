@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { studentDict } from "@/lib/i18n/student";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -18,11 +19,12 @@ export async function requireStudent() {
   const admin = createAdminClient();
   const { data: student } = await admin
     .from("students")
-    .select("id, section_id, first_name, active")
+    .select("id, section_id, first_name, active, section:sections(language)")
     .eq("auth_user_id", user.id)
     .maybeSingle();
   if (!student || !student.active) redirect("/eleve/connexion");
-  return { student, admin };
+  const lang = student.section?.language ?? "fr";
+  return { student, admin, lang, t: studentDict(lang) };
 }
 
 /** Grace period after a student's personal deadline, for slow networks. */

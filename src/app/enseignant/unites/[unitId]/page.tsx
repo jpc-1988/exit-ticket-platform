@@ -46,7 +46,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
       <div>
         <Breadcrumb
           items={[
-            { href: "/enseignant", label: "Mes cours" },
+            { href: "/enseignant", label: "Mes niveaux" },
             { href: `/enseignant/cours/${unit.course.id}`, label: unit.course.name },
             { label: unit.title },
           ]}

@@ -67,42 +67,27 @@ export type Database = {
       courses: {
         Row: {
           created_at: string
-          fragile_threshold: number
           grade_level: number | null
           id: string
-          language: string
           name: string
-          passed_threshold: number
-          quiz_items: number
-          quiz_minutes: number
           reading_level: string | null
           teacher_id: string
           updated_at: string
         }
         Insert: {
           created_at?: string
-          fragile_threshold?: number
           grade_level?: number | null
           id?: string
-          language?: string
           name: string
-          passed_threshold?: number
-          quiz_items?: number
-          quiz_minutes?: number
           reading_level?: string | null
           teacher_id: string
           updated_at?: string
         }
         Update: {
           created_at?: string
-          fragile_threshold?: number
           grade_level?: number | null
           id?: string
-          language?: string
           name?: string
-          passed_threshold?: number
-          quiz_items?: number
-          quiz_minutes?: number
           reading_level?: string | null
           teacher_id?: string
           updated_at?: string
@@ -526,6 +511,13 @@ export type Database = {
       }
       sections: {
         Row: {
+          difficulty: string
+          fragile_threshold: number
+          language: string
+          passed_threshold: number
+          quiz_items: number
+          quiz_minutes: number
+          short_items: number
           class_code: string
           course_id: string
           created_at: string
@@ -535,6 +527,13 @@ export type Database = {
           name: string
         }
         Insert: {
+          difficulty?: string
+          fragile_threshold?: number
+          language?: string
+          passed_threshold?: number
+          quiz_items?: number
+          quiz_minutes?: number
+          short_items?: number
           class_code: string
           course_id: string
           created_at?: string
@@ -544,6 +543,13 @@ export type Database = {
           name: string
         }
         Update: {
+          difficulty?: string
+          fragile_threshold?: number
+          language?: string
+          passed_threshold?: number
+          quiz_items?: number
+          quiz_minutes?: number
+          short_items?: number
           class_code?: string
           course_id?: string
           created_at?: string
@@ -601,6 +607,7 @@ export type Database = {
       }
       sessions: {
         Row: {
+          settings: Json
           error: string | null
           generation: Json
           objectives: Json
@@ -619,6 +626,7 @@ export type Database = {
           voice_note: string | null
         }
         Insert: {
+          settings?: Json
           error?: string | null
           generation?: Json
           objectives?: Json
@@ -637,6 +645,7 @@ export type Database = {
           voice_note?: string | null
         }
         Update: {
+          settings?: Json
           error?: string | null
           generation?: Json
           objectives?: Json

@@ -3,22 +3,26 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, Notice } from "@/components/ui";
+import { studentDict } from "@/lib/i18n/student";
 import { saveAnswer, submitQuiz } from "../../actions";
 
 type Item = { id: string; type: "mcq" | "short"; prompt: string; options: string[] };
 type Answer = { choice?: number; text?: string };
 
 export function QuizRunner({
+  lang,
   sessionId,
   deadline,
   items,
   saved,
 }: {
+  lang: string;
   sessionId: string;
   deadline: string;
   items: Item[];
   saved: Record<string, Answer>;
 }) {
+  const t = studentDict(lang);
   const router = useRouter();
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, Answer>>(saved);
@@ -35,7 +39,7 @@ export function QuizRunner({
 
   async function persist(itemId: string, answer: Answer) {
     setSaveState("saving");
-    const res = await saveAnswer(sessionId, itemId, answer).catch(() => ({ ok: false as const, error: "Connexion perdue, réessaie." }));
+    const res = await saveAnswer(sessionId, itemId, answer).catch(() => ({ ok: false as const, error: t.connectionLost }));
     if (res.ok) {
       setSaveState("saved");
       setError(null);
@@ -103,15 +107,15 @@ export function QuizRunner({
     setIndex(next);
   }
 
-  if (items.length === 0) return <Notice tone="info">Ce quiz n&apos;a pas de questions.</Notice>;
+  if (items.length === 0) return <Notice tone="info">{t.noQuestions}</Notice>;
 
   return (
     <div className="flex flex-col gap-6">
       <header className="flex items-center justify-between gap-4 text-sm">
         <span className="text-neutral-600">
-          Question {index + 1} / {items.length}
+          {t.question(index + 1, items.length)}
         </span>
-        <span className={`font-mono text-lg ${remaining < 60_000 ? "text-red-700" : "text-neutral-800"}`} aria-live="polite">
+        <span dir="ltr" className={`font-mono text-lg ${remaining < 60_000 ? "text-red-700" : "text-neutral-800"}`} aria-live="polite">
           {minutes}:{String(seconds).padStart(2, "0")}
         </span>
       </header>
@@ -154,7 +158,7 @@ export function QuizRunner({
             className="mt-4 w-full rounded-md border border-neutral-300 px-3 py-2 text-base"
             rows={4}
             maxLength={2000}
-            placeholder="Ta réponse en une ou deux phrases."
+            placeholder={t.shortAnswerPlaceholder}
             value={answers[item.id]?.text ?? ""}
             onChange={(e) => type(e.target.value)}
           />
@@ -162,20 +166,20 @@ export function QuizRunner({
       </section>
 
       <p className="h-5 text-xs text-neutral-500" aria-live="polite">
-        {saveState === "saving" && "Enregistrement…"}
-        {saveState === "saved" && "Réponse enregistrée."}
+        {saveState === "saving" && t.saving}
+        {saveState === "saved" && t.saved}
       </p>
       {error && <Notice tone="error">{error}</Notice>}
 
       <div className="flex items-center justify-between gap-4">
         <Button variant="secondary" onClick={() => go(index - 1)} disabled={index === 0}>
-          Précédente
+          {t.previous}
         </Button>
         {index < items.length - 1 ? (
-          <Button onClick={() => go(index + 1)}>Suivante</Button>
+          <Button onClick={() => go(index + 1)}>{t.next}</Button>
         ) : (
           <Button onClick={() => void finish()} disabled={finishing}>
-            {finishing ? "Envoi…" : `Terminer (${answered}/${items.length} réponses)`}
+            {finishing ? t.sending : t.finish(answered, items.length)}
           </Button>
         )}
       </div>

@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { signInStudent } from "@/lib/auth/student-sign-in";
+import { studentDict } from "@/lib/i18n/student";
 
 export type StudentFormState = { error?: string };
 
@@ -11,27 +12,26 @@ const schema = z.object({
   loginCode: z.string().trim().min(1).max(40),
 });
 
-const GENERIC_ERROR = "Code de classe ou code personnel incorrect.";
-
 export async function studentSignIn(
   _: StudentFormState,
   formData: FormData,
 ): Promise<StudentFormState> {
+  const t = studentDict(String(formData.get("lang") ?? "fr"));
   const parsed = schema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: "Remplis les deux codes." };
+  if (!parsed.success) return { error: t.fillBoth };
 
   let result;
   try {
     result = await signInStudent(parsed.data.classCode, parsed.data.loginCode);
   } catch (e) {
     console.error(e);
-    return { error: "Connexion impossible pour le moment. Préviens ton professeur." };
+    return { error: t.signInUnavailable };
   }
 
   if (!result.ok) {
     // Slow down guessing. A durable per-class rate limit comes later.
     await new Promise((r) => setTimeout(r, 800));
-    return { error: GENERIC_ERROR };
+    return { error: t.wrongCodes };
   }
   redirect("/eleve");
 }

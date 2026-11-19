@@ -30,41 +30,13 @@ export async function createCourse(formData: FormData) {
   redirect(`/enseignant/cours/${data.id}`);
 }
 
-const settingsSchema = z
-  .object({
-    name: z.string().trim().min(1).max(120),
-    passedThreshold: z.coerce.number().int().min(1).max(100),
-    fragileThreshold: z.coerce.number().int().min(0).max(99),
-    quizMinutes: z.coerce.number().int().min(1).max(30),
-    quizItems: z.coerce.number().int().min(3).max(20),
-  })
-  .refine((v) => v.fragileThreshold < v.passedThreshold);
-
-export type SettingsState = { error?: string; saved?: boolean };
-
-export async function updateCourseSettings(
-  courseId: string,
-  _: SettingsState,
-  formData: FormData,
-): Promise<SettingsState> {
-  const parsed = settingsSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) {
-    return { error: "Valeurs invalides : le seuil « fragile » doit être inférieur au seuil « acquis »." };
-  }
+export async function renameCourse(courseId: string, formData: FormData) {
+  const name = z.string().trim().min(1).max(120).safeParse(formData.get("name"));
+  if (!name.success) return;
   const { supabase } = await requireTeacher();
-  const { error } = await supabase
-    .from("courses")
-    .update({
-      name: parsed.data.name,
-      passed_threshold: parsed.data.passedThreshold,
-      fragile_threshold: parsed.data.fragileThreshold,
-      quiz_minutes: parsed.data.quizMinutes,
-      quiz_items: parsed.data.quizItems,
-    })
-    .eq("id", courseId);
-  if (error) return { error: error.message };
+  const { error } = await supabase.from("courses").update({ name: name.data }).eq("id", courseId);
+  if (error) throw new Error(error.message);
   revalidatePath(`/enseignant/cours/${courseId}`);
-  return { saved: true };
 }
 
 export async function deleteCourse(courseId: string, formData: FormData) {
@@ -106,17 +78,68 @@ export async function createSection(courseId: string, formData: FormData) {
   if (!name.success) return;
   const { supabase } = await requireTeacher();
 
+  // A new class starts with the settings of the level's latest class.
+  const { data: sibling } = await supabase
+    .from("sections")
+    .select("language, passed_threshold, fragile_threshold, quiz_minutes, quiz_items, short_items, difficulty")
+    .eq("course_id", courseId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
   // Class codes are globally unique; retry on the rare collision.
   for (let attempt = 0; attempt < 5; attempt++) {
     const { data, error } = await supabase
       .from("sections")
-      .insert({ course_id: courseId, name: name.data, class_code: generateClassCode() })
+      .insert({ ...(sibling ?? {}), course_id: courseId, name: name.data, class_code: generateClassCode() })
       .select("id")
       .single();
     if (!error) redirect(`/enseignant/classes/${data.id}`);
     if (error.code !== UNIQUE_VIOLATION) throw new Error(error.message);
   }
   throw new Error("Impossible de générer un code de classe unique.");
+}
+
+const classSettingsSchema = z
+  .object({
+    language: z.string().regex(/^[a-z]{2}$/),
+    passedThreshold: z.coerce.number().int().min(1).max(100),
+    fragileThreshold: z.coerce.number().int().min(0).max(99),
+    quizMinutes: z.coerce.number().int().min(1).max(30),
+    quizItems: z.coerce.number().int().min(3).max(20),
+    shortItems: z.coerce.number().int().min(0).max(5),
+    difficulty: z.enum(["accessible", "standard", "exigeant"]),
+  })
+  .refine((v) => v.fragileThreshold < v.passedThreshold, { message: "Le seuil « fragile » doit être inférieur au seuil « acquis »." })
+  .refine((v) => v.shortItems <= v.quizItems, { message: "Plus de questions ouvertes que de questions au total." });
+
+export type SettingsState = { error?: string; saved?: boolean };
+
+export async function updateClassSettings(
+  sectionId: string,
+  _: SettingsState,
+  formData: FormData,
+): Promise<SettingsState> {
+  const parsed = classSettingsSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Valeurs invalides." };
+  const { isLanguage } = await import("@/lib/i18n/languages");
+  if (!isLanguage(parsed.data.language)) return { error: "Langue non prise en charge." };
+  const { supabase } = await requireTeacher();
+  const { error } = await supabase
+    .from("sections")
+    .update({
+      language: parsed.data.language,
+      passed_threshold: parsed.data.passedThreshold,
+      fragile_threshold: parsed.data.fragileThreshold,
+      quiz_minutes: parsed.data.quizMinutes,
+      quiz_items: parsed.data.quizItems,
+      short_items: parsed.data.shortItems,
+      difficulty: parsed.data.difficulty,
+    })
+    .eq("id", sectionId);
+  if (error) return { error: error.message };
+  revalidatePath(`/enseignant/classes/${sectionId}`);
+  return { saved: true };
 }
 
 export async function deleteSection(sectionId: string, courseId: string, formData: FormData) {
