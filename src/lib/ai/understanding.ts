@@ -4,7 +4,7 @@ import { generateObject } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
 
-export const MAX_UNDERSTANDING_SLIDES = 10;
+export const MAX_UNDERSTANDING_SLIDES = 25;
 
 const schema = z.object({
   slides: z.array(
@@ -32,7 +32,7 @@ For each slide covered, describe what it teaches and, separately, what its image
     schema,
     toolName: "save_description",
     toolDescription: "Save the description of the slides.",
-    maxTokens: 6000,
+    maxTokens: 12000,
   });
   return { understanding: data, usage };
 }

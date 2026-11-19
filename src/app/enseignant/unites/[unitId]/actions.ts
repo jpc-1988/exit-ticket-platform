@@ -339,11 +339,10 @@ export type MaterialKind = Enums<"material_kind">;
 
 // ---------------------------------------------------------------- AI reading check
 
-export type UnderstandingState =
-  | { status: "idle" }
-  | { status: "error"; error: string }
+export type DescribeResult =
+  | { ok: false; error: string }
   | {
-      status: "done";
+      ok: true;
       from: number;
       to: number;
       hasPdf: boolean;
@@ -351,19 +350,14 @@ export type UnderstandingState =
       result: import("@/lib/ai/understanding").Understanding;
     };
 
-export async function checkUnderstanding(
-  unitId: string,
-  _: UnderstandingState,
-  formData: FormData,
-): Promise<UnderstandingState> {
-  const from = Number(formData.get("from"));
-  const to = Number(formData.get("to"));
+/** Describe one slide range (≤ 25 slides). The whole-unit check calls this batch by batch. */
+export async function describeRange(unitId: string, from: number, to: number): Promise<DescribeResult> {
   const { MAX_UNDERSTANDING_SLIDES, describeSlides } = await import("@/lib/ai/understanding");
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from) {
-    return { status: "error", error: "Plage de diapositives invalide." };
+    return { ok: false, error: "Plage de diapositives invalide." };
   }
   if (to - from + 1 > MAX_UNDERSTANDING_SLIDES) {
-    return { status: "error", error: `${MAX_UNDERSTANDING_SLIDES} diapositives maximum pour cette vérification.` };
+    return { ok: false, error: `${MAX_UNDERSTANDING_SLIDES} diapositives maximum par vérification.` };
   }
   const { supabase } = await requireTeacher();
   try {
@@ -371,9 +365,9 @@ export async function checkUnderstanding(
     const { estimateCostUsd } = await import("@/lib/ai/cost");
     const ctx = await buildLessonContext(supabase, { unitId, from, to });
     const { understanding, usage } = await describeSlides(ctx);
-    return { status: "done", from, to, hasPdf: ctx.hasPdf, costUsd: estimateCostUsd([usage]), result: understanding };
+    return { ok: true, from, to, hasPdf: ctx.hasPdf, costUsd: estimateCostUsd([usage]), result: understanding };
   } catch (e) {
     console.error(e);
-    return { status: "error", error: e instanceof Error ? e.message : "Échec de la lecture." };
+    return { ok: false, error: e instanceof Error ? e.message : "Échec de la lecture." };
   }
 }
