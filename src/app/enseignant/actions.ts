@@ -1,0 +1,182 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { generateClassCode, generateLoginCode, parseRoster } from "@/lib/codes";
+import { requireTeacher } from "@/lib/teacher";
+
+// All writes go through the RLS-bound client: a teacher can only touch their own tree.
+
+const UNIQUE_VIOLATION = "23505";
+
+// ---------------------------------------------------------------- courses
+
+const courseSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  gradeLevel: z.coerce.number().int().min(1).max(12).optional().or(z.literal("").transform(() => undefined)),
+});
+
+export async function createCourse(formData: FormData) {
+  const parsed = courseSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return;
+  const { supabase, user } = await requireTeacher();
+  const { data, error } = await supabase
+    .from("courses")
+    .insert({ teacher_id: user.id, name: parsed.data.name, grade_level: parsed.data.gradeLevel ?? null })
+    .select("id")
+    .single();
+  if (error) throw new Error(error.message);
+  redirect(`/enseignant/cours/${data.id}`);
+}
+
+const settingsSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    passedThreshold: z.coerce.number().int().min(1).max(100),
+    fragileThreshold: z.coerce.number().int().min(0).max(99),
+    quizMinutes: z.coerce.number().int().min(1).max(30),
+    quizItems: z.coerce.number().int().min(3).max(20),
+  })
+  .refine((v) => v.fragileThreshold < v.passedThreshold);
+
+export type SettingsState = { error?: string; saved?: boolean };
+
+export async function updateCourseSettings(
+  courseId: string,
+  _: SettingsState,
+  formData: FormData,
+): Promise<SettingsState> {
+  const parsed = settingsSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { error: "Valeurs invalides : le seuil « fragile » doit être inférieur au seuil « acquis »." };
+  }
+  const { supabase } = await requireTeacher();
+  const { error } = await supabase
+    .from("courses")
+    .update({
+      name: parsed.data.name,
+      passed_threshold: parsed.data.passedThreshold,
+      fragile_threshold: parsed.data.fragileThreshold,
+      quiz_minutes: parsed.data.quizMinutes,
+      quiz_items: parsed.data.quizItems,
+    })
+    .eq("id", courseId);
+  if (error) return { error: error.message };
+  revalidatePath(`/enseignant/cours/${courseId}`);
+  return { saved: true };
+}
+
+export async function deleteCourse(courseId: string, formData: FormData) {
+  if (formData.get("confirm") !== "SUPPRIMER") return;
+  const { supabase } = await requireTeacher();
+  const { error } = await supabase.from("courses").delete().eq("id", courseId);
+  if (error) throw new Error(error.message);
+  redirect("/enseignant");
+}
+
+// ---------------------------------------------------------------- units
+
+export async function createUnit(courseId: string, formData: FormData) {
+  const title = z.string().trim().min(1).max(120).safeParse(formData.get("title"));
+  if (!title.success) return;
+  const { supabase } = await requireTeacher();
+  const { count } = await supabase
+    .from("units")
+    .select("id", { count: "exact", head: true })
+    .eq("course_id", courseId);
+  const { error } = await supabase
+    .from("units")
+    .insert({ course_id: courseId, title: title.data, position: count ?? 0 });
+  if (error) throw new Error(error.message);
+  revalidatePath(`/enseignant/cours/${courseId}`);
+}
+
+export async function deleteUnit(unitId: string, courseId: string) {
+  const { supabase } = await requireTeacher();
+  const { error } = await supabase.from("units").delete().eq("id", unitId);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/enseignant/cours/${courseId}`);
+}
+
+// ---------------------------------------------------------------- sections
+
+export async function createSection(courseId: string, formData: FormData) {
+  const name = z.string().trim().min(1).max(60).safeParse(formData.get("name"));
+  if (!name.success) return;
+  const { supabase } = await requireTeacher();
+
+  // Class codes are globally unique; retry on the rare collision.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data, error } = await supabase
+      .from("sections")
+      .insert({ course_id: courseId, name: name.data, class_code: generateClassCode() })
+      .select("id")
+      .single();
+    if (!error) redirect(`/enseignant/classes/${data.id}`);
+    if (error.code !== UNIQUE_VIOLATION) throw new Error(error.message);
+  }
+  throw new Error("Impossible de générer un code de classe unique.");
+}
+
+export async function deleteSection(sectionId: string, courseId: string, formData: FormData) {
+  if (formData.get("confirm") !== "SUPPRIMER") return;
+  const { supabase } = await requireTeacher();
+  const { error } = await supabase.from("sections").delete().eq("id", sectionId);
+  if (error) throw new Error(error.message);
+  redirect(`/enseignant/cours/${courseId}`);
+}
+
+// ---------------------------------------------------------------- students
+
+export type ImportState = { error?: string; added?: number };
+
+export async function importStudents(
+  sectionId: string,
+  _: ImportState,
+  formData: FormData,
+): Promise<ImportState> {
+  const rows = parseRoster(String(formData.get("roster") ?? ""));
+  if (rows.length === 0) return { error: "Collez au moins un nom (un élève par ligne)." };
+  if (rows.length > 60) return { error: "60 élèves maximum par import." };
+
+  const { supabase } = await requireTeacher();
+  const { data: existing, error: readError } = await supabase
+    .from("students")
+    .select("login_code")
+    .eq("section_id", sectionId);
+  if (readError) return { error: readError.message };
+
+  const used = new Set(existing.map((s) => s.login_code));
+  const toInsert = rows.map((r) => {
+    let code = generateLoginCode();
+    while (used.has(code)) code = generateLoginCode();
+    used.add(code);
+    return { section_id: sectionId, first_name: r.firstName, last_initial: r.lastInitial, login_code: code };
+  });
+
+  const { error } = await supabase.from("students").insert(toInsert);
+  if (error) return { error: error.message };
+  revalidatePath(`/enseignant/classes/${sectionId}`);
+  return { added: toInsert.length };
+}
+
+export async function removeStudent(studentId: string, sectionId: string) {
+  const { supabase } = await requireTeacher();
+  const { error } = await supabase.from("students").delete().eq("id", studentId);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/enseignant/classes/${sectionId}`);
+}
+
+export async function regenerateStudentCode(studentId: string, sectionId: string) {
+  const { supabase } = await requireTeacher();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { error } = await supabase
+      .from("students")
+      .update({ login_code: generateLoginCode() })
+      .eq("id", studentId);
+    if (!error) break;
+    if (error.code !== UNIQUE_VIOLATION) throw new Error(error.message);
+  }
+  revalidatePath(`/enseignant/classes/${sectionId}`);
+}

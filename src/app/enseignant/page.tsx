@@ -1,38 +1,63 @@
-import { SignOutButton } from "@/components/sign-out-button";
-import { createClient } from "@/lib/supabase/server";
+import Link from "next/link";
+import { Button, Card, Field } from "@/components/ui";
+import { requireTeacher } from "@/lib/teacher";
+import { createCourse } from "./actions";
 
 export const metadata = { title: "Tableau de bord · Exit Ticket" };
 
 export default async function TeacherHome() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const { data: teacher } = await supabase
-    .from("teachers")
-    .select("display_name")
-    .eq("id", user!.id)
-    .single();
-  const { count: courseCount } = await supabase
-    .from("courses")
-    .select("id", { count: "exact", head: true });
+  const { supabase, user } = await requireTeacher();
+  const [{ data: teacher }, { data: courses }] = await Promise.all([
+    supabase.from("teachers").select("display_name").eq("id", user.id).single(),
+    supabase
+      .from("courses")
+      .select("id, name, grade_level, units(count), sections(count)")
+      .order("created_at"),
+  ]);
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
-      <header className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">
-          Bonjour{teacher?.display_name ? `, ${teacher.display_name}` : ""}
-        </h1>
-        <SignOutButton />
-      </header>
-      <section className="mt-8 rounded-lg border border-neutral-200 p-6">
-        <h2 className="font-medium">Mes cours</h2>
-        <p className="mt-2 text-sm text-neutral-600">
-          {courseCount
-            ? `${courseCount} cours.`
-            : "Aucun cours pour l'instant. La création des cours, unités et classes arrive dans la prochaine étape."}
-        </p>
-      </section>
-    </main>
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl font-semibold">
+        Bonjour{teacher?.display_name ? `, ${teacher.display_name}` : ""}
+      </h1>
+
+      <Card title="Mes cours">
+        {courses && courses.length > 0 ? (
+          <ul className="divide-y divide-neutral-100">
+            {courses.map((c) => (
+              <li key={c.id}>
+                <Link
+                  href={`/enseignant/cours/${c.id}`}
+                  className="flex items-center justify-between gap-4 py-3 hover:text-neutral-600"
+                >
+                  <span className="font-medium">{c.name}</span>
+                  <span className="text-sm text-neutral-500">
+                    {plural(c.units[0]?.count ?? 0, "unité")} · {plural(c.sections[0]?.count ?? 0, "classe")}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-neutral-600">Aucun cours pour l&apos;instant.</p>
+        )}
+      </Card>
+
+      <Card title="Nouveau cours">
+        <form action={createCourse} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="flex-1">
+            <Field label="Nom du cours" name="name" placeholder="ex. Humanities — Grade 8" required />
+          </div>
+          <div className="sm:w-28">
+            <Field label="Niveau" name="gradeLevel" type="number" min={1} max={12} placeholder="8" />
+          </div>
+          <Button type="submit">Créer</Button>
+        </form>
+      </Card>
+    </div>
   );
+}
+
+function plural(n: number, word: string) {
+  return `${n} ${word}${n > 1 ? "s" : ""}`;
 }
