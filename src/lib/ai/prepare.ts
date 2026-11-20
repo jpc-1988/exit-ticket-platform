@@ -52,20 +52,26 @@ const slotSchema = z.object({
   error_keys: z.array(z.string()).describe("Catalogue errors this item's wrong options (or a wrong short answer) would reveal: 2–3 for an mcq, 1–2 for a short answer."),
 });
 
-const planSchema = z.object({
-  objectives: z.array(objectiveSchema),
-  errors: z.array(errorSchema),
-  slots: z.array(slotSchema),
+/**
+ * One schema for the plan and the writers. Structured outputs put the schema
+ * in the prompt prefix: with the same schema (and system and slides), the
+ * plan call caches the lesson and the parallel writers read it instead of
+ * each paying to cache it again. Code checks that each step filled its part.
+ */
+const stepSchema = z.object({
+  objectives: z.array(objectiveSchema).optional().describe("Plan step only."),
+  errors: z.array(errorSchema).optional().describe("Plan step only."),
+  slots: z.array(slotSchema).optional().describe("Plan step only."),
+  items: z.array(itemSchema).optional().describe("Writing step only."),
 });
-
-const writeSchema = z.object({ items: z.array(itemSchema) });
 
 type Slot = z.infer<typeof slotSchema> & {
   item?: GeneratedItem;
   writeTries: number;
   checkTries: number;
   fixTries: number;
-  rewritten?: boolean;
+  /** Successful rewrites after a refusal (two rounds at most). */
+  rewrites: number;
   verdict?: { ok: boolean; problem?: string; unverified?: boolean };
 };
 
@@ -97,7 +103,8 @@ export type PrepState = {
 const MAX_PLAN = 4;
 const MAX_WRITE = 4;
 const MAX_CHECK = 3;
-const MAX_FIX = 2;
+const MAX_FIX = 3;
+const MAX_REWRITES = 2;
 const MAX_REVIEW = 3;
 const MAX_FINISH = 3;
 /** Items per writing call, and per checking call. */
@@ -143,7 +150,7 @@ export function prepProgress(status: string, error: string | null, generation: J
   const written = prep?.slots.filter((s) => s.item).length ?? 0;
   const total = prep?.slots.length ?? 0;
   const state = (i: number) => (status === "ready" || i < at ? "done" : i === at ? "active" : "todo") as "done" | "active" | "todo";
-  const fixing = prep?.slots.some((s) => s.rewritten) ?? false;
+  const fixing = prep?.slots.some((s) => s.rewrites > 0) ?? false;
   return {
     status,
     error,
@@ -284,19 +291,20 @@ For each item, a slot: its objective, its type, what exactly it checks ("focus")
 Be brief.`,
         },
       ],
-      schema: planSchema,
+      schema: stepSchema,
       maxTokens: 6_000,
       ...CALL,
     });
     prep.usage.push(usage);
-    const keys = new Set(data.objectives.map((o) => o.key));
-    const slots = data.slots.filter((s) => keys.has(s.objective_key));
-    if (!data.objectives.length || (slots.length < opts.count && !last) || !slots.length) {
+    const objectives = data.objectives ?? [];
+    const keys = new Set(objectives.map((o) => o.key));
+    const slots = (data.slots ?? []).filter((s) => keys.has(s.objective_key));
+    if (!objectives.length || (slots.length < opts.count && !last) || !slots.length) {
       throw new Error(`plan incomplet (${slots.length}/${opts.count} questions)`);
     }
-    prep.objectives = data.objectives;
-    prep.errors = cleanErrors(data.errors, keys);
-    prep.slots = balanceTypes(slots.slice(0, opts.count), opts.shortCount).map((s) => ({ ...s, writeTries: 0, checkTries: 0, fixTries: 0 }));
+    prep.objectives = objectives;
+    prep.errors = cleanErrors(data.errors ?? [], keys);
+    prep.slots = balanceTypes(slots.slice(0, opts.count), opts.shortCount).map((s) => ({ ...s, writeTries: 0, checkTries: 0, fixTries: 0, rewrites: 0 }));
     prep.phase = "write";
     return "next";
   } catch (e) {
@@ -350,17 +358,17 @@ async function writeSlots(r: Run, indices: number[], tries: number, rejected?: {
         text: `This exit ticket is prepared in steps; its plan is fixed:\n${planText(prep)}
 
 ${ask}
-Each item follows its slot: same objective_key and type, checks its focus, grounded in its slides. Wrong options reflect catalogue errors (use their keys, preferably the slot's: ${slots.map((s) => s.error_keys.join(", ")).join(" / ")}). The other slots are written separately: never give away, hint at or presuppose their answers. All the rules above apply (lengths, options of similar length, languages).`,
+Each item follows its slot: same objective_key and type, checks its focus, grounded in its slides. Wrong options reflect catalogue errors (use their keys, preferably the slot's: ${slots.map((s) => s.error_keys.join(", ")).join(" / ")}). The other slots are written separately: never give away, hint at or presuppose their answers, not even through a wrong option (a distractor must not state what another slot's right answer says). All the rules above apply (lengths, options of similar length, languages).`,
       },
     ],
-    schema: writeSchema,
+    schema: stepSchema,
     maxTokens: 2_500 + 2_000 * indices.length,
     ...CALL,
   });
   prep.usage.push(usage);
   const keys = new Set(prep.objectives?.map((o) => o.key));
   return slots.map((slot, k) => {
-    const it = data.items[k];
+    const it = data.items?.[k];
     if (!it) return null;
     const item = { ...it, objective_key: slot.objective_key, is_spaced_review: false };
     return item.type === slot.type && isWellFormed(item, keys) ? item : null;
@@ -461,7 +469,7 @@ async function verify(r: Run): Promise<Outcome> {
   return "next";
 }
 
-const needsFix = (s: Slot) => s.verdict && !s.verdict.ok && !s.verdict.unverified && !s.rewritten && s.fixTries < MAX_FIX;
+const needsFix = (s: Slot) => s.verdict && !s.verdict.ok && !s.verdict.unverified && s.rewrites < MAX_REWRITES && s.fixTries < MAX_FIX;
 
 // ---------------------------------------------------------------- fix
 
@@ -476,7 +484,7 @@ async function fix(r: Run): Promise<Outcome> {
         const [item] = await writeSlots(r, [i], s.fixTries, { item: s.item!, problem: s.verdict?.problem ?? "unspecified" });
         if (!item) throw new Error("réponse incomplète");
         s.item = item;
-        s.rewritten = true;
+        s.rewrites++;
         s.verdict = undefined;
         s.checkTries = 0;
       } catch (e) {
@@ -501,6 +509,9 @@ async function finish(r: Run): Promise<Outcome> {
     const minItems = Math.min(4, prep.slots.length);
     const kept = prep.slots.filter((s) => s.verdict?.ok || passCount < minItems);
     const dropped = prep.slots.length - kept.length;
+    const droppedDetail = prep.slots
+      .filter((s) => !kept.includes(s))
+      .map((s) => ({ objective_key: s.objective_key, type: s.type, prompt: s.item?.prompt, problem: s.verdict?.problem, rewrites: s.rewrites }));
     const items = kept.map((s) => ({ ...keepKnownErrors(shuffleOptions(s.item!), errors), checker_passed: Boolean(s.verdict?.ok), checker_note: s.verdict?.ok ? null : (s.verdict?.problem ?? null) }));
 
     // Idempotent: a finish cut halfway is redone from scratch.
@@ -547,6 +558,7 @@ async function finish(r: Run): Promise<Outcome> {
       ms: Date.now() - Date.parse(prep.started_at),
       has_pdf: r.ctx.hasPdf,
       dropped_items: dropped,
+      dropped_detail: droppedDetail.length ? droppedDetail : undefined,
       planned_items: r.opts.count,
       review: prep.review ? { requested: prep.review.count, kept: review.length, problems: prep.review.problems } : null,
       cost_usd: Number(estimateCostUsd(prep.usage).toFixed(4)),

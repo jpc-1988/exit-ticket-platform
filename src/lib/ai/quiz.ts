@@ -136,7 +136,7 @@ For EACH item decide ok = true only if ALL of these hold:
 3. Short answer: the rubric makes grading unambiguous.
 4. Clear, correct, age-appropriate ${lang}; no trick wording; no negative question.
 5. Not about a video without transcript, nor about classroom logistics.
-6. Independent: its answer is not given away, hinted at or presupposed by the wording of ANY other item in the list (e.g. one question names the right answer of another). When two items conflict this way, fail the later one.
+6. Independent: its answer is not given away, hinted at or presupposed by the wording of ANY other item in the list, options included (e.g. one question, or one of its wrong options, states the right answer of another). When two items conflict this way, fail the later one.
 7. Not guessable from form: the key is not noticeably longer or more detailed than the wrong options.
 If not ok, state the precise problem in at most two sentences. For an ok item, give no problem. Be strict on 1, 2, 6 and 7: an arguable distractor is a failure.`;
 }
