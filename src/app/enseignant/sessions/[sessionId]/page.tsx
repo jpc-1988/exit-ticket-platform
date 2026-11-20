@@ -211,7 +211,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       {gen.review && gen.review.kept < gen.review.requested && (
         <Notice tone="info">
           Révision ciblée : {gen.review.kept}/{gen.review.requested} question{gen.review.requested > 1 ? "s" : ""} retenue
-          {gen.review.kept > 1 ? "s" : ""} par le vérificateur.{gen.review.problems.length > 0 && ` ${gen.review.problems.join(" ")}`}
+          {gen.review.kept > 1 ? "s" : ""} par le vérificateur, même après réécriture.
         </Notice>
       )}
 

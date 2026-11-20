@@ -114,6 +114,7 @@ Multiple choice rules:
 - each wrong option is a plausible misconception a ${grade} student might really hold, not a joke; record it in "misconceptions" for every wrong option, with the error_key of the catalogue error it reflects. Wrong options of different items that express the same wrong idea MUST share the same error_key: that is what lets students with the same error practise together;
 - options of similar length and form; no "all/none of the above"; no negative questions;
 - do not reuse the exact wording of a slide as the correct option.
+- in a scenario, say « un élève », « une élève », « un camarade »: never a first name (it may be a classmate's).
 
 Short-answer rules: the rubric says what full credit and half credit look like, so another grader would agree.
 
