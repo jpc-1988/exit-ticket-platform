@@ -43,6 +43,11 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 - `createAdminClient()` (secret key) is server-only and bypasses RLS: use it only for student sign-in, serving stripped content, and the AI pipeline.
 - After every migration: run the Supabase security advisor and regenerate `src/lib/supabase/database.types.ts`.
 
+## Quiz preparation (`src/lib/ai/prepare.ts`)
+- Resumable steps, state in `sessions.generation.prep`, saved after each step: plan (objectives, error catalogue, one slot per item: focus + answer idea) → items written in parallel (2 per call, each writer sees the whole plan, review questions alongside) → checker in parallel (each call sees the whole quiz for independence) → refused items rewritten in parallel → re-check → finish (items, join code, `ready`).
+- Never fail on one bad call: each call is retried alone, from the 3rd try with `MODELS.fallback`; a slot that can't be written or fixed is left out (the page says so), unverifiable items stay flagged. Only an impossible plan stops it, and « Reprendre » resumes from that step.
+- `prepareQuiz` creates the session and redirects at once; `after()` starts the steps, the quiz page (`PreparationPanel` → `advancePreparation`) drives and shows them. `prep_claimed_at` keeps two requests apart. Plan and writers share system prompt + slides so the lesson is cached once.
+
 ## Materials
 - PDF decks are stored as page chunks (`materials.metadata.chunks`); the PDF pages are what the AI reads, images included. PPTX decks are parsed in the browser and not stored.
 - Raw slide text keeps everything pdf.js extracted. Always pass it through `meaningfulText()` (`src/lib/materials/text.ts`) before display or AI context: it drops decorative label lines such as grid/frame letters and numbers.

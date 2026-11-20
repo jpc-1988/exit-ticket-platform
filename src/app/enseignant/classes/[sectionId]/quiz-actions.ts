@@ -1,15 +1,13 @@
 "use server";
 
-import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
-import { TruncatedError } from "@/lib/ai/client";
-import { estimateCostUsd } from "@/lib/ai/cost";
-import { buildLessonContext, MAX_SLIDES_PER_LESSON } from "@/lib/ai/lesson-context";
-import { generateQuiz } from "@/lib/ai/quiz";
-import { generateReviewItems } from "@/lib/ai/review";
-import { earlierLessonText, reviewCandidates } from "@/lib/review";
+import { MAX_SLIDES_PER_LESSON } from "@/lib/ai/lesson-context";
+import { initialPrep, runPreparation } from "@/lib/ai/prepare";
+import { reviewCandidates } from "@/lib/review";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { isLanguage } from "@/lib/i18n/languages";
 import type { Json } from "@/lib/supabase/database.types";
 import { requireTeacher } from "@/lib/teacher";
@@ -31,9 +29,10 @@ const schema = z.object({
 });
 
 /**
- * Generate the exit ticket for a slide range: lesson context (PDF pages +
- * text) → items → second-model check → fixes. Ends with a "ready" session
- * and a join code. No teacher review step (see CLAUDE.md).
+ * Start preparing the exit ticket for a slide range: the session is created
+ * at once (status "generating") and the page follows the steps (plan →
+ * items written in parallel → check → fixes → ready with a join code).
+ * No teacher review step (see CLAUDE.md).
  */
 export async function prepareQuiz(sectionId: string, _: PrepareState, formData: FormData): Promise<PrepareState> {
   const parsed = schema.safeParse(Object.fromEntries(formData));
@@ -83,113 +82,15 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
       status: "generating",
       duration_seconds: settings.minutes * 60,
       settings: settings as Json,
+      generation: { prep: initialPrep(reviewTargets.length ? { count: parsed.data.reviewCount, targets: reviewTargets } : null) } as unknown as Json,
     })
     .select("id")
     .single();
   if (insertError) return { error: insertError.message };
 
-  const started = Date.now();
-  try {
-    const ctx = await buildLessonContext(supabase, { unitId, from, to, teacherNote: note, documentIds });
-    const quiz = await generateQuiz(ctx, {
-      itemCount: settings.item_count,
-      shortItems: settings.short_items,
-      difficulty: settings.difficulty,
-      language: settings.language,
-    });
-
-    const { error: itemsError } = await supabase.from("items").insert(
-      quiz.items.map((it, i) => ({
-        session_id: session.id,
-        position: i + 1,
-        objective_key: it.objective_key,
-        type: it.type,
-        prompt: it.prompt,
-        options: it.type === "mcq" ? (it.options as Json) : null,
-        correct_option: it.type === "mcq" ? it.correct_option : null,
-        rubric: it.type === "short" ? (it.rubric as Json) : null,
-        misconceptions: (it.misconceptions ?? []) as Json,
-        source_slides: it.source_slides,
-        is_spaced_review: it.is_spaced_review,
-        explanation: it.explanation,
-        checker_passed: it.checker_passed,
-        checker_note: it.checker_note ?? null,
-      })),
-    );
-    if (itemsError) throw new Error(itemsError.message);
-
-    // Review questions come after today's, in addition to them.
-    const usage = [...quiz.usage];
-    let reviewInfo: { requested: number; kept: number; problems: string[] } | null = null;
-    if (reviewTargets.length) {
-      const lessonText = await earlierLessonText(supabase, [...new Set(reviewTargets.map((t) => t.session_id))]);
-      const review = await generateReviewItems(ctx, reviewTargets, parsed.data.reviewCount, settings.language, lessonText);
-      usage.push(...review.usage);
-      reviewInfo = { requested: parsed.data.reviewCount, kept: review.items.length, problems: review.problems };
-      if (review.items.length) {
-        const { error: revError } = await supabase.from("items").insert(
-          review.items.map((it, i) => ({
-            session_id: session.id,
-            position: quiz.items.length + i + 1,
-            objective_key: it.objective_key,
-            type: it.type,
-            prompt: it.prompt,
-            options: it.options as Json,
-            correct_option: it.correct_option,
-            rubric: null,
-            misconceptions: (it.misconceptions ?? []) as Json,
-            source_slides: [],
-            is_spaced_review: true,
-            review_of: { session_id: it.target.session_id, error_key: it.target.error_key } as Json,
-            explanation: it.explanation,
-            checker_passed: it.checker_passed,
-          })),
-        );
-        if (revError) throw new Error(revError.message);
-      }
-    }
-
-    const generation = {
-      ms: Date.now() - started,
-      has_pdf: ctx.hasPdf,
-      dropped_items: quiz.dropped,
-      review: reviewInfo,
-      retry_tail: quiz.retryTail || undefined,
-      cost_usd: Number(estimateCostUsd(usage).toFixed(4)),
-      calls: usage,
-    };
-
-    // Join code: 6 digits, unique among sessions students can still join.
-    for (let attempt = 0; ; attempt++) {
-      const { error } = await supabase
-        .from("sessions")
-        .update({
-          status: "ready",
-          join_code: String(randomInt(100000, 1000000)),
-          objectives: quiz.objectives as Json,
-          errors: quiz.errors as Json,
-          generation: generation as Json,
-        })
-        .eq("id", session.id);
-      if (!error) break;
-      if (error.code !== "23505" || attempt >= 5) throw new Error(error.message);
-    }
-  } catch (e) {
-    console.error(e);
-    const message = e instanceof Error ? e.message : "Échec de la génération.";
-    await supabase
-      .from("sessions")
-      .update({
-        status: "failed",
-        error: message,
-        // The end of a cut-off answer shows what the model was doing when it ran out of room.
-        generation: { ms: Date.now() - started, ...(e instanceof TruncatedError ? { truncated_tail: e.tail } : {}) } as Json,
-      })
-      .eq("id", session.id);
-    revalidatePath(`/enseignant/classes/${sectionId}`);
-    return { error: `La génération a échoué : ${message}` };
-  }
-
+  // The preparation runs as resumable steps (lib/ai/prepare.ts): started here in the
+  // background, driven by the quiz page, which shows its progress.
+  after(() => runPreparation(createAdminClient(), session.id).catch((e) => console.error("[prep]", e)));
   redirect(`/enseignant/sessions/${session.id}`);
 }
 

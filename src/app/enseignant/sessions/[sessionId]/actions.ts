@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { prepProgress, resumePrep, runPreparation, type PrepProgress, type PrepState } from "@/lib/ai/prepare";
 import { writeBrief } from "@/lib/brief";
 import type { Json } from "@/lib/supabase/database.types";
 import { finalizeSession } from "@/lib/scoring";
@@ -254,4 +255,37 @@ export async function duplicateSession(sessionId: string, targetSectionId: strin
   }
   revalidatePath(`/enseignant/classes/${target.id}`);
   return { ok: true, sessionId: created.id };
+}
+
+// ---------------------------------------------------------------- preparation
+
+/**
+ * Advance the quiz preparation (one request's worth of steps) and return
+ * where it stands. When another request holds it, only the progress.
+ */
+export async function advancePreparation(sessionId: string): Promise<PrepProgress> {
+  await ownedSession(sessionId);
+  const admin = createAdminClient();
+  await runPreparation(admin, sessionId);
+  return preparationProgress(sessionId);
+}
+
+export async function preparationProgress(sessionId: string): Promise<PrepProgress> {
+  const { supabase } = await ownedSession(sessionId);
+  const { data } = await supabase.from("sessions").select("status, error, generation").eq("id", sessionId).single();
+  return prepProgress(data?.status ?? "failed", data?.error ?? null, data?.generation ?? null);
+}
+
+/** After a failed preparation: start again from the step that failed. */
+export async function restartPreparation(sessionId: string) {
+  const { supabase, session } = await ownedSession(sessionId);
+  if (session.status !== "failed") return;
+  const { data } = await supabase.from("sessions").select("generation").eq("id", sessionId).single();
+  const prep = (data?.generation as { prep?: PrepState } | null)?.prep;
+  if (!prep) return;
+  await supabase
+    .from("sessions")
+    .update({ status: "generating", error: null, prep_claimed_at: null, generation: { prep: resumePrep(prep) } as unknown as Json })
+    .eq("id", sessionId);
+  revalidatePath(`/enseignant/sessions/${sessionId}`);
 }

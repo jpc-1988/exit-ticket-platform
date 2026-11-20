@@ -32,6 +32,7 @@ export async function generateReviewItems(
   language: string,
   /** Slide text of the earlier lesson(s): the ground for new examples. */
   lessonText: string,
+  call: { model?: string; timeoutMs?: number; maxRetries?: number } = {},
 ): Promise<{ items: ReviewItem[]; usage: Usage[]; problems: string[] }> {
   const usage: Usage[] = [];
   const lang = languageForPrompt(language);
@@ -46,7 +47,9 @@ export async function generateReviewItems(
     .join("\n\n");
   const system = `You write spaced-review questions for ${grade} Humanities students, in ${lang}. A few days ago the class held some wrong ideas, revealed by an earlier exit ticket. Write NEW multiple-choice questions that check whether each wrong idea is still there: same idea, different wording and a different example from the same lesson, never the earlier question reworded. One and only one defensible answer; 4 options of similar length and detail (the right one never the longest); the wrong options include the targeted wrong idea, stated plausibly. Ground everything in the earlier questions and in the earlier lesson's slides given: no outside facts. Fill "misconceptions" for each wrong option (French) with error_key "". objective_key = "${REVIEW_OBJECTIVE}", type = "mcq", is_spaced_review = true, source_slides = []. Explanation: 1–2 kind sentences in ${lang}.`;
   const { data, usage: u } = await generateObject({
-    model: MODELS.design,
+    model: call.model ?? MODELS.design,
+    timeoutMs: call.timeoutMs,
+    maxRetries: call.maxRetries,
     system,
     content: [
       {
@@ -75,7 +78,7 @@ export async function generateReviewItems(
       } as Anthropic.Messages.TextBlockParam,
     ],
   };
-  const verdicts = await check(reviewCtx, items, usage, language);
+  const verdicts = await check(reviewCtx, items, usage, language, { timeoutMs: call.timeoutMs, maxRetries: call.maxRetries });
   const problems = verdicts.filter((v) => !v.ok).map((v) => v.problem ?? "refusée par le vérificateur");
   // A review question that fails the check is dropped (no rewrite): review is a bonus, not the measure.
   items = items.filter((_, i) => verdicts[i]?.ok);

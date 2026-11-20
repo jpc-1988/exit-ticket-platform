@@ -6,7 +6,7 @@ let client: Anthropic | null = null;
 
 export function anthropic() {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not set");
-  client ??= new Anthropic({ maxRetries: 2, timeout: 240_000 });
+  client ??= new Anthropic({ maxRetries: 4, timeout: 240_000 });
   return client;
 }
 
@@ -62,6 +62,8 @@ export async function generateObject<T extends z.ZodType>({
   content,
   schema,
   maxTokens = 16000,
+  timeoutMs,
+  maxRetries,
 }: {
   model: string;
   system: string;
@@ -71,6 +73,9 @@ export async function generateObject<T extends z.ZodType>({
   toolName?: string;
   toolDescription?: string;
   maxTokens?: number;
+  /** Per-call limits (default: the client's). Short calls in a resumable pipeline fail fast and are retried by it. */
+  timeoutMs?: number;
+  maxRetries?: number;
 }): Promise<{ data: z.infer<T>; usage: Usage }> {
   const started = Date.now();
   const response = await anthropic().messages.create({
@@ -79,7 +84,7 @@ export async function generateObject<T extends z.ZodType>({
     system,
     messages: [{ role: "user", content }],
     output_config: { format: { type: "json_schema", schema: apiSchema(schema) } },
-  });
+  }, { ...(timeoutMs ? { timeout: timeoutMs } : {}), ...(maxRetries !== undefined ? { maxRetries } : {}) });
 
   if (response.stop_reason === "max_tokens") {
     const text = response.content.map((b) => (b.type === "text" ? b.text : "")).join("");

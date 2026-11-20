@@ -5,6 +5,8 @@ import { requireTeacher } from "@/lib/teacher";
 import { deleteSession } from "../../classes/[sectionId]/quiz-actions";
 import { getLiveStatus } from "./actions";
 import { LivePanel } from "./live-panel";
+import { PreparationPanel } from "./preparation-panel";
+import { prepProgress } from "@/lib/ai/prepare";
 import type { ExerciseContent } from "@/lib/ai/exercises";
 import { DuplicateForm } from "./duplicate-form";
 import { ExercisesPanel, type PanelSet } from "./exercises-panel";
@@ -34,6 +36,8 @@ type Generation = {
   exercises_cost_usd?: number;
   finalize?: { cost_usd?: number };
   review?: { requested: number; kept: number; problems: string[] } | null;
+  dropped_items?: number;
+  planned_items?: number;
 };
 
 export default async function SessionPage({ params }: { params: Promise<{ sessionId: string }> }) {
@@ -53,6 +57,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const items = [...session.items].sort((a, b) => a.position - b.position);
   const gen = (session.generation as Generation) ?? {};
   const unverified = items.filter((i) => !i.checker_passed).length;
+  const hasPrep = Boolean((session.generation as { prep?: unknown } | null)?.prep);
 
   let results: React.ReactNode = null;
   let briefCard: React.ReactNode = null;
@@ -192,14 +197,23 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         {session.voice_note && <p className="mt-1 text-sm text-neutral-600">Note : {session.voice_note}</p>}
       </div>
 
-      {session.status === "failed" && <Notice tone="error">La génération a échoué : {session.error}</Notice>}
+      {session.status === "failed" && !hasPrep && <Notice tone="error">La génération a échoué : {session.error}</Notice>}
+      {(session.status === "generating" || (session.status === "failed" && hasPrep)) && (
+        <Card title="Préparation du quiz">
+          <PreparationPanel sessionId={session.id} initial={prepProgress(session.status, session.error, session.generation)} />
+        </Card>
+      )}
+      {gen.planned_items !== undefined && items.filter((i) => !i.review_of).length < gen.planned_items && session.status !== "generating" && (
+        <Notice tone="info">
+          {items.filter((i) => !i.review_of).length} questions sur les {gen.planned_items} prévues : les autres n&apos;ont pas passé la vérification et ont été retirées.
+        </Notice>
+      )}
       {gen.review && gen.review.kept < gen.review.requested && (
         <Notice tone="info">
           Révision ciblée : {gen.review.kept}/{gen.review.requested} question{gen.review.requested > 1 ? "s" : ""} retenue
           {gen.review.kept > 1 ? "s" : ""} par le vérificateur.{gen.review.problems.length > 0 && ` ${gen.review.problems.join(" ")}`}
         </Notice>
       )}
-      {session.status === "generating" && <Notice tone="info">Préparation en cours. Rechargez la page dans une minute.</Notice>}
 
       {(session.status === "ready" || session.status === "open") && (
         <Card>

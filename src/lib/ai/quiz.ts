@@ -2,20 +2,20 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { languageForPrompt } from "@/lib/i18n/languages";
-import { generateObject, itemBudget, TruncatedError, type Usage } from "./client";
+import { generateObject, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
 
 // ---------------------------------------------------------------- schemas
 
-const errorSchema = z.object({
+export const errorSchema = z.object({
   key: z.string().describe('Short key: "e1", "e2", …'),
   label: z.string().describe("The wrong idea, in French, for the teacher: what the student believes and why it is wrong, in one sentence."),
   short: z.string().describe("The same wrong idea in 3–6 French words, for tables (e.g. « Monde déconnecté avant 1492 »)."),
   objective_key: z.string().describe("The objective this error mostly concerns."),
 });
 
-const objectiveSchema = z.object({
+export const objectiveSchema = z.object({
   key: z.string().describe('Short key: "o1", "o2", …'),
   label: z.string().describe("The learning objective, in French (for the teacher), from the student's point of view."),
 });
@@ -49,22 +49,9 @@ export const itemSchema = z.object({
   is_spaced_review: z.boolean().describe("true if the item revisits an earlier lesson instead of today's slides."),
 });
 
-const quizSchema = z.object({
-  objectives: z.array(objectiveSchema),
-  errors: z.array(errorSchema),
-  items: z.array(itemSchema),
-});
-
 export type QuizError = z.infer<typeof errorSchema>;
 
-/** Replacement of rejected items: the items, and only errors added to the catalogue. */
-const replacementSchema = z.object({
-  items: z.array(itemSchema),
-  new_errors: z.array(errorSchema),
-});
-
 export type GeneratedItem = z.infer<typeof itemSchema>;
-export type GeneratedQuiz = z.infer<typeof quizSchema>;
 
 const verdictSchema = z.object({
   verdicts: z.array(
@@ -154,139 +141,11 @@ For EACH item decide ok = true only if ALL of these hold:
 If not ok, state the precise problem in at most two sentences. For an ok item, give no problem. Be strict on 1, 2, 6 and 7: an arguable distractor is a failure.`;
 }
 
-// ---------------------------------------------------------------- pipeline
-
-export type QuizResult = {
-  objectives: GeneratedQuiz["objectives"];
-  errors: QuizError[];
-  items: (GeneratedItem & { checker_passed: boolean; checker_note?: string })[];
-  usage: Usage[];
-  dropped: number;
-  /** End of a cut-off first attempt, if the writing had to be retried (diagnosis). */
-  retryTail?: string;
-};
-
-/**
- * Generate → check with a second model → regenerate failing items once →
- * re-check → drop what still fails (keeping at least `minItems`).
- */
-export async function generateQuiz(ctx: LessonContext, opts: QuizOptions): Promise<QuizResult> {
-  const track = { step: "", tail: "" };
-  try {
-    return await generateQuizSteps(ctx, opts, track);
-  } catch (e) {
-    // Say which step failed, so a recurring failure can be traced.
-    if (e instanceof Error && track.step) e.message = `${e.message} (étape : ${track.step})`;
-    if (e instanceof TruncatedError && !e.tail) e.tail = track.tail;
-    throw e;
-  }
-}
-
-async function generateQuizSteps(ctx: LessonContext, opts: QuizOptions, track: { step: string; tail: string }): Promise<QuizResult> {
-  // Spaced review is a separate, teacher-chosen option (lib/ai/review.ts).
-  const hasEarlier = false;
-  const usage: Usage[] = [];
-  const itemCount = opts.itemCount;
-  const shortCount = Math.min(opts.shortItems, itemCount);
-
-  track.step = "rédaction";
-  const write = (note = "") =>
-    generateObject({
-      model: MODELS.design,
-      system: generationSystem({ ...opts, count: itemCount, shortCount }, ctx.gradeLevel, hasEarlier),
-      content: [...ctx.blocks, { type: "text", text: `Write the exit ticket now: ${itemCount} items (${itemCount - shortCount} mcq, ${shortCount} short).${note}` }],
-      schema: quizSchema,
-      // A normal answer is ~1,000 tokens per item; a tighter cap makes a runaway fail fast enough
-      // to leave time for the retry within the 300 s function limit.
-      maxTokens: Math.min(itemBudget(itemCount), 2_500 + 1_300 * itemCount),
-      toolName: "save_exit_ticket",
-      toolDescription: "Save the objectives and items of the exit ticket.",
-    });
-  let first: Awaited<ReturnType<typeof write>>;
-  try {
-    first = await write();
-  } catch (e) {
-    // A runaway answer: one retry, told to be brief. The cut-off end is kept for diagnosis.
-    if (!(e instanceof TruncatedError)) throw e;
-    usage.push(e.usage);
-    track.tail = e.tail;
-    track.step = "rédaction (2e essai)";
-    first = await write("\n\nA previous attempt ran far too long and was cut off. Be brief: follow the length rules strictly; at most 6 errors in the catalogue.");
-  }
-  usage.push(first.usage);
-
-  const objectives = first.data.objectives;
-  const keys = new Set(objectives.map((o) => o.key));
-  let errors = cleanErrors(first.data.errors, keys);
-  let items = first.data.items.filter((it) => isWellFormed(it, keys)).slice(0, itemCount);
-
-  // ---- check
-  track.step = "vérification";
-  let verdicts = await check(ctx, items, usage, opts.language);
-  const failing = verdicts.filter((v) => !v.ok);
-
-  // ---- regenerate failing items once
-  if (failing.length) {
-    track.step = "réécriture des questions refusées";
-    const replacement = await generateObject({
-      model: MODELS.design,
-      system: generationSystem(
-        { ...opts, count: failing.length, shortCount: failing.filter((v) => items[v.index]?.type === "short").length },
-        ctx.gradeLevel,
-        hasEarlier,
-      ),
-      content: [
-        ...ctx.blocks,
-        {
-          type: "text",
-          text: `A reviewer rejected some items of today's exit ticket. Objectives (keep these keys): ${JSON.stringify(objectives)}.
-Error catalogue (reuse these keys; return it unchanged, you may append new errors): ${JSON.stringify(errors)}.
-Items that stay (the replacements must not give away their answers, nor theirs yours):
-${items.filter((_, i) => !failing.some((v) => v.index === i)).map((it) => `- ${it.prompt}`).join("\n")}
-Rejected items and reasons:
-${failing.map((v) => `- ${JSON.stringify(items[v.index])}\n  Problem: ${v.problem ?? "unspecified"}`).join("\n")}
-Write ${failing.length} replacement item(s), one per rejected item, same objective and type, fixing the problem. In "new_errors", list only errors you add to the catalogue (usually none): do not repeat the catalogue or the objectives.`,
-        },
-      ],
-      schema: replacementSchema,
-      // Room for the items plus a margin: a cut-off answer loses the whole quiz.
-      maxTokens: itemBudget(failing.length) + 3_000,
-      toolName: "save_exit_ticket",
-      toolDescription: "Save the objectives and the replacement items.",
-    });
-    usage.push(replacement.usage);
-    errors = cleanErrors([...errors, ...replacement.data.new_errors.filter((e) => !errors.some((x) => x.key === e.key))], keys);
-    const fresh = replacement.data.items.filter((it) => isWellFormed(it, keys));
-    const failingIdx = failing.map((v) => v.index);
-    items = items.map((it, i) => {
-      const k = failingIdx.indexOf(i);
-      return k >= 0 && fresh[k] ? fresh[k] : it;
-    });
-    track.step = "seconde vérification";
-    verdicts = await check(ctx, items, usage, opts.language);
-  }
-
-  // ---- drop what still fails, but keep a usable quiz
-  const minItems = Math.min(4, items.length);
-  const result: QuizResult["items"] = [];
-  let dropped = 0;
-  const stillFailing = new Set(verdicts.filter((v) => !v.ok).map((v) => v.index));
-  const passCount = items.length - stillFailing.size;
-  items.forEach((it, i) => {
-    const v = verdicts.find((x) => x.index === i);
-    const ok = v?.ok ?? false;
-    if (!ok && passCount >= minItems) {
-      dropped++;
-      return;
-    }
-    result.push({ ...shuffleOptions(it), checker_passed: ok, checker_note: ok ? undefined : v?.problem });
-  });
-
-  return { objectives, errors, items: result.map((it) => keepKnownErrors(it, errors)), usage, dropped, retryTail: track.tail || undefined };
-}
+// ---------------------------------------------------------------- helpers
+// The preparation pipeline itself is in ./prepare.ts.
 
 /** Unique keys, known objectives. */
-function cleanErrors(errors: QuizError[], objectiveKeys: Set<string>) {
+export function cleanErrors(errors: QuizError[], objectiveKeys: Set<string>) {
   const seen = new Set<string>();
   return errors
     .filter((e) => e.key.trim() && e.label.trim() && !seen.has(e.key) && seen.add(e.key) && objectiveKeys.has(e.objective_key))
@@ -302,30 +161,47 @@ export function keepKnownErrors<T extends GeneratedItem>(it: T, errors: QuizErro
   };
 }
 
-export async function check(ctx: LessonContext, items: GeneratedItem[], usage: Usage[], language: string) {
-  const listing = items
-    .map((it, i) =>
-      [
-        `### Item ${i} (${it.type}, objective ${it.objective_key}, slides ${it.source_slides.join(", ")})`,
-        it.prompt,
-        ...(it.options ?? []).map((o, j) => `  ${j}${j === it.correct_option ? " (KEY)" : ""}. ${o}`),
-        it.rubric ? `Rubric: ${JSON.stringify(it.rubric)}` : "",
-      ].join("\n"),
-    )
-    .join("\n\n");
+export async function check(
+  ctx: LessonContext,
+  items: GeneratedItem[],
+  usage: Usage[],
+  language: string,
+  opts: {
+    /** Review only these items (0-based); the others are shown for rule 6 only. Default: all. */
+    only?: number[];
+    model?: string;
+    timeoutMs?: number;
+    maxRetries?: number;
+  } = {},
+) {
+  const only = opts.only ?? items.map((_, i) => i);
+  const describe = (it: GeneratedItem, i: number) =>
+    [
+      `### Item ${i} (${it.type}, objective ${it.objective_key}, slides ${it.source_slides.join(", ")})`,
+      it.prompt,
+      ...(it.options ?? []).map((o, j) => `  ${j}${j === it.correct_option ? " (KEY)" : ""}. ${o}`),
+      it.rubric ? `Rubric: ${JSON.stringify(it.rubric)}` : "",
+    ].join("\n");
+  const partial = only.length < items.length;
+  const listing = partial
+    ? `The whole quiz, in order (numbers are positions):\n\n${items.map(describe).join("\n\n")}\n\nReview ONLY items ${only.join(", ")} (one verdict each). The others are shown so you can apply rule 6: when an item you review conflicts with another, fail yours only if it comes later in the quiz.`
+    : `Items to review:\n\n${items.map(describe).join("\n\n")}`;
   const { data, usage: u } = await generateObject({
-    model: MODELS.fast,
+    model: opts.model ?? MODELS.fast,
     system: checkerSystem(language),
-    content: [...ctx.blocks, { type: "text", text: `Items to review:\n\n${listing}` }],
+    content: [...ctx.blocks, { type: "text", text: listing }],
     schema: verdictSchema,
     toolName: "save_verdicts",
     toolDescription: "Save one verdict per item.",
     // Verdicts got longer with the independence rule (it compares every pair): ~600 tokens per item.
-    maxTokens: Math.min(16_000, 2_000 + 600 * items.length),
+    maxTokens: Math.min(16_000, 2_000 + 600 * only.length),
+    timeoutMs: opts.timeoutMs,
+    maxRetries: opts.maxRetries,
   });
   usage.push(u);
   // Any item the checker skipped counts as not verified; a key that stands out by its length fails in code.
-  return items.map((it, i) => {
+  return only.map((i) => {
+    const it = items[i];
     const v = data.verdicts.find((x) => x.index === i) ?? { index: i, ok: false, problem: "Not reviewed." };
     const cue = lengthCue(it.options ?? [], it.correct_option ?? null);
     return cue && v.ok ? { index: i, ok: false, problem: cue } : v;

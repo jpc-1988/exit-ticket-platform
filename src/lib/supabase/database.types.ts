@@ -699,6 +699,7 @@ export type Database = {
           closed_at: string | null
           brief: Json | null
           brief_claimed_at: string | null
+          prep_claimed_at: string | null
           brief_stage: string | null
           created_at: string
           duration_seconds: number
@@ -725,6 +726,7 @@ export type Database = {
           closed_at?: string | null
           brief?: Json | null
           brief_claimed_at?: string | null
+          prep_claimed_at?: string | null
           brief_stage?: string | null
           created_at?: string
           duration_seconds?: number
@@ -751,6 +753,7 @@ export type Database = {
           closed_at?: string | null
           brief?: Json | null
           brief_claimed_at?: string | null
+          prep_claimed_at?: string | null
           brief_stage?: string | null
           created_at?: string
           duration_seconds?: number

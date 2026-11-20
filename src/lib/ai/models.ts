@@ -9,6 +9,8 @@ export const MODELS = {
   design: process.env.AI_MODEL_DESIGN ?? "claude-sonnet-5-5",
   /** Checker pass and short-answer grading. */
   fast: process.env.AI_MODEL_FAST ?? "claude-haiku-5-5",
+  /** Used when a step keeps failing with the usual model (quiz preparation). */
+  fallback: process.env.AI_MODEL_FALLBACK ?? "claude-opus-5-5",
 } as const;
 
 export type ModelRole = keyof typeof MODELS;

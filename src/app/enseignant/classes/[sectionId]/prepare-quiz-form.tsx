@@ -331,7 +331,6 @@ export function PrepareQuizForm({
         <Button type="submit" disabled={pending}>
           {pending ? "Préparation du quiz…" : "Préparer le quiz"}
         </Button>
-        {pending && <span className="text-sm text-neutral-500">1 à 2 minutes : rédaction, vérification, corrections.</span>}
       </div>
     </form>
   );
