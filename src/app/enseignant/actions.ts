@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { generateClassCode, generateLoginCode, parseRoster } from "@/lib/codes";
+import { isDeleteWord, TEACHER_LANGUAGES } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
 
 // All writes go through the RLS-bound client: a teacher can only touch their own tree.
@@ -40,7 +41,7 @@ export async function renameCourse(courseId: string, formData: FormData) {
 }
 
 export async function deleteCourse(courseId: string, formData: FormData) {
-  if (formData.get("confirm") !== "SUPPRIMER") return;
+  if (!isDeleteWord(formData.get("confirm"))) return;
   const { supabase } = await requireTeacher();
   const { error } = await supabase.from("courses").delete().eq("id", courseId);
   if (error) throw new Error(error.message);
@@ -76,7 +77,7 @@ export async function deleteUnit(unitId: string, courseId: string) {
 export async function createSection(courseId: string, formData: FormData) {
   const name = z.string().trim().min(1).max(60).safeParse(formData.get("name"));
   if (!name.success) return;
-  const { supabase } = await requireTeacher();
+  const { supabase, t } = await requireTeacher();
 
   // A new class starts with the settings of the level's latest class.
   const { data: sibling } = await supabase
@@ -97,7 +98,7 @@ export async function createSection(courseId: string, formData: FormData) {
     if (!error) redirect(`/enseignant/classes/${data.id}`);
     if (error.code !== UNIQUE_VIOLATION) throw new Error(error.message);
   }
-  throw new Error("Impossible de générer un code de classe unique.");
+  throw new Error(t.level.classCodeFailed);
 }
 
 const classSettingsSchema = z
@@ -110,8 +111,8 @@ const classSettingsSchema = z
     shortItems: z.coerce.number().int().min(0).max(5),
     difficulty: z.enum(["accessible", "standard", "exigeant"]),
   })
-  .refine((v) => v.fragileThreshold < v.passedThreshold, { message: "Le seuil « fragile » doit être inférieur au seuil « acquis »." })
-  .refine((v) => v.shortItems <= v.quizItems, { message: "Plus de questions ouvertes que de questions au total." });
+  .refine((v) => v.fragileThreshold < v.passedThreshold, { message: "thresholds" })
+  .refine((v) => v.shortItems <= v.quizItems, { message: "shortItems" });
 
 export type SettingsState = { error?: string; saved?: boolean };
 
@@ -120,11 +121,14 @@ export async function updateClassSettings(
   _: SettingsState,
   formData: FormData,
 ): Promise<SettingsState> {
+  const { supabase, t } = await requireTeacher();
   const parsed = classSettingsSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Valeurs invalides." };
+  if (!parsed.success) {
+    const m = parsed.error.issues[0]?.message;
+    return { error: m === "thresholds" ? t.settings.thresholdOrder : m === "shortItems" ? t.settings.tooManyShort : t.common.invalidValues };
+  }
   const { isLanguage } = await import("@/lib/i18n/languages");
-  if (!isLanguage(parsed.data.language)) return { error: "Langue non prise en charge." };
-  const { supabase } = await requireTeacher();
+  if (!isLanguage(parsed.data.language)) return { error: t.common.unsupportedLanguage };
   const { error } = await supabase
     .from("sections")
     .update({
@@ -143,7 +147,7 @@ export async function updateClassSettings(
 }
 
 export async function deleteSection(sectionId: string, courseId: string, formData: FormData) {
-  if (formData.get("confirm") !== "SUPPRIMER") return;
+  if (!isDeleteWord(formData.get("confirm"))) return;
   const { supabase } = await requireTeacher();
   const { error } = await supabase.from("sections").delete().eq("id", sectionId);
   if (error) throw new Error(error.message);
@@ -159,11 +163,11 @@ export async function importStudents(
   _: ImportState,
   formData: FormData,
 ): Promise<ImportState> {
+  const { supabase, t } = await requireTeacher();
   const rows = parseRoster(String(formData.get("roster") ?? ""));
-  if (rows.length === 0) return { error: "Collez au moins un nom (un élève par ligne)." };
-  if (rows.length > 60) return { error: "60 élèves maximum par import." };
+  if (rows.length === 0) return { error: t.roster.empty };
+  if (rows.length > 60) return { error: t.roster.tooMany };
 
-  const { supabase } = await requireTeacher();
   const { data: existing, error: readError } = await supabase
     .from("students")
     .select("login_code")
@@ -208,4 +212,15 @@ export async function resolveFlag(flagId: string, sectionId: string) {
   const { supabase } = await requireTeacher();
   await supabase.from("flags").update({ resolved_at: new Date().toISOString() }).eq("id", flagId);
   revalidatePath(`/enseignant/classes/${sectionId}`);
+}
+
+// ---------------------------------------------------------------- teacher
+
+/** The language the teacher works in: interface and AI-written analysis. */
+export async function setTeacherLanguage(formData: FormData) {
+  const lang = String(formData.get("language") ?? "");
+  if (!(TEACHER_LANGUAGES as readonly string[]).includes(lang)) return;
+  const { supabase, user } = await requireTeacher();
+  await supabase.from("teachers").update({ language: lang }).eq("id", user.id);
+  revalidatePath("/enseignant", "layout");
 }

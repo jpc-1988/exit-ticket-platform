@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Notice } from "@/components/ui";
+import { teacherDict, type TeacherDict } from "@/lib/i18n/teacher";
 import type { Proposal } from "@/lib/ai/quiz-edit";
 import {
   applyProposal,
@@ -46,12 +47,16 @@ export function QuizEditor({
   objectives,
   items,
   editable,
+  lang,
 }: {
   sessionId: string;
   objectives: Objective[];
   items: EditorItem[];
   editable: boolean;
+  lang: string;
 }) {
+  const all = teacherDict(lang);
+  const t = all.editor;
   const router = useRouter();
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -63,7 +68,7 @@ export function QuizEditor({
   async function run(label: string, fn: () => Promise<EditResult>, after?: () => void) {
     setBusy(label);
     setNotice(null);
-    const res = await fn().catch(() => ({ ok: false as const, error: "Connexion interrompue. Rechargez la page." }));
+    const res = await fn().catch(() => ({ ok: false as const, error: t.connectionReload }));
     setBusy(null);
     if (!res.ok) setNotice({ tone: "error", text: res.error });
     else {
@@ -77,7 +82,7 @@ export function QuizEditor({
     setBusy("propose");
     setNotice(null);
     setProposal(null);
-    const res = await askForChanges(sessionId, instruction).catch(() => ({ ok: false as const, error: "Connexion interrompue." }));
+    const res = await askForChanges(sessionId, instruction).catch(() => ({ ok: false as const, error: all.common.connectionLost }));
     setBusy(null);
     if (res.ok) setProposal(res.proposal);
     else setNotice({ tone: "error", text: res.error });
@@ -88,7 +93,7 @@ export function QuizEditor({
       {editable && (
         <div className="rounded-lg bg-neutral-50 p-4">
           <label className="text-sm font-medium" htmlFor="ai-instruction">
-            Demander une modification à l&apos;IA
+            {t.askAi}
           </label>
           <textarea
             id="ai-instruction"
@@ -96,24 +101,24 @@ export function QuizEditor({
             rows={2}
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
-            placeholder="ex. Rends la question 3 plus facile · Remplace la 5 par une question sur la carte de la diapo 9 · Ajoute une question ouverte sur l'objectif o2"
+            placeholder={t.askPlaceholder}
           />
           <div className="mt-2 flex items-center gap-3">
             <Button variant="secondary" onClick={propose} disabled={!!busy || !instruction.trim()}>
-              {busy === "propose" ? "L'IA réfléchit (≈ 30 s)…" : "Proposer des changements"}
+              {busy === "propose" ? t.thinking : t.propose}
             </Button>
-            <span className="text-xs text-neutral-500">Rien n&apos;est modifié tant que vous n&apos;avez pas accepté.</span>
+            <span className="text-xs text-neutral-500">{t.nothingChanged}</span>
           </div>
           {proposal && (
             <div className="mt-4 rounded-lg border border-blue-200 bg-white p-4">
-              <p className="text-sm font-medium">Proposition : {proposal.summary}</p>
+              <p className="text-sm font-medium">{t.proposal(proposal.summary)}</p>
               <ul className="mt-3 flex flex-col gap-3 text-sm">
                 {proposal.changes.map((c, i) => (
                   <li key={i} className="rounded border border-neutral-200 p-3">
-                    <p className="text-xs font-medium tracking-wide text-neutral-500 uppercase">
-                      {c.action === "add" ? "Nouvelle question" : c.action === "remove" ? `Supprimer Q${c.position}` : `Remplacer Q${c.position}`}
+                    <p className="text-sm font-medium text-neutral-600">
+                      {c.action === "add" ? t.newQuestion : c.action === "remove" ? t.removeQ(c.position ?? 0) : t.replaceQ(c.position ?? 0)}
                     </p>
-                    {c.item && <ItemView item={{ ...c.item, options: c.item.options ?? [], correct_option: c.item.correct_option ?? null, misconceptions: c.item.misconceptions ?? [], rubric: c.item.rubric ?? null }} />}
+                    {c.item && <ItemView t={all} item={{ ...c.item, options: c.item.options ?? [], correct_option: c.item.correct_option ?? null, misconceptions: c.item.misconceptions ?? [], rubric: c.item.rubric ?? null }} />}
                   </li>
                 ))}
               </ul>
@@ -122,10 +127,10 @@ export function QuizEditor({
                   onClick={() => run("apply", () => applyProposal(sessionId, proposal), () => { setProposal(null); setInstruction(""); })}
                   disabled={!!busy}
                 >
-                  {busy === "apply" ? "Application et vérification…" : "Accepter"}
+                  {busy === "apply" ? t.applying : t.accept}
                 </Button>
                 <Button variant="secondary" onClick={() => setProposal(null)} disabled={!!busy}>
-                  Refuser
+                  {t.refuse}
                 </Button>
               </div>
             </div>
@@ -137,9 +142,9 @@ export function QuizEditor({
 
       {editable && unverified > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          {unverified} question{unverified > 1 ? "s" : ""} modifiée{unverified > 1 ? "s" : ""} pas encore vérifiée{unverified > 1 ? "s" : ""}.
+          {t.unverified(unverified)}
           <Button variant="secondary" onClick={() => run("verify", () => verifyItems(sessionId))} disabled={!!busy}>
-            {busy === "verify" ? "Vérification…" : "Vérifier"}
+            {busy === "verify" ? t.verifying : t.verify}
           </Button>
         </div>
       )}
@@ -149,6 +154,7 @@ export function QuizEditor({
           <li key={it.id} className={`rounded-lg border p-4 ${it.excluded ? "border-amber-200 bg-amber-50/50" : "border-neutral-200"}`}>
             {editing === it.id ? (
               <ItemForm
+                t={all}
                 objectives={objectives}
                 initial={it}
                 busy={busy === "save"}
@@ -157,10 +163,11 @@ export function QuizEditor({
               />
             ) : (
               <>
-                <Badges item={it} />
-                <ItemView item={it} position={it.position} />
+                <Badges item={it} t={all} />
+                <ItemView item={it} position={it.position} t={all} />
                 {editable && (
                   <ItemActions
+                    t={all}
                     busy={busy}
                     first={k === 0}
                     last={k === items.length - 1}
@@ -181,6 +188,7 @@ export function QuizEditor({
         (editing === "new" ? (
           <div className="rounded-lg border border-neutral-300 p-4">
             <ItemForm
+              t={all}
               objectives={objectives}
               busy={busy === "save"}
               onCancel={() => setEditing(null)}
@@ -190,7 +198,7 @@ export function QuizEditor({
         ) : (
           <div>
             <Button variant="secondary" onClick={() => setEditing("new")} disabled={!!busy}>
-              + Ajouter une question
+              {t.addQuestion}
             </Button>
           </div>
         ))}
@@ -198,16 +206,17 @@ export function QuizEditor({
   );
 }
 
-function Badges({ item }: { item: EditorItem }) {
+function Badges({ item, t: all }: { item: EditorItem; t: TeacherDict }) {
+  const t = all.editor;
   return (
     <div className="mb-2 flex flex-wrap gap-2 text-xs">
       <span className="rounded bg-neutral-100 px-2 py-0.5 tabular-nums tracking-wide">{item.objective_key}</span>
-      <span className="rounded bg-neutral-100 px-2 py-0.5">{item.type === "mcq" ? "QCM" : "Question ouverte"}</span>
-      {item.is_spaced_review && <span className="rounded bg-blue-50 px-2 py-0.5 text-blue-800">Révision</span>}
-      {item.source_slides.length > 0 && <span className="rounded bg-neutral-100 px-2 py-0.5">diapo {item.source_slides.join(", ")}</span>}
-      {item.checker_passed === null && <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800">Non vérifiée</span>}
+      <span className="rounded bg-neutral-100 px-2 py-0.5">{item.type === "mcq" ? t.mcq : t.short}</span>
+      {item.is_spaced_review && <span className="rounded bg-blue-50 px-2 py-0.5 text-blue-800">{t.reviewBadge}</span>}
+      {item.source_slides.length > 0 && <span className="rounded bg-neutral-100 px-2 py-0.5">{all.common.slideList(item.source_slides)}</span>}
+      {item.checker_passed === null && <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800">{t.notChecked}</span>}
       {item.checker_passed === false && (
-        <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800">Signalée{item.checker_note ? ` : ${item.checker_note}` : ""}</span>
+        <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800">{t.flaggedBadge(item.checker_note)}</span>
       )}
     </div>
   );
@@ -216,10 +225,13 @@ function Badges({ item }: { item: EditorItem }) {
 function ItemView({
   item,
   position,
+  t: all,
 }: {
   item: Pick<EditorItem, "type" | "prompt" | "options" | "correct_option" | "misconceptions" | "rubric" | "explanation">;
   position?: number;
+  t: TeacherDict;
 }) {
+  const t = all.editor;
   return (
     <div>
       <p className="font-medium">
@@ -243,14 +255,14 @@ function ItemView({
       )}
       {item.type === "short" && item.rubric && (
         <div className="mt-2 space-y-1 text-sm text-neutral-700">
-          <p><span className="font-medium">Attendu : </span>{item.rubric.expected}</p>
-          <p><span className="font-medium">Réussi : </span>{item.rubric.full_credit}</p>
-          <p><span className="font-medium">Partiel : </span>{item.rubric.partial_credit}</p>
+          <p><span className="font-medium">{t.expected} </span>{item.rubric.expected}</p>
+          <p><span className="font-medium">{t.full} </span>{item.rubric.full_credit}</p>
+          <p><span className="font-medium">{t.partial} </span>{item.rubric.partial_credit}</p>
         </div>
       )}
       {item.explanation && (
         <p className="mt-3 border-t border-neutral-100 pt-2 text-sm text-neutral-600">
-          <span className="font-medium">Explication pour l&apos;élève : </span>
+          <span className="font-medium">{t.explanationLabel} </span>
           {item.explanation}
         </p>
       )}
@@ -267,7 +279,9 @@ function ItemActions({
   regenerating,
   onMove,
   onDelete,
+  t: all,
 }: {
+  t: TeacherDict;
   busy: string | null;
   first: boolean;
   last: boolean;
@@ -277,25 +291,26 @@ function ItemActions({
   onMove: (d: -1 | 1) => void;
   onDelete: () => void;
 }) {
+  const t = all.editor;
   const [why, setWhy] = useState("");
   const [asking, setAsking] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   return (
     <div className="mt-3 flex flex-col gap-2 border-t border-neutral-100 pt-3">
       <div className="flex flex-wrap items-center gap-4 text-sm">
-        <Button variant="link" onClick={onEdit} disabled={!!busy}>Modifier</Button>
+        <Button variant="link" onClick={onEdit} disabled={!!busy}>{t.edit}</Button>
         <Button variant="link" onClick={() => setAsking((a) => !a)} disabled={!!busy}>
-          {regenerating ? "Régénération…" : "Régénérer"}
+          {regenerating ? t.regenerating : t.regenerate}
         </Button>
-        <Button variant="link" onClick={() => onMove(-1)} disabled={!!busy || first} aria-label="Monter">↑</Button>
-        <Button variant="link" onClick={() => onMove(1)} disabled={!!busy || last} aria-label="Descendre">↓</Button>
+        <Button variant="link" onClick={() => onMove(-1)} disabled={!!busy || first} aria-label={t.up}>↑</Button>
+        <Button variant="link" onClick={() => onMove(1)} disabled={!!busy || last} aria-label={t.down}>↓</Button>
         {confirmDelete ? (
           <span className="flex items-center gap-2">
-            <Button variant="link" className="!text-red-700" onClick={onDelete} disabled={!!busy}>Confirmer la suppression</Button>
-            <Button variant="link" onClick={() => setConfirmDelete(false)}>Annuler</Button>
+            <Button variant="link" className="!text-red-700" onClick={onDelete} disabled={!!busy}>{t.confirmDelete}</Button>
+            <Button variant="link" onClick={() => setConfirmDelete(false)}>{all.common.cancel}</Button>
           </span>
         ) : (
-          <Button variant="link" onClick={() => setConfirmDelete(true)} disabled={!!busy}>Supprimer</Button>
+          <Button variant="link" onClick={() => setConfirmDelete(true)} disabled={!!busy}>{all.common.delete}</Button>
         )}
       </div>
       {asking && (
@@ -304,7 +319,7 @@ function ItemActions({
             className={input}
             value={why}
             onChange={(e) => setWhy(e.target.value)}
-            placeholder="Facultatif : ce qu'il faut changer (ex. plus facile, porter sur la carte)"
+            placeholder={t.regenPlaceholder}
           />
           <Button
             variant="secondary"
@@ -315,7 +330,7 @@ function ItemActions({
               setWhy("");
             }}
           >
-            Régénérer
+            {t.regenerate}
           </Button>
         </div>
       )}
@@ -329,13 +344,16 @@ function ItemForm({
   busy,
   onSave,
   onCancel,
+  t: all,
 }: {
+  t: TeacherDict;
   objectives: Objective[];
   initial?: EditorItem;
   busy: boolean;
   onSave: (d: Draft) => void;
   onCancel: () => void;
 }) {
+  const t = all.editor;
   const [d, setD] = useState<Draft>(() => ({
     objective_key: initial?.objective_key ?? objectives[0]?.key ?? "o1",
     type: initial?.type ?? "mcq",
@@ -366,24 +384,24 @@ function ItemForm({
     >
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="flex flex-col gap-1 font-medium">
-          Objectif
+          {t.objective}
           <select className={input} value={d.objective_key} onChange={(e) => set("objective_key", e.target.value)}>
             {objectives.map((o) => (
               <option key={o.key} value={o.key}>
-                {o.key} · {o.label.slice(0, 60)}
+                {o.key}: {o.label.slice(0, 60)}
               </option>
             ))}
           </select>
         </label>
         <label className="flex flex-col gap-1 font-medium">
-          Type
+          {t.type}
           <select className={input} value={d.type} onChange={(e) => set("type", e.target.value as Draft["type"])}>
-            <option value="mcq">QCM</option>
-            <option value="short">Question ouverte</option>
+            <option value="mcq">{t.mcq}</option>
+            <option value="short">{t.short}</option>
           </select>
         </label>
         <label className="flex flex-col gap-1 font-medium">
-          Diapositives (ex. 7, 9)
+          {t.slidesField}
           <input
             className={input}
             value={d.source_slides.join(", ")}
@@ -392,22 +410,22 @@ function ItemForm({
         </label>
       </div>
       <label className="flex flex-col gap-1 font-medium">
-        Question
+        {t.question}
         <textarea className={input} rows={2} value={d.prompt} onChange={(e) => set("prompt", e.target.value)} required />
       </label>
 
       {d.type === "mcq" ? (
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 font-medium">Réponses (cochez la bonne)</legend>
+          <legend className="mb-1 font-medium">{t.answers}</legend>
           {d.options.map((o, i) => (
             <div key={i} className="flex flex-col gap-1 rounded-lg border border-neutral-200 p-2">
               <div className="flex items-center gap-2">
-                <input type="radio" name="correct" checked={d.correct_option === i} onChange={() => set("correct_option", i)} aria-label={`Réponse ${i + 1} correcte`} />
+                <input type="radio" name="correct" checked={d.correct_option === i} onChange={() => set("correct_option", i)} aria-label={t.answerCorrect(i + 1)} />
                 <input
                   className={input}
                   value={o}
                   onChange={(e) => set("options", d.options.map((x, j) => (j === i ? e.target.value : x)))}
-                  placeholder={`Réponse ${i + 1}`}
+                  placeholder={t.answer(i + 1)}
                   required
                 />
               </div>
@@ -416,7 +434,7 @@ function ItemForm({
                   className={`${input} text-xs`}
                   value={misconceptionFor(i)}
                   onChange={(e) => setMisconception(i, e.target.value)}
-                  placeholder="Erreur de compréhension révélée par ce choix (pour vous)"
+                  placeholder={t.misconceptionPlaceholder}
                 />
               )}
             </div>
@@ -426,7 +444,7 @@ function ItemForm({
         <div className="grid gap-3">
           {(["expected", "full_credit", "partial_credit"] as const).map((k) => (
             <label key={k} className="flex flex-col gap-1 font-medium">
-              {k === "expected" ? "Réponse attendue" : k === "full_credit" ? "Critères : réussi" : "Critères : partiel"}
+              {k === "expected" ? t.expectedField : k === "full_credit" ? t.fullField : t.partialField}
               <textarea
                 className={input}
                 rows={2}
@@ -440,18 +458,18 @@ function ItemForm({
       )}
 
       <label className="flex flex-col gap-1 font-medium">
-        Explication pour l&apos;élève
+        {t.explanationField}
         <textarea className={input} rows={2} value={d.explanation} onChange={(e) => set("explanation", e.target.value)} />
       </label>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={d.is_spaced_review} onChange={(e) => set("is_spaced_review", e.target.checked)} />
-        Question de révision (séance précédente)
+        {t.reviewField}
       </label>
       <div className="flex gap-3">
-        <Button type="submit" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer"}</Button>
-        <Button type="button" variant="secondary" onClick={onCancel}>Annuler</Button>
+        <Button type="submit" disabled={busy}>{busy ? t.saving : all.common.save}</Button>
+        <Button type="button" variant="secondary" onClick={onCancel}>{all.common.cancel}</Button>
       </div>
-      <p className="text-xs text-neutral-500">Après enregistrement, la question est marquée « non vérifiée » jusqu&apos;à ce que vous lanciez la vérification.</p>
+      <p className="text-xs text-neutral-500">{t.afterSave}</p>
     </form>
   );
 }

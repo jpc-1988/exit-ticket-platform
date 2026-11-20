@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DELETE_WORDS, teacherDict, teacherLang } from "@/lib/i18n/teacher";
 import type { ComponentProps } from "react";
 
 const inputClass =
@@ -92,31 +93,35 @@ export function Breadcrumb({ items }: { items: { href?: string; label: string }[
   );
 }
 
-/** Two-step delete: the teacher types SUPPRIMER. No browser dialog. */
+/** Two-step delete: the teacher types the delete word (SUPPRIMER, DELETE…). No browser dialog. */
 export function DangerZone({
   label,
   description,
   action,
+  lang,
 }: {
   label: string;
   description: string;
   action: (formData: FormData) => void | Promise<void>;
+  lang: string;
 }) {
+  const t = teacherDict(lang);
+  const word = DELETE_WORDS[teacherLang(lang)];
   return (
     <details className="rounded-2xl bg-white p-5 print:hidden">
       <summary className="cursor-pointer text-sm font-medium text-red-800">{label}</summary>
       <form action={action} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="flex-1">
           <Field
-            label={`${description} Tapez SUPPRIMER pour confirmer.`}
+            label={t.common.typeToConfirm(description, word)}
             name="confirm"
             autoComplete="off"
-            pattern="SUPPRIMER"
+            pattern={word}
             required
           />
         </div>
         <Button variant="danger" type="submit">
-          Supprimer
+          {t.common.delete}
         </Button>
       </form>
     </details>

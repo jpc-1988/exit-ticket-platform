@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Brief } from "@/lib/brief";
+import { teacherDict } from "@/lib/i18n/teacher";
 import { AutoRefreshWait } from "./auto-refresh-wait";
 import { BriefRewriteButton } from "./brief-rewrite-button";
 
@@ -12,8 +13,9 @@ export function BriefCard({
   brief,
   writing,
   toSee,
-  title = "Pour le prochain cours",
+  title,
   quizLink,
+  lang,
 }: {
   sessionId: string;
   brief: Brief | null;
@@ -21,11 +23,13 @@ export function BriefCard({
   toSee: { name: string; why: string; href: string }[];
   title?: string;
   quizLink?: { href: string; label: string };
+  lang: string;
 }) {
+  const t = teacherDict(lang).brief;
   return (
     <section className="rounded-2xl bg-white p-5 sm:p-6">
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="text-lg font-semibold">{title ?? t.title}</h2>
         {quizLink && (
           <Link href={quizLink.href} className="text-sm font-medium text-blue-800 underline-offset-2 hover:underline">
             {quizLink.label}
@@ -34,7 +38,7 @@ export function BriefCard({
       </div>
       {brief && (
         <p className="mb-4 text-sm text-neutral-600">
-          {brief.stage === "exercises" ? "D'après le quiz et les exercices." : "D'après le quiz. Mis à jour quand l'échéance des exercices est passée."}
+          {brief.stage === "exercises" ? t.fromQuizAndPractice : t.fromQuiz}
         </p>
       )}
       {brief ? (
@@ -48,9 +52,7 @@ export function BriefCard({
                     <p className="font-semibold">{r.point}</p>
                     <p className="mt-1 text-[15px] leading-relaxed text-neutral-700">{r.why}</p>
                     <p className="mt-2 rounded-xl bg-paper px-4 py-2.5 text-[15px] leading-relaxed">
-                      <span className="font-semibold text-blue-800">
-                        Activité, 5 min{r.slides.length > 0 && `, diapo${r.slides.length > 1 ? "s" : ""} ${r.slides.join(", ")}`}.
-                      </span>{" "}
+                      <span className="font-semibold text-blue-800">{t.activity(r.slides)}</span>{" "}
                       {r.activity}
                     </p>
                   </div>
@@ -59,12 +61,12 @@ export function BriefCard({
             </ol>
           )}
           <p className="text-[15px]">
-            <span className="font-semibold">Acquis, inutile de refaire : </span>
+            <span className="font-semibold">{t.acquired}</span>
             {brief.acquis}
           </p>
           {toSee.length > 0 && (
             <div>
-              <h3 className="font-semibold">Élèves à voir</h3>
+              <h3 className="font-semibold">{t.studentsToSee}</h3>
               <ul className="mt-2 flex flex-col">
                 {toSee.map((s) => (
                   <li key={s.href + s.why} className="grid grid-cols-[110px_1fr] gap-3 border-t border-neutral-200 py-2 text-[15px]">
@@ -85,16 +87,16 @@ export function BriefCard({
                 rel="noopener"
                 className="rounded-xl bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800"
               >
-                Projeter ou télécharger en PDF
+                {t.project}
               </a>
             )}
-            <BriefRewriteButton sessionId={sessionId} />
+            <BriefRewriteButton sessionId={sessionId} lang={lang} />
           </div>
         </div>
       ) : writing ? (
-        <AutoRefreshWait label="Rédaction en cours…" />
+        <AutoRefreshWait label={t.writingNow} giveUp={teacherDict(lang).common.takingLong} />
       ) : (
-        <BriefRewriteButton sessionId={sessionId} label="Rédiger maintenant" />
+        <BriefRewriteButton sessionId={sessionId} label={t.writeNow} lang={lang} />
       )}
     </section>
   );

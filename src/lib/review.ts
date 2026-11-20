@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { errorIndex } from "@/lib/errors";
+import { teacherDict } from "@/lib/i18n/teacher";
 import { practiceStatus } from "@/lib/exercises/status";
 import { meaningfulText } from "@/lib/materials/text";
 import type { Database, Json } from "@/lib/supabase/database.types";
@@ -119,7 +120,8 @@ export type StudentHistory = {
  * Every student's path through the class's closed quizzes: score, level,
  * practice, and each error with what later review questions showed.
  */
-export async function classHistory(db: Client, sectionId: string, nowMs: number): Promise<Map<string, StudentHistory>> {
+export async function classHistory(db: Client, sectionId: string, nowMs: number, lang = "fr"): Promise<Map<string, StudentHistory>> {
+  const t = teacherDict(lang);
   const { data: sessions } = await db
     .from("sessions")
     .select(
@@ -147,7 +149,7 @@ export async function classHistory(db: Client, sectionId: string, nowMs: number)
 
   for (const s of list) {
     const idx = errorIndex(s.errors, s.items);
-    const title = `${s.unit?.title ?? "Quiz"} · diapos ${s.slide_from}–${s.slide_to}`;
+    const title = `${s.unit?.title ?? "Quiz"}, ${t.common.slideRange(s.slide_from, s.slide_to)}`;
     for (const sid of students) {
       const r = s.quiz_results.find((x) => x.student_id === sid);
       const absent = s.session_absences.some((a) => a.student_id === sid);
@@ -163,7 +165,7 @@ export async function classHistory(db: Client, sectionId: string, nowMs: number)
         pct: r ? Number(r.score_pct) : null,
         tier: r ? (r.tier_override ?? r.tier) : null,
         absent,
-        practice: main ? practiceStatus(main, nowMs, seen) : null,
+        practice: main ? practiceStatus(main, nowMs, seen, lang) : null,
       });
       for (const a of assignments.filter((a) => !a.optional)) {
         h.practice.assigned++;

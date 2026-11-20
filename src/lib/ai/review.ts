@@ -32,7 +32,7 @@ export async function generateReviewItems(
   language: string,
   /** Slide text of the earlier lesson(s): the ground for new examples. */
   lessonText: string,
-  call: { model?: string; timeoutMs?: number; maxRetries?: number } = {},
+  call: { model?: string; timeoutMs?: number; maxRetries?: number; teacherLanguage?: string } = {},
 ): Promise<{ items: ReviewItem[]; usage: Usage[]; problems: string[] }> {
   const usage: Usage[] = [];
   const lang = languageForPrompt(language);
@@ -40,12 +40,12 @@ export async function generateReviewItems(
   const material = targets
     .map(
       (t, i) =>
-        `${i}. Wrong idea (French, for the teacher): ${t.label}\n   ${t.count} student(s) held it.\n${t.evidence
+        `${i}. Wrong idea (for the teacher): ${t.label}\n   ${t.count} student(s) held it.\n${t.evidence
           .map((e) => `   Earlier question: ${e.prompt}\n   Right answer: ${e.correct}\n   Wrong answer chosen: ${e.wrong}`)
           .join("\n")}`,
     )
     .join("\n\n");
-  const system = `You write spaced-review questions for ${grade} Humanities students, in ${lang}. A few days ago the class held some wrong ideas, revealed by an earlier exit ticket. Write NEW multiple-choice questions that check whether each wrong idea is still there: same idea, different wording and a different example from the same lesson, never the earlier question reworded. One and only one defensible answer; 4 options of similar length and detail (the right one never the longest); the wrong options include the targeted wrong idea, stated plausibly. Ground everything in the earlier questions and in the earlier lesson's slides given: no outside facts. Fill "misconceptions" for each wrong option (French) with error_key "". objective_key = "${REVIEW_OBJECTIVE}", type = "mcq", is_spaced_review = true, source_slides = []. Options must not be told apart by their form: same grammatical form, same length, same kind (if the wrong idea is about a kind of question or reasoning, all four options are of that kind, e.g. four « Pourquoi… ? » questions). The right option never repeats a slide's wording. In a scenario, say « un élève », never a first name. Explanation: 1–2 kind sentences in ${lang}.`;
+  const system = `You write spaced-review questions for ${grade} Humanities students, in ${lang}. A few days ago the class held some wrong ideas, revealed by an earlier exit ticket. Write NEW multiple-choice questions that check whether each wrong idea is still there: same idea, different wording and a different example from the same lesson, never the earlier question reworded. One and only one defensible answer; 4 options of similar length and detail (the right one never the longest); the wrong options include the targeted wrong idea, stated plausibly. Ground everything in the earlier questions and in the earlier lesson's slides given: no outside facts. Fill "misconceptions" for each wrong option (in ${languageForPrompt(call.teacherLanguage ?? "fr")}, for the teacher) with error_key "". objective_key = "${REVIEW_OBJECTIVE}", type = "mcq", is_spaced_review = true, source_slides = []. Options must not be told apart by their form: same grammatical form, same length, same kind (if the wrong idea is about a kind of question or reasoning, all four options are of that kind, e.g. four « Pourquoi… ? » questions). The right option never repeats a slide's wording. In a scenario, say « un élève », never a first name. Explanation: 1–2 kind sentences in ${lang}.`;
   const { data, usage: u } = await generateObject({
     model: call.model ?? MODELS.design,
     timeoutMs: call.timeoutMs,
@@ -78,7 +78,7 @@ export async function generateReviewItems(
       } as Anthropic.Messages.TextBlockParam,
     ],
   };
-  const verdicts = await check(reviewCtx, items, usage, language, { timeoutMs: call.timeoutMs, maxRetries: call.maxRetries });
+  const verdicts = await check(reviewCtx, items, usage, language, { timeoutMs: call.timeoutMs, maxRetries: call.maxRetries, teacherLanguage: call.teacherLanguage });
   const kept = items.filter((_, i) => verdicts[i]?.ok);
   const refused = items.map((it, i) => ({ it, v: verdicts[i] })).filter(({ v }) => !v?.ok);
   const problems: string[] = [];
@@ -108,7 +108,7 @@ export async function generateReviewItems(
         .filter((it) => isWellFormed(it, keys) && targets[it.target])
         .slice(0, refused.length);
       if (fresh.length) {
-        const v2 = await check(reviewCtx, fresh, usage, language, { timeoutMs: call.timeoutMs, maxRetries: call.maxRetries });
+        const v2 = await check(reviewCtx, fresh, usage, language, { timeoutMs: call.timeoutMs, maxRetries: call.maxRetries, teacherLanguage: call.teacherLanguage });
         fresh.forEach((it, i) => (v2[i]?.ok ? kept.push(it) : problems.push(v2[i]?.problem ?? "refused")));
       }
       if (fresh.length < refused.length) problems.push("rewrite incomplete");

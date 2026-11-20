@@ -35,24 +35,24 @@ const schema = z.object({
  * No teacher review step (see CLAUDE.md).
  */
 export async function prepareQuiz(sectionId: string, _: PrepareState, formData: FormData): Promise<PrepareState> {
+  const { supabase, t, lang } = await requireTeacher();
   const parsed = schema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: "Formulaire incomplet." };
+  if (!parsed.success) return { error: t.common.invalidForm };
   const { unitId, from, to, note } = parsed.data;
   const documentIds = formData.getAll("documentIds").map(String).filter((id) => z.uuid().safeParse(id).success);
-  if (!isLanguage(parsed.data.language)) return { error: "Langue non prise en charge." };
-  if (parsed.data.shortItems > parsed.data.itemCount) return { error: "Plus de questions ouvertes que de questions au total." };
-  if (to < from) return { error: "La dernière diapositive doit suivre la première." };
+  if (!isLanguage(parsed.data.language)) return { error: t.common.unsupportedLanguage };
+  if (parsed.data.shortItems > parsed.data.itemCount) return { error: t.settings.tooManyShort };
+  if (to < from) return { error: t.quizForm.rangeOrder };
   if (to - from + 1 > MAX_SLIDES_PER_LESSON) {
-    return { error: `${MAX_SLIDES_PER_LESSON} diapositives maximum par quiz.` };
+    return { error: t.quizForm.maxSlides(MAX_SLIDES_PER_LESSON) };
   }
 
-  const { supabase } = await requireTeacher();
   const { data: section } = await supabase
     .from("sections")
     .select("id")
     .eq("id", sectionId)
     .maybeSingle();
-  if (!section) return { error: "Classe introuvable." };
+  if (!section) return { error: t.quizForm.classNotFound };
   // Targeted review: errors ticked by the teacher, re-read from the database (never trusted from the form).
   const ticked = new Set(formData.getAll("review").map(String));
   const reviewTargets =
@@ -66,6 +66,8 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
     difficulty: parsed.data.difficulty,
     minutes: parsed.data.minutes,
     document_ids: documentIds,
+    // Language of everything written for the teacher (objectives, errors, notes).
+    teacher_language: lang,
     review: reviewTargets.length
       ? { count: parsed.data.reviewCount, targets: reviewTargets.map((t) => ({ session_id: t.session_id, error_key: t.error_key, short: t.short })) }
       : null,
@@ -104,10 +106,10 @@ export async function deleteSession(sessionId: string, sectionId: string) {
 
 /** Delete a quiz from the class list, without leaving the page. An open quiz stays (students are on it). */
 export async function removeSession(sessionId: string, sectionId: string): Promise<{ ok: boolean; error?: string }> {
-  const { supabase } = await requireTeacher();
+  const { supabase, t } = await requireTeacher();
   const { data: s } = await supabase.from("sessions").select("status").eq("id", sessionId).maybeSingle();
-  if (!s) return { ok: false, error: "Quiz introuvable." };
-  if (s.status === "open") return { ok: false, error: "Ce quiz est en cours : closez-le d'abord." };
+  if (!s) return { ok: false, error: t.common.quizNotFound };
+  if (s.status === "open") return { ok: false, error: t.removeQuiz.isOpen };
   const { error } = await supabase.from("sessions").delete().eq("id", sessionId);
   if (error) return { ok: false, error: error.message };
   revalidatePath(`/enseignant/classes/${sectionId}`);

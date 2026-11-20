@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
 import { TONE_CLASS, type PracticeStatus } from "@/lib/exercises/status";
+import { localeOf, teacherDict, type TeacherDict } from "@/lib/i18n/teacher";
 import { setTier } from "./actions";
 
 type Tier = "passed" | "fragile" | "not_understood";
@@ -22,27 +23,29 @@ export type StudentRow = {
 };
 
 const TIER = {
-  passed: { label: "Acquis", className: "bg-green-50 text-green-800" },
-  fragile: { label: "Fragile", className: "bg-amber-50 text-amber-800" },
-  not_understood: { label: "Non acquis", className: "bg-red-50 text-red-800" },
+  passed: "bg-green-50 text-green-800",
+  fragile: "bg-amber-50 text-amber-800",
+  not_understood: "bg-red-50 text-red-800",
 } as const;
 
-const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace(".", ","));
+const fmt = (n: number, lang: string) => (Number.isInteger(n) ? String(n) : n.toLocaleString(localeOf(lang), { maximumFractionDigits: 1 }));
 
 /** One row per student: whole-quiz score, level (editable), main error. */
-export function StudentTable({ sessionId, rows }: { sessionId: string; rows: StudentRow[] }) {
+export function StudentTable({ sessionId, rows, lang }: { sessionId: string; rows: StudentRow[]; lang: string }) {
+  const all = teacherDict(lang);
+  const t = all.studentTable;
   const [order, setOrder] = useState<"need" | "name">("need");
   const sorted = [...rows].sort((a, b) =>
-    order === "name" ? a.name.localeCompare(b.name, "fr") : a.pct - b.pct || a.name.localeCompare(b.name, "fr"),
+    order === "name" ? a.name.localeCompare(b.name, lang) : a.pct - b.pct || a.name.localeCompare(b.name, lang),
   );
   return (
     <div>
       <div className="mb-3 flex gap-3 text-xs text-neutral-600">
-        <span>Trier :</span>
+        <span>{t.sort}</span>
         {(
           [
-            ["need", "à voir en premier"],
-            ["name", "par nom"],
+            ["need", t.byNeed],
+            ["name", t.byName],
           ] as const
         ).map(([k, label]) => (
           <button key={k} type="button" onClick={() => setOrder(k)} className={order === k ? "font-medium text-neutral-900 underline" : "hover:underline"}>
@@ -54,11 +57,11 @@ export function StudentTable({ sessionId, rows }: { sessionId: string; rows: Stu
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-neutral-200 text-left text-neutral-500">
-              <th className="py-2 pr-4 font-medium">Élève</th>
-              <th className="py-2 pr-4 font-medium">Score</th>
-              <th className="py-2 pr-4 font-medium">Niveau</th>
-              <th className="py-2 pr-4 font-medium">Exercice</th>
-              <th className="py-2 font-medium">Erreur principale</th>
+              <th className="py-2 pr-4 font-medium">{t.student}</th>
+              <th className="py-2 pr-4 font-medium">{all.history.score}</th>
+              <th className="py-2 pr-4 font-medium">{all.history.level}</th>
+              <th className="py-2 pr-4 font-medium">{all.history.practice}</th>
+              <th className="py-2 font-medium">{t.mainError}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-neutral-100">
@@ -70,10 +73,10 @@ export function StudentTable({ sessionId, rows }: { sessionId: string; rows: Stu
                   </Link>
                 </td>
                 <td className="py-2 pr-4 whitespace-nowrap text-neutral-700">
-                  {fmt(r.correct)}/{r.total} <span className="text-neutral-400">· {Math.round(r.pct)} %</span>
+                  {fmt(r.correct, lang)}/{r.total} <span className="text-neutral-400">({Math.round(r.pct)} %)</span>
                 </td>
                 <td className="py-2 pr-4 whitespace-nowrap">
-                  <TierPill sessionId={sessionId} studentId={r.id} value={r.tier} computed={r.computed} />
+                  <TierPill sessionId={sessionId} studentId={r.id} value={r.tier} computed={r.computed} t={all} />
                 </td>
                 <td className="py-2 pr-4 whitespace-nowrap">
                   {r.practice ? (
@@ -86,7 +89,7 @@ export function StudentTable({ sessionId, rows }: { sessionId: string; rows: Stu
                   {r.errors[0]?.short ?? <span className="text-neutral-400">—</span>}
                   {r.errors.length > 1 && (
                     <span className="ml-1 text-xs text-neutral-400">
-                      + {r.errors.slice(1).map((e) => e.short).join(" · ")}
+                      + {r.errors.slice(1).map((e) => e.short).join(", ")}
                     </span>
                   )}
                 </td>
@@ -96,25 +99,24 @@ export function StudentTable({ sessionId, rows }: { sessionId: string; rows: Stu
         </table>
       </div>
       <p className="mt-3 text-xs text-neutral-500">
-        Niveau calculé sur l&apos;ensemble du quiz, visible par vous seul. Cliquez sur un niveau pour le changer : les exercices de
-        l&apos;élève suivent (un exercice déjà commencé n&apos;est pas retiré). Cliquez sur un nom pour voir toutes ses réponses.
+        {t.hint}
       </p>
     </div>
   );
 }
 
-function TierPill({ sessionId, studentId, value, computed }: { sessionId: string; studentId: string; value: Tier; computed: Tier }) {
+function TierPill({ sessionId, studentId, value, computed, t }: { sessionId: string; studentId: string; value: Tier; computed: Tier; t: TeacherDict }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const cls = `rounded px-2 py-0.5 text-xs ${TIER[value].className}`;
+  const cls = `rounded px-2 py-0.5 text-xs ${TIER[value]}`;
   if (editing) {
     return (
       <select
         autoFocus
         value={value}
         disabled={busy}
-        aria-label="Niveau"
+        aria-label={t.history.level}
         className={cls}
         onBlur={() => !busy && setEditing(false)}
         onChange={async (e) => {
@@ -125,18 +127,18 @@ function TierPill({ sessionId, studentId, value, computed }: { sessionId: string
           router.refresh();
         }}
       >
-        {(Object.keys(TIER) as Tier[]).map((t) => (
-          <option key={t} value={t}>
-            {TIER[t].label}
+        {(Object.keys(TIER) as Tier[]).map((k) => (
+          <option key={k} value={k}>
+            {t.tiers[k]}
           </option>
         ))}
       </select>
     );
   }
   return (
-    <button type="button" className={`${cls} hover:ring-1 hover:ring-current`} onClick={() => setEditing(true)} title="Changer le niveau">
-      {TIER[value].label}
-      {value !== computed && <span className="ml-1 opacity-70">· modifié</span>}
+    <button type="button" className={`${cls} hover:ring-1 hover:ring-current`} onClick={() => setEditing(true)} title={t.studentTable.changeLevel}>
+      {t.tiers[value]}
+      {value !== computed && <span className="ml-1 opacity-70">{t.studentTable.changed}</span>}
     </button>
   );
 }

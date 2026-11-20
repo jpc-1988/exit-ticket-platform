@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, Notice } from "@/components/ui";
+import { localeOf, teacherDict } from "@/lib/i18n/teacher";
 import type { ExerciseContent } from "@/lib/ai/exercises";
 import { TONE_CLASS, type PracticeStatus } from "@/lib/exercises/status";
 import { publishExercises } from "./actions";
@@ -23,7 +24,6 @@ export type PanelSet = {
   students: { id: string; name: string; optional: boolean; label: string; tone: PracticeStatus["tone"] }[];
 };
 
-const TIER_LABEL = { fragile: "Fragile · facultatif", not_understood: "Non acquis · obligatoire" } as const;
 
 /**
  * Practice for a closed quiz. Publishing starts by itself right after the
@@ -35,13 +35,17 @@ export function ExercisesPanel({
   error,
   dueAt,
   sets: allSets,
+  lang,
 }: {
+  lang: string;
   sessionId: string;
   status: string | null;
   error: string | null;
   dueAt: string | null;
   sets: PanelSet[];
 }) {
+  const all = teacherDict(lang);
+  const t = all.exercises;
   // Sets left without students (levels changed) are kept but not shown.
   const sets = allSets
     .filter((s) => s.students.length)
@@ -57,17 +61,17 @@ export function ExercisesPanel({
     setFailure(null);
     let total = 0;
     for (let guard = 0; guard < 10; guard++) {
-      const res = await publishExercises(sessionId).catch(() => ({ ok: false as const, error: "Connexion interrompue." }));
+      const res = await publishExercises(sessionId).catch(() => ({ ok: false as const, error: all.common.connectionLost }));
       if (!res.ok) {
         setFailure(res.error);
         break;
       }
       total += res.generated;
-      setMessage(res.remaining ? `${total} groupe(s) prêt(s), ${res.remaining} en cours…` : null);
+      setMessage(res.remaining ? t.progress(total, res.remaining) : null);
       router.refresh();
       if (!res.remaining) break;
       if (res.generated === 0) {
-        setFailure(res.failed.join("\n") || "Aucun progrès : réessayez.");
+        setFailure(res.failed.join("\n") || t.noProgress);
         break;
       }
     }
@@ -87,34 +91,33 @@ export function ExercisesPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
 
-  const due = dueAt ? new Date(dueAt).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" }) : null;
+  const due = dueAt ? new Date(dueAt).toLocaleString(localeOf(lang), { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" }) : null;
   const mandatory = sets.flatMap((s) => s.students.filter((x) => !x.optional));
   const assigned = mandatory.length;
-  const completed = mandatory.filter((x) => ["terminé", "à revoir avec vous", "vu avec vous"].includes(x.label)).length;
+  const completed = mandatory.filter((x) => [all.status.done, all.status.toSee, all.status.seen].includes(x.label)).length;
 
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-neutral-600">
-        Publiés dès la clôture. {due ? `Exercices obligatoires à rendre pour ${due}.` : "Pas d'échéance fixée."}
-        {assigned > 0 && ` ${completed}/${assigned} terminés.`}
+        {t.summary(due, assigned ? completed : null, assigned)}
       </p>
 
-      {running && <Notice tone="info">{message ?? "Rédaction des exercices par groupe d'erreurs (≈ 1 à 2 minutes par lot)…"}</Notice>}
+      {running && <Notice tone="info">{message ?? t.writing}</Notice>}
       {(failure || (status === "failed" && error)) && !running && (
         <div className="flex flex-col gap-2">
-          <Notice tone="error">Certains exercices n&apos;ont pas pu être générés : {failure ?? error}</Notice>
+          <Notice tone="error">{t.someFailed(failure ?? error ?? "")}</Notice>
           <div>
-            <Button variant="secondary" onClick={publish}>Relancer la génération</Button>
+            <Button variant="secondary" onClick={publish}>{t.retry}</Button>
           </div>
         </div>
       )}
       {!running && status === null && (
         <div>
-          <Button variant="secondary" onClick={publish}>Générer et publier les exercices</Button>
+          <Button variant="secondary" onClick={publish}>{t.publish}</Button>
         </div>
       )}
       {!running && sets.length === 0 && status === "done" && (
-        <p className="text-sm text-neutral-600">Tous les élèves ont acquis la leçon : aucun exercice nécessaire.</p>
+        <p className="text-sm text-neutral-600">{t.none}</p>
       )}
 
       <ul className="flex flex-col gap-3">
@@ -130,32 +133,32 @@ export function ExercisesPanel({
                 {s.content.rounds[0]?.title}
               </p>
               <span className={`rounded px-2 py-0.5 text-xs ${s.tier === "fragile" ? "bg-amber-50 text-amber-800" : "bg-red-50 text-red-800"}`}>
-                {TIER_LABEL[s.tier]} · {s.minutes} min
+                {t.tierLabel[s.tier]}, {s.minutes} min
               </span>
             </div>
             <p className="mt-1 text-neutral-600">
               {s.group_key === "plusieurs"
                 ? s.misconceptions.length
-                  ? `Erreurs variées, surtout : ${s.misconceptions.join(" ; ")}`
-                  : "Erreurs variées : reprise de l'idée centrale de la leçon"
-                : `Cible : ${s.misconceptions.join(" ; ")}`}
+                  ? t.variedMostly(s.misconceptions.join(" ; "))
+                  : t.varied
+                : t.target(s.misconceptions.join(" ; "))}
             </p>
-            {s.checker_passed === false && <p className="mt-1 text-xs text-amber-800">Signalé par le vérificateur : {s.checker_note}</p>}
+            {s.checker_passed === false && <p className="mt-1 text-xs text-amber-800">{t.flagged(s.checker_note ?? "")}</p>}
             <ul className="mt-2 flex flex-wrap gap-2">
               {s.students.map((st) => (
                 <li key={st.id}>
                   <Link href={`/enseignant/sessions/${sessionId}/eleves/${st.id}`} className={`rounded px-2 py-0.5 text-xs hover:underline ${TONE_CLASS[st.tone]}`}>
-                    {st.name} · {st.label}
+                    {st.name}, {st.label}
                   </Link>
                 </li>
               ))}
             </ul>
             <details className="mt-3">
-              <summary className="cursor-pointer text-xs text-neutral-600">Voir l&apos;exercice et le corrigé</summary>
+              <summary className="cursor-pointer text-xs text-neutral-600">{t.seeExercise}</summary>
               <div className="mt-2 flex flex-col gap-4">
                 {s.content.rounds.map((r, ri) => (
                   <div key={ri} className="rounded bg-neutral-50 p-3">
-                    <p className="text-xs font-medium tracking-wide text-neutral-500 uppercase">{s.content.rounds.length > 1 ? `Tour ${ri + 1} · ` : ""}{r.title}</p>
+                    <p className="text-sm font-medium text-neutral-600">{s.content.rounds.length > 1 ? `${t.round(ri + 1)} : ` : ""}{r.title}</p>
                     <p className="mt-1 whitespace-pre-line">{r.intro}</p>
                     <ol className="mt-2 flex list-decimal flex-col gap-2 pl-5">
                       {r.steps.map((st, si) => (
@@ -171,14 +174,14 @@ export function ExercisesPanel({
                               ))}
                             </ul>
                           )}
-                          {st.type === "order" && <p className="mt-1 text-neutral-700">Ordre : {(st.items ?? []).join(" → ")}</p>}
-                          {st.type === "short" && st.model_answer && <p className="mt-1 text-neutral-700">Modèle : {st.model_answer}</p>}
+                          {st.type === "order" && <p className="mt-1 text-neutral-700">{t.order} {(st.items ?? []).join(" → ")}</p>}
+                          {st.type === "short" && st.model_answer && <p className="mt-1 text-neutral-700">{t.model} {st.model_answer}</p>}
                         </li>
                       ))}
                     </ol>
                     {r.recheck && (
                       <div className="mt-2">
-                        <p className="text-xs font-medium text-neutral-500">Vérification</p>
+                        <p className="text-xs font-medium text-neutral-500">{t.recheck}</p>
                         <ol className="list-decimal pl-5">
                           {r.recheck.map((q, qi) => (
                             <li key={qi}>

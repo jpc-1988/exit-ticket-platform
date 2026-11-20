@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { Button, Field, Notice } from "@/components/ui";
 import { LANGUAGES, UI_LANGUAGES } from "@/lib/i18n/languages";
+import { teacherDict } from "@/lib/i18n/teacher";
 import { updateClassSettings, type SettingsState } from "../../actions";
 
 export type ClassSettings = {
@@ -20,15 +21,13 @@ export function estimatedMinutes(items: number, short: number) {
   return ((items - short) * 30 + short * 90) / 60;
 }
 
-export const DIFFICULTIES = [
-  { value: "accessible", label: "Accessible", hint: "retrouver et reconnaître l'essentiel" },
-  { value: "standard", label: "Standard", hint: "comprendre et expliquer" },
-  { value: "exigeant", label: "Exigeant", hint: "comparer, justifier, transférer" },
-] as const;
+export const DIFFICULTIES = ["accessible", "standard", "exigeant"] as const;
 
 const selectClass = "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base font-normal";
 
-export function ClassSettingsForm({ sectionId, defaults }: { sectionId: string; defaults: ClassSettings }) {
+export function ClassSettingsForm({ sectionId, defaults, lang }: { sectionId: string; defaults: ClassSettings; lang: string }) {
+  const all = teacherDict(lang);
+  const t = all.settings;
   const [state, action, pending] = useActionState<SettingsState, FormData>(updateClassSettings.bind(null, sectionId), {});
   const [items, setItems] = useState(defaults.quizItems);
   const [short, setShort] = useState(defaults.shortItems);
@@ -39,64 +38,63 @@ export function ClassSettingsForm({ sectionId, defaults }: { sectionId: string; 
     <form action={action} className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-sm font-medium text-neutral-800">
-          Langue de travail des élèves
+          {t.studentLanguage}
           <select name="language" defaultValue={defaults.language} className={selectClass}>
             {LANGUAGES.map((l) => (
               <option key={l.code} value={l.code}>
                 {l.name}
-                {(UI_LANGUAGES as readonly string[]).includes(l.code) ? "" : " (interface en anglais)"}
+                {(UI_LANGUAGES as readonly string[]).includes(l.code) ? "" : t.englishInterface}
               </option>
             ))}
           </select>
-          <span className="text-xs font-normal text-neutral-500">Interface élève, quiz et exercices.</span>
+          <span className="text-xs font-normal text-neutral-500">{t.studentLanguageHint}</span>
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium text-neutral-800">
-          Difficulté par défaut
+          {t.defaultDifficulty}
           <select name="difficulty" defaultValue={defaults.difficulty} className={selectClass}>
             {DIFFICULTIES.map((d) => (
-              <option key={d.value} value={d.value}>
-                {d.label} : {d.hint}
+              <option key={d} value={d}>
+                {t.difficulties[d].label} : {t.difficulties[d].hint}
               </option>
             ))}
           </select>
         </label>
-        <Field label="Durée du quiz (minutes)" name="quizMinutes" type="number" min={1} max={30} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} required />
-        <Field label="Nombre de questions" name="quizItems" type="number" min={3} max={20} value={items} onChange={(e) => setItems(Number(e.target.value))} required />
+        <Field label={t.quizMinutes} name="quizMinutes" type="number" min={1} max={30} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} required />
+        <Field label={t.items} name="quizItems" type="number" min={3} max={20} value={items} onChange={(e) => setItems(Number(e.target.value))} required />
         <Field
-          label="Dont questions ouvertes"
+          label={t.shortItems}
           name="shortItems"
           type="number"
           min={0}
           max={5}
           value={short}
           onChange={(e) => setShort(Number(e.target.value))}
-          hint="Les autres sont des QCM."
+          hint={t.shortItemsHint}
           required
         />
         <div />
-        <Field label="Seuil « acquis » (%)" name="passedThreshold" type="number" min={1} max={100} defaultValue={defaults.passedThreshold} hint="Au-dessus : rien à faire." required />
+        <Field label={t.passedThreshold} name="passedThreshold" type="number" min={1} max={100} defaultValue={defaults.passedThreshold} hint={t.passedHint} required />
         <Field
-          label="Seuil « fragile » (%)"
+          label={t.fragileThreshold}
           name="fragileThreshold"
           type="number"
           min={0}
           max={99}
           defaultValue={defaults.fragileThreshold}
-          hint="Entre les deux : exercice facultatif. En dessous : obligatoire."
+          hint={t.fragileHint}
           required
         />
       </div>
       {need > minutes && (
         <Notice tone="info">
-          Attention : {items} questions dont {short} ouverte{short > 1 ? "s" : ""} demandent environ {Math.ceil(need)} minutes à un élève,
-          pour {minutes} prévue{minutes > 1 ? "s" : ""}.
+          {t.needsMoreTime(items, short, Math.ceil(need), minutes)}
         </Notice>
       )}
       {state.error && <Notice tone="error">{state.error}</Notice>}
-      {state.saved && !pending && <Notice tone="success">Réglages enregistrés.</Notice>}
+      {state.saved && !pending && <Notice tone="success">{t.saved}</Notice>}
       <div>
         <Button type="submit" disabled={pending}>
-          Enregistrer
+          {all.common.save}
         </Button>
       </div>
     </form>

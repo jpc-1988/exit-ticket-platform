@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumb, Button, DangerZone } from "@/components/ui";
+import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
 import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag } from "../../actions";
 import { ClassSettingsForm } from "./class-settings-form";
@@ -18,18 +19,12 @@ import { RosterImportForm } from "./roster-import-form";
 // Quiz generation (two model passes + checks) runs in this route's Server Action.
 export const maxDuration = 300;
 
-const STATUS_LABELS = {
-  draft: "Brouillon",
-  generating: "En préparation…",
-  ready: "Prêt à lancer",
-  open: "En cours",
-  closed: "Terminé",
-  failed: "Échec",
-} as const;
+type QuizStatus = "draft" | "generating" | "ready" | "open" | "closed" | "failed";
 
 export default async function SectionPage({ params }: { params: Promise<{ sectionId: string }> }) {
   const { sectionId } = await params;
-  const { supabase, user } = await requireTeacher();
+  const { supabase, user, t, lang } = await requireTeacher();
+  const locale = localeOf(lang);
 
   const { data: section } = await supabase
     .from("sections")
@@ -41,7 +36,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   if (!section || !section.course) notFound();
 
   const students = [...section.students].sort((a, b) =>
-    `${a.first_name} ${a.last_initial}`.localeCompare(`${b.first_name} ${b.last_initial}`, "fr"),
+    `${a.first_name} ${a.last_initial}`.localeCompare(`${b.first_name} ${b.last_initial}`, locale),
   );
 
   // To follow up: students to see (two failed re-checks), mandatory practice not done, faulty exercises.
@@ -74,7 +69,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     const st = section.students.find((x) => x.id === id);
     return st ? `${st.first_name}${st.last_initial ? ` ${st.last_initial}.` : ""}` : "?";
   };
-  const quizDate = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "America/New_York" });
+  const quizDate = (iso: string) => new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "America/New_York" });
   const nowMs = nowTime();
   const toSee = (flags ?? []).map((f) => ({
     id: f.id,
@@ -89,12 +84,13 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       started: a.status === "in_progress",
       late: a.due_at ? Date.parse(a.due_at) < nowMs : false,
       due: a.due_at,
-      quiz: a.set?.session ? `${quizDate(a.set.session.created_at)}, diapos ${a.set.session.slide_from}–${a.set.session.slide_to}` : null,
+      quiz: a.set?.session ? t.klass.quizOfRange(quizDate(a.set.session.created_at), a.set.session.slide_from, a.set.session.slide_to) : null,
+      dueLabel: a.due_at ? dueFmt(a.due_at, locale) : null,
       href: a.set?.session ? `/enseignant/sessions/${a.set.session.id}/eleves/${a.student_id}` : null,
     }))
-    .sort((x, y) => Number(y.late) - Number(x.late) || x.name.localeCompare(y.name, "fr"));
+    .sort((x, y) => Number(y.late) - Number(x.late) || x.name.localeCompare(y.name, locale));
 
-  const history = await classHistory(supabase, section.id, nowMs);
+  const history = await classHistory(supabase, section.id, nowMs, lang);
 
   // Brief of the latest closed quiz, for the next class with this group.
   const { data: lastClosed } = await supabase
@@ -106,16 +102,16 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     .limit(1)
     .maybeSingle();
   const briefWanted = lastClosed ? briefDue(lastClosed, nowMs) : null;
-  if (lastClosed && briefWanted) after(() => writeBrief(createAdminClient(), lastClosed.id, briefWanted).catch((e) => console.error(e)));
+  if (lastClosed && briefWanted) after(() => writeBrief(createAdminClient(), lastClosed.id, briefWanted, { teacherLanguage: lang }).catch((e) => console.error(e)));
   // On this page the students to see are in « À suivre » just below; only review results are added here.
-  const lastToSee = lastClosed ? (await studentsToSee(supabase, lastClosed.id, nowMs)).filter((s) => s.why.includes("après révision")) : [];
+  const lastToSee = lastClosed ? (await studentsToSee(supabase, lastClosed.id, nowMs, lang)).filter((s) => s.afterReview) : [];
 
   const reviewOpts = (await reviewCandidates(supabase, section.id)).map((c) => ({
     id: `${c.session_id}|${encodeURIComponent(c.error_key)}`,
     short: c.short,
     label: c.label,
     count: c.count,
-    date: new Date(c.session_date).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "America/New_York" }),
+    date: new Date(c.session_date).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "America/New_York" }),
   }));
 
   // A preparation that failed in the last 24 h: its choices are restored in the form.
@@ -158,7 +154,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const defaultUnit = units.find((u) => u.id === section.current_unit_id) ?? units[0];
   const sessions = [...section.sessions].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 10);
 
-  const lastDate = lastClosed ? new Date(lastClosed.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "America/New_York" }) : null;
+  const lastDate = lastClosed ? new Date(lastClosed.created_at).toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "America/New_York" }) : null;
   const nextFrom = defaultUnit && section.current_unit_id === defaultUnit.id ? section.last_slide_covered + 1 : 1;
   const hasFollowUp = toSee.length > 0 || notDone.length > 0 || (badExercises ?? []).length > 0;
   const NOT_DONE_SHOWN = 5;
@@ -168,7 +164,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       <div>
         <Breadcrumb
           items={[
-            { href: "/enseignant", label: "Mes niveaux" },
+            { href: "/enseignant", label: t.nav.myLevels },
             { href: `/enseignant/cours/${section.course.id}`, label: section.course.name },
             { label: section.name },
           ]}
@@ -177,11 +173,11 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
           <div>
             <h1 className="text-3xl font-semibold tracking-tight">{section.name}</h1>
             <p className="mt-1 text-neutral-600">
-              {section.course.name}. {students.length} élève{students.length > 1 ? "s" : ""}.{lastDate && ` Dernier quiz le ${lastDate}.`}
+              {t.klass.subtitle(section.course.name, students.length, lastDate)}
             </p>
           </div>
           <p className="text-right text-sm text-neutral-600">
-            Code de la classe
+            {t.klass.classCode}
             <span className="block text-2xl font-semibold tracking-[0.14em] text-neutral-900">{section.class_code}</span>
           </p>
         </div>
@@ -192,13 +188,13 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
           <details className="group rounded-2xl bg-white open:pb-6" open={!section.sessions.length || Boolean(draft)}>
             <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-4 rounded-2xl bg-blue-700 px-6 py-5 text-white group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
               <span>
-                <span className="block text-lg font-semibold">Quiz de fin de cours</span>
+                <span className="block text-lg font-semibold">{t.klass.endQuiz}</span>
                 <span className="block text-[15px] text-white/85">
-                  {defaultUnit ? `Reprend à la diapo ${nextFrom} : ${defaultUnit.title}.` : "Déposez d'abord le diaporama d'une unité."}
+                  {defaultUnit ? t.klass.resumesAt(nextFrom, defaultUnit.title) : t.klass.uploadFirstShort}
                 </span>
               </span>
-              <span className="rounded-xl bg-white px-5 py-2.5 font-semibold text-blue-800 group-open:hidden">Préparer le quiz</span>
-              <span className="hidden text-sm text-white/85 group-open:inline">Fermer</span>
+              <span className="rounded-xl bg-white px-5 py-2.5 font-semibold text-blue-800 group-open:hidden">{t.quizForm.prepare}</span>
+              <span className="hidden text-sm text-white/85 group-open:inline">{t.common.close}</span>
             </summary>
             <div className="px-6 pt-6">
               {defaultUnit ? (
@@ -219,28 +215,29 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
                   draft={draft}
                   defaultUnitId={defaultUnit.id}
                   defaultFrom={nextFrom}
+                  lang={lang}
                 />
               ) : (
-                <p className="text-sm text-neutral-600">Déposez d&apos;abord le diaporama d&apos;une unité (page du niveau, puis l&apos;unité).</p>
+                <p className="text-sm text-neutral-600">{t.klass.uploadFirst}</p>
               )}
             </div>
           </details>
 
           {hasFollowUp && (
             <section className="rounded-2xl bg-white p-5 sm:p-6">
-              <h2 className="text-lg font-semibold">À suivre</h2>
-              <p className="text-sm text-neutral-600">Ce qui demande votre attention, le plus urgent d&apos;abord.</p>
+              <h2 className="text-lg font-semibold">{t.klass.followUp}</h2>
+              <p className="text-sm text-neutral-600">{t.klass.followUpHint}</p>
               {toSee.length > 0 && (
-                <FollowGroup title="À revoir avec vous" count={toSee.length} hint="Deux vérifications échouées après l'exercice obligatoire.">
+                <FollowGroup title={t.klass.toSee} count={toSee.length} hint={t.klass.toSeeHint}>
                   {toSee.map((f) => (
                     <Row
                       key={f.id}
                       who={f.href ? <Link href={f.href} className="font-medium text-blue-800 underline-offset-2 hover:underline">{f.name}</Link> : f.name}
-                      what={f.persistent ? `Idée qui revient : ${f.persistent}` : "Résumé en préparation."}
+                      what={f.persistent ? t.klass.persistentIdea(f.persistent) : t.klass.summaryPending}
                       end={
                         <form action={resolveFlag.bind(null, f.id, section.id)}>
                           <button type="submit" className="rounded-full bg-red-100 px-3 py-1 text-sm font-medium text-red-800 hover:bg-red-200">
-                            Vu avec l&apos;élève
+                            {t.klass.seenWithStudent}
                           </button>
                         </form>
                       }
@@ -249,25 +246,25 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
                 </FollowGroup>
               )}
               {notDone.length > 0 && (
-                <FollowGroup title="Exercice obligatoire pas fait" count={notDone.length}>
+                <FollowGroup title={t.klass.notDone} count={notDone.length}>
                   {notDone.slice(0, NOT_DONE_SHOWN).map((a) => (
-                    <NotDoneRow key={a.id} a={a} />
+                    <NotDoneRow key={a.id} a={a} t={t} />
                   ))}
                   {notDone.length > NOT_DONE_SHOWN && (
                     <details className="group/more">
                       <summary className="cursor-pointer list-none border-t border-neutral-200 py-2.5 text-sm font-medium text-blue-800 [&::-webkit-details-marker]:hidden">
-                        <span className="group-open/more:hidden">Voir les {notDone.length - NOT_DONE_SHOWN} autres</span>
-                        <span className="hidden group-open/more:inline">Masquer</span>
+                        <span className="group-open/more:hidden">{t.klass.seeOthers(notDone.length - NOT_DONE_SHOWN)}</span>
+                        <span className="hidden group-open/more:inline">{t.klass.hide}</span>
                       </summary>
                       {notDone.slice(NOT_DONE_SHOWN).map((a) => (
-                        <NotDoneRow key={a.id} a={a} />
+                        <NotDoneRow key={a.id} a={a} t={t} />
                       ))}
                     </details>
                   )}
                 </FollowGroup>
               )}
               {(badExercises ?? []).length > 0 && (
-                <FollowGroup title="Exercices signalés par le vérificateur" count={(badExercises ?? []).length}>
+                <FollowGroup title={t.klass.flaggedSets} count={(badExercises ?? []).length}>
                   {(badExercises ?? []).map((f) => (
                     <Row
                       key={f.id}
@@ -283,7 +280,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
                       }
                       end={
                         <form action={resolveFlag.bind(null, f.id, section.id)}>
-                          <Button variant="link" type="submit">Traité</Button>
+                          <Button variant="link" type="submit">{t.klass.handled}</Button>
                         </form>
                       }
                     />
@@ -299,31 +296,31 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
               brief={lastClosed.brief as Brief | null}
               writing={Boolean(briefWanted) || Boolean(lastClosed.brief_claimed_at && !lastClosed.brief)}
               toSee={lastToSee}
-              title="Pour ouvrir le prochain cours"
-              quizLink={{ href: `/enseignant/sessions/${lastClosed.id}`, label: `Quiz du ${lastDate}` }}
+              quizLink={{ href: `/enseignant/sessions/${lastClosed.id}`, label: t.brief.quizOf(lastDate ?? "") }}
+              lang={lang}
             />
           )}
 
           {sessions.length > 0 && (
             <section className="rounded-2xl bg-white p-5 sm:p-6">
-              <h2 className="mb-2 text-lg font-semibold">Quiz de la classe</h2>
+              <h2 className="mb-2 text-lg font-semibold">{t.klass.quizzes}</h2>
               <ul className="text-[15px]">
                 {sessions.map((q) => (
                   <li key={q.id} className="flex items-center gap-4 border-t border-neutral-200 first:border-t-0">
                     <Link href={`/enseignant/sessions/${q.id}`} className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 py-2.5 hover:text-blue-800">
                       <span className="min-w-0">
                         <span className="font-medium">
-                          {new Date(q.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "America/New_York" })}
+                          {new Date(q.created_at).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "America/New_York" })}
                         </span>
                         <span className="text-neutral-600">
                           {" "}
-                          {q.unit?.title}, diapos {q.slide_from} à {q.slide_to}
+                          {q.unit?.title}, {t.common.slideRange(q.slide_from, q.slide_to)}
                         </span>
                       </span>
-                      <StatusTag status={q.status} />
+                      <StatusTag status={q.status} label={t.klass.statuses[q.status]} />
                     </Link>
                     <span className="min-w-16 shrink-0 text-right">
-                      {q.status !== "open" && <RemoveQuizButton sessionId={q.id} sectionId={section.id} withResults={q.status === "closed"} />}
+                      {q.status !== "open" && <RemoveQuizButton sessionId={q.id} sectionId={section.id} withResults={q.status === "closed"} lang={lang} />}
                     </span>
                   </li>
                 ))}
@@ -335,16 +332,16 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
         <aside className="flex flex-col gap-6">
           <section className="rounded-2xl bg-white p-5">
             <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-lg font-semibold">Élèves</h2>
+              <h2 className="text-lg font-semibold">{t.klass.students}</h2>
               {students.length > 0 && (
                 <Link href={`/enseignant/classes/${section.id}/cartes`} className="text-sm font-medium text-blue-800 underline-offset-2 hover:underline">
-                  Imprimer les cartes
+                  {t.klass.printCards}
                 </Link>
               )}
             </div>
             {students.length > 0 ? (
               <>
-                <p className="text-sm text-neutral-600">Les derniers quiz. Un nom ouvre tout le parcours.</p>
+                <p className="text-sm text-neutral-600">{t.klass.studentsHint}</p>
                 <ul className="mt-3">
                   {students.map((s) => (
                     <li key={s.id} className="border-t border-neutral-200 first:border-t-0">
@@ -352,19 +349,19 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
                         <span className="font-medium">
                           {s.first_name} {s.last_initial && `${s.last_initial}.`}
                         </span>
-                        <Trend h={history.get(s.id)} />
+                        <Trend h={history.get(s.id)} t={t} />
                       </Link>
                     </li>
                   ))}
                 </ul>
               </>
             ) : (
-              <p className="mt-1 text-sm text-neutral-600">Aucun élève pour l&apos;instant : ajoutez votre liste ci-dessous.</p>
+              <p className="mt-1 text-sm text-neutral-600">{t.klass.noStudents}</p>
             )}
           </section>
 
           <details className="rounded-2xl bg-white p-5" open={students.length === 0}>
-            <summary className="cursor-pointer font-semibold">Codes et liste des élèves</summary>
+            <summary className="cursor-pointer font-semibold">{t.klass.codesAndList}</summary>
             {students.length > 0 && (
               <table className="mt-3 w-full text-sm">
                 <tbody>
@@ -377,10 +374,10 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
                       <td className="py-1.5">
                         <div className="flex justify-end gap-3">
                           <form action={regenerateStudentCode.bind(null, s.id, section.id)}>
-                            <Button variant="link" type="submit">Nouveau</Button>
+                            <Button variant="link" type="submit">{t.klass.newCode}</Button>
                           </form>
                           <form action={removeStudent.bind(null, s.id, section.id)}>
-                            <Button variant="link" type="submit">Retirer</Button>
+                            <Button variant="link" type="submit">{t.common.remove}</Button>
                           </form>
                         </div>
                       </td>
@@ -390,14 +387,14 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
               </table>
             )}
             <div className="mt-4 border-t border-neutral-200 pt-4">
-              <p className="mb-2 text-sm font-medium">Ajouter des élèves</p>
-              <RosterImportForm sectionId={section.id} />
+              <p className="mb-2 text-sm font-medium">{t.klass.addStudents}</p>
+              <RosterImportForm sectionId={section.id} lang={lang} />
             </div>
           </details>
 
           <details className="rounded-2xl bg-white p-5" open={!section.sessions.length}>
-            <summary className="cursor-pointer font-semibold">Réglages de la classe</summary>
-            <p className="mt-1 text-sm text-neutral-600">Valeurs par défaut de chaque quiz, modifiables quiz par quiz.</p>
+            <summary className="cursor-pointer font-semibold">{t.klass.settings}</summary>
+            <p className="mt-1 text-sm text-neutral-600">{t.klass.settingsHint}</p>
             <div className="mt-4">
               <ClassSettingsForm
                 sectionId={section.id}
@@ -410,14 +407,16 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
                   shortItems: section.short_items,
                   difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
                 }}
+                lang={lang}
               />
             </div>
           </details>
 
           <DangerZone
-            label="Supprimer cette classe"
-            description="Supprime la classe, ses élèves et tous leurs résultats."
+            label={t.klass.deleteClass}
+            description={t.klass.deleteClassWhat}
             action={deleteSection.bind(null, section.id, section.course.id)}
+            lang={lang}
           />
         </aside>
       </div>
@@ -448,17 +447,17 @@ function Row({ who, what, end }: { who: React.ReactNode; what: React.ReactNode; 
   );
 }
 
-function NotDoneRow({ a }: { a: { id: string; name: string; href: string | null; started: boolean; late: boolean; due: string | null; quiz: string | null } }) {
+function NotDoneRow({ a, t }: { a: { id: string; name: string; href: string | null; started: boolean; late: boolean; dueLabel: string | null; quiz: string | null }; t: TeacherDict }) {
   return (
     <Row
       who={a.href ? <Link href={a.href} className="text-blue-800 underline-offset-2 hover:underline">{a.name}</Link> : a.name}
-      what={`${a.started ? "Commencé, pas fini" : "Pas commencé"}.${a.quiz ? ` Quiz du ${a.quiz}.` : ""}${!a.late && a.due ? ` Pour ${dueFmt(a.due)}.` : ""}`}
-      end={a.late ? <span className="rounded-full bg-amber-100 px-3 py-0.5 text-sm font-medium text-amber-800">en retard</span> : undefined}
+      what={t.klass.notDoneLine(a.started, a.quiz, a.late ? null : a.dueLabel)}
+      end={a.late ? <span className="rounded-full bg-amber-100 px-3 py-0.5 text-sm font-medium text-amber-800">{t.status.late}</span> : undefined}
     />
   );
 }
 
-function StatusTag({ status }: { status: keyof typeof STATUS_LABELS }) {
+function StatusTag({ status, label }: { status: QuizStatus; label: string }) {
   const tone = {
     draft: "text-neutral-500",
     generating: "text-blue-800",
@@ -467,7 +466,7 @@ function StatusTag({ status }: { status: keyof typeof STATUS_LABELS }) {
     closed: "text-neutral-500",
     failed: "bg-red-100 text-red-800",
   }[status];
-  return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-sm ${tone}`}>{STATUS_LABELS[status]}</span>;
+  return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-sm ${tone}`}>{label}</span>;
 }
 
 /** Request time, kept out of the component body (lint: impure call in render). */
@@ -476,7 +475,7 @@ function nowTime() {
 }
 
 /** Last 5 scores, the latest one, and errors still there after a review question. */
-function Trend({ h }: { h: StudentHistory | undefined }) {
+function Trend({ h, t }: { h: StudentHistory | undefined; t: TeacherDict }) {
   const last = (h?.quizzes ?? []).slice(-5);
   const taken = last.filter((q) => q.pct !== null);
   if (!taken.length) return <span className="text-xs text-neutral-400">—</span>;
@@ -484,8 +483,8 @@ function Trend({ h }: { h: StudentHistory | undefined }) {
   return (
     <span className="flex shrink-0 items-center gap-2 text-sm text-neutral-600">
       {persistent > 0 && (
-        <span className="rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-800" title="Erreur toujours là après une question de révision">
-          {persistent} persistante{persistent > 1 ? "s" : ""}
+        <span className="rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-800" title={t.klass.persistentTitle}>
+          {t.klass.persistent(persistent)}
         </span>
       )}
       {last.length > 1 && <Sparkline values={last.map((q) => q.pct)} width={56} height={18} />}
@@ -494,6 +493,6 @@ function Trend({ h }: { h: StudentHistory | undefined }) {
   );
 }
 
-function dueFmt(iso: string) {
-  return new Date(iso).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" });
+function dueFmt(iso: string, locale: string) {
+  return new Date(iso).toLocaleString(locale, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" });
 }

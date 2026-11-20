@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui";
 import type { PrepProgress } from "@/lib/ai/prepare";
+import { teacherDict } from "@/lib/i18n/teacher";
 import { advancePreparation, preparationProgress, restartPreparation } from "./actions";
 
 /**
@@ -11,7 +12,8 @@ import { advancePreparation, preparationProgress, restartPreparation } from "./a
  * as far as one request allows (or, if the background run holds them, just
  * reports). A cut connection is retried; the page refreshes when it's ready.
  */
-export function PreparationPanel({ sessionId, initial }: { sessionId: string; initial: PrepProgress }) {
+export function PreparationPanel({ sessionId, initial, lang }: { sessionId: string; initial: PrepProgress; lang: string }) {
+  const t = teacherDict(lang).prep;
   const router = useRouter();
   const [p, setP] = useState(initial);
   const [now, setNow] = useState(() => Date.now());
@@ -59,7 +61,7 @@ export function PreparationPanel({ sessionId, initial }: { sessionId: string; in
   if (p.status === "failed") {
     return (
       <div className="flex flex-col gap-3 text-sm">
-        <p className="text-red-800">La préparation s&apos;est arrêtée : {p.error}</p>
+        <p className="text-red-800">{t.stopped(p.error ?? "")}</p>
         <div>
           <Button
             type="button"
@@ -71,9 +73,9 @@ export function PreparationPanel({ sessionId, initial }: { sessionId: string; in
               })
             }
           >
-            {restarting ? "Reprise…" : "Reprendre la préparation"}
+            {restarting ? t.resuming : t.resume}
           </Button>
-          <p className="mt-1 text-xs text-neutral-500">Ce qui est déjà fait est gardé.</p>
+          <p className="mt-1 text-xs text-neutral-500">{t.kept}</p>
         </div>
       </div>
     );
@@ -100,9 +102,9 @@ export function PreparationPanel({ sessionId, initial }: { sessionId: string; in
         ))}
       </ol>
       <p className="text-xs text-neutral-500">
-        {seconds !== null && `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, "0")} s · `}
-        Environ 1 à 2 minutes. Vous pouvez quitter la page et revenir : la préparation reprend où elle en était.
-        {p.retrying && " Un appel a été relancé automatiquement."}
+        {seconds !== null && `${t.elapsed(Math.floor(seconds / 60), seconds % 60)}. `}
+        {t.expected}
+        {p.retrying && ` ${t.retried}`}
       </p>
     </div>
   );

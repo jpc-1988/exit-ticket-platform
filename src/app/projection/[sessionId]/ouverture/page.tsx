@@ -1,10 +1,14 @@
 import { notFound } from "next/navigation";
 import type { Brief } from "@/lib/brief";
 import { isRtl } from "@/lib/i18n/languages";
+import { studentDict } from "@/lib/i18n/student";
 import { requireTeacher } from "@/lib/teacher";
 import { OpeningSlides, type OpeningSlide } from "./opening-slides";
 
-export const metadata = { title: "Ouverture du cours · Exit Ticket" };
+export async function generateMetadata() {
+  const { t } = await requireTeacher();
+  return { title: `${t.opening.pageTitle} · Exit Ticket` };
+}
 export const dynamic = "force-dynamic";
 
 /**
@@ -14,7 +18,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function OpeningPage({ params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = await params;
-  const { supabase } = await requireTeacher();
+  const { supabase, t } = await requireTeacher();
   const { data: session } = await supabase
     .from("sessions")
     .select("id, brief, settings, section:sections(name, language)")
@@ -24,13 +28,22 @@ export default async function OpeningPage({ params }: { params: Promise<{ sessio
   if (!session?.section || !brief?.reprendre.length) notFound();
 
   const lang = (session.settings as { language?: string } | null)?.language ?? session.section.language;
+  const st = studentDict(lang);
   const slides: OpeningSlide[] = brief.reprendre.map((r) => ({
     point: r.point,
     prompt: r.student_prompt?.trim() || quotedQuestion(r.activity) || r.activity,
-    slides: r.slides,
+    ref: r.slides.length ? st.slideRef(r.slides) : "",
   }));
 
-  return <OpeningSlides className={session.section.name} lang={lang} rtl={isRtl(lang)} slides={slides} />;
+  return (
+    <OpeningSlides
+      className={session.section.name}
+      lang={lang}
+      rtl={isRtl(lang)}
+      slides={slides}
+      labels={{ fullscreen: t.opening.fullscreen, pdf: t.opening.pdf }}
+    />
+  );
 }
 
 /** Briefs written before student_prompt existed: the question put to students is in « … ». */

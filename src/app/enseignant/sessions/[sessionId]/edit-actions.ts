@@ -8,6 +8,7 @@ import { buildLessonContext } from "@/lib/ai/lesson-context";
 import { check, isWellFormed, itemSchema, shuffleOptions, type GeneratedItem, type QuizError, type QuizOptions } from "@/lib/ai/quiz";
 import { proposalSchema, proposeChanges, regenerateItem, toGenerated, toRow, type Proposal } from "@/lib/ai/quiz-edit";
 import type { Json } from "@/lib/supabase/database.types";
+import type { TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
 
 type Objective = { key: string; label: string };
@@ -18,21 +19,23 @@ export type EditResult = { ok: true; message?: string } | { ok: false; error: st
  * launched, students are answering it and changes would corrupt results.
  */
 async function editableSession(sessionId: string) {
-  const { supabase } = await requireTeacher();
+  const { supabase, t, lang } = await requireTeacher();
   const { data: session } = await supabase
     .from("sessions")
     .select("id, status, unit_id, slide_from, slide_to, voice_note, settings, objectives, errors, generation, items(*)")
     .eq("id", sessionId)
     .maybeSingle();
-  if (!session) throw new Error("Quiz introuvable.");
+  if (!session) throw new Error(t.common.quizNotFound);
   if (session.status !== "ready" && session.status !== "draft") {
-    throw new Error("Ce quiz a déjà été lancé : il ne peut plus être modifié.");
+    throw new Error(t.editor.launched);
   }
   const items = [...session.items].sort((a, b) => a.position - b.position);
   const objectives = (session.objectives as Objective[]) ?? [];
   const errors = (session.errors as QuizError[] | null) ?? [];
-  const st = (session.settings ?? {}) as { language?: string; difficulty?: QuizOptions["difficulty"]; item_count?: number; short_items?: number; document_ids?: string[] };
+  const st = (session.settings ?? {}) as { language?: string; difficulty?: QuizOptions["difficulty"]; item_count?: number; short_items?: number; document_ids?: string[]; teacher_language?: string };
   const opts: QuizOptions = {
+    // Teacher-facing text (misconceptions, rubric) in the language the quiz was prepared in.
+    teacherLanguage: st.teacher_language ?? lang,
     language: st.language ?? "fr",
     difficulty: st.difficulty ?? "standard",
     itemCount: items.length,
@@ -46,7 +49,7 @@ async function editableSession(sessionId: string) {
       teacherNote: session.voice_note,
       documentIds: st.document_ids ?? [],
     });
-  return { supabase, session, items, objectives, errors, opts, context };
+  return { supabase, session, items, objectives, errors, opts, context, t };
 }
 
 async function wrap(sessionId: string, fn: () => Promise<EditResult>): Promise<EditResult> {
@@ -56,7 +59,7 @@ async function wrap(sessionId: string, fn: () => Promise<EditResult>): Promise<E
     return result;
   } catch (e) {
     console.error(e);
-    return { ok: false, error: e instanceof Error ? e.message : "Échec." };
+    return { ok: false, error: e instanceof Error ? e.message : (await requireTeacher()).t.common.failed };
   }
 }
 
@@ -91,21 +94,21 @@ const editableItem = itemSchema.extend({
     .optional(),
 });
 
-function validate(item: GeneratedItem, objectives: Objective[]) {
+function validate(item: GeneratedItem, objectives: Objective[], t: TeacherDict) {
   if (!isWellFormed(item, new Set(objectives.map((o) => o.key)))) {
     return item.type === "mcq"
-      ? "Un QCM a besoin d'une question, de 4 réponses non vides et d'une bonne réponse."
-      : "Une question ouverte a besoin d'une question et d'une réponse attendue.";
+      ? t.editor.mcqIncomplete
+      : t.editor.shortIncomplete;
   }
   return null;
 }
 
 export async function saveItem(sessionId: string, itemId: string | null, input: unknown): Promise<EditResult> {
   return wrap(sessionId, async () => {
-    const { supabase, items, objectives } = await editableSession(sessionId);
+    const { supabase, items, objectives, t } = await editableSession(sessionId);
     const parsed = editableItem.safeParse(input);
-    if (!parsed.success) return { ok: false, error: "Question incomplète." };
-    const problem = validate(parsed.data, objectives);
+    if (!parsed.success) return { ok: false, error: t.editor.incomplete };
+    const problem = validate(parsed.data, objectives, t);
     if (problem) return { ok: false, error: problem };
 
     // A teacher edit is not verified until the checker runs again.
@@ -125,8 +128,8 @@ export async function saveItem(sessionId: string, itemId: string | null, input: 
 
 export async function deleteItem(sessionId: string, itemId: string): Promise<EditResult> {
   return wrap(sessionId, async () => {
-    const { supabase, items } = await editableSession(sessionId);
-    if (items.length <= 1) return { ok: false, error: "Un quiz garde au moins une question." };
+    const { supabase, items, t } = await editableSession(sessionId);
+    if (items.length <= 1) return { ok: false, error: t.editor.keepOne };
     const { error } = await supabase.from("items").delete().eq("id", itemId).eq("session_id", sessionId);
     if (error) throw new Error(error.message);
     await renumber(supabase, sessionId);
@@ -152,45 +155,45 @@ export async function moveItem(sessionId: string, itemId: string, direction: -1 
 /** Run the checker on every item not verified since its last change. */
 export async function verifyItems(sessionId: string): Promise<EditResult> {
   return wrap(sessionId, async () => {
-    const { supabase, session, items, opts, context } = await editableSession(sessionId);
+    const { supabase, session, items, opts, context, t } = await editableSession(sessionId);
     const pending = items.filter((i) => i.checker_passed === null);
-    if (!pending.length) return { ok: true, message: "Rien à vérifier." };
+    if (!pending.length) return { ok: true, message: t.editor.nothingToCheck };
     const usage: Usage[] = [];
-    const verdicts = await check(await context(), pending.map(toGenerated), usage, opts.language);
+    const verdicts = await check(await context(), pending.map(toGenerated), usage, opts.language, { teacherLanguage: opts.teacherLanguage });
     for (const [k, it] of pending.entries()) {
       const v = verdicts[k];
       await supabase.from("items").update({ checker_passed: v.ok, checker_note: v.ok ? null : (v.problem ?? null) }).eq("id", it.id);
     }
     await logUsage(supabase, session, usage);
     const failed = verdicts.filter((v) => !v.ok).length;
-    return { ok: true, message: failed ? `${failed} question(s) signalée(s) par le vérificateur.` : "Toutes les questions vérifiées sont valides." };
+    return { ok: true, message: failed ? t.editor.flagged(failed) : t.editor.allValid };
   });
 }
 
 export async function regenerateOne(sessionId: string, itemId: string, instruction?: string): Promise<EditResult> {
   return wrap(sessionId, async () => {
-    const { supabase, session, items, objectives, errors, opts, context } = await editableSession(sessionId);
+    const { supabase, session, items, objectives, errors, opts, context, t } = await editableSession(sessionId);
     const index = items.findIndex((i) => i.id === itemId);
-    if (index < 0) return { ok: false, error: "Question introuvable." };
+    if (index < 0) return { ok: false, error: t.editor.notFound };
     const ctx = await context();
     const usage: Usage[] = [];
     const { item, usage: u } = await regenerateItem(ctx, opts, objectives, errors, items.map(toGenerated), index, instruction?.slice(0, 1000));
     usage.push(u);
-    if (validate(item, objectives)) throw new Error("La nouvelle question est incomplète, réessayez.");
-    const [verdict] = await check(ctx, [item], usage, opts.language);
+    if (validate(item, objectives, t)) throw new Error(t.editor.newIncomplete);
+    const [verdict] = await check(ctx, [item], usage, opts.language, { teacherLanguage: opts.teacherLanguage });
     await supabase
       .from("items")
       .update({ ...toRow(shuffleOptions(item)), checker_passed: verdict.ok, checker_note: verdict.ok ? null : (verdict.problem ?? null) })
       .eq("id", itemId);
     await logUsage(supabase, session, usage);
-    return { ok: true, message: verdict.ok ? "Question régénérée et vérifiée." : "Question régénérée, mais signalée par le vérificateur." };
+    return { ok: true, message: verdict.ok ? t.editor.regenerated : t.editor.regeneratedFlagged };
   });
 }
 
 export type ProposalResult = { ok: true; proposal: Proposal } | { ok: false; error: string };
 
 export async function askForChanges(sessionId: string, instruction: string): Promise<ProposalResult> {
-  if (!instruction.trim()) return { ok: false, error: "Écrivez ce que vous voulez changer." };
+  if (!instruction.trim()) return { ok: false, error: (await requireTeacher()).t.editor.writeInstruction };
   try {
     const { supabase, session, items, objectives, errors, opts, context } = await editableSession(sessionId);
     const { proposal, usage } = await proposeChanges(await context(), opts, objectives, errors, items.map(toGenerated), instruction.slice(0, 2000));
@@ -198,16 +201,16 @@ export async function askForChanges(sessionId: string, instruction: string): Pro
     return { ok: true, proposal };
   } catch (e) {
     console.error(e);
-    return { ok: false, error: e instanceof Error ? e.message : "Échec." };
+    return { ok: false, error: e instanceof Error ? e.message : (await requireTeacher()).t.common.failed };
   }
 }
 
 /** Apply a proposal the teacher accepted, then verify the changed items. */
 export async function applyProposal(sessionId: string, input: unknown): Promise<EditResult> {
   return wrap(sessionId, async () => {
+    const { supabase, session, items, objectives, opts, context, t } = await editableSession(sessionId);
     const parsed = proposalSchema.safeParse(input);
-    if (!parsed.success) return { ok: false, error: "Proposition invalide." };
-    const { supabase, session, items, objectives, opts, context } = await editableSession(sessionId);
+    if (!parsed.success) return { ok: false, error: t.editor.badProposal };
     const touched: string[] = [];
     let next = (items.at(-1)?.position ?? 0) + 1;
 
@@ -217,7 +220,7 @@ export async function applyProposal(sessionId: string, input: unknown): Promise<
         await supabase.from("items").delete().eq("id", target.id);
         continue;
       }
-      if (!c.item || validate(c.item, objectives)) continue;
+      if (!c.item || validate(c.item, objectives, t)) continue;
       const row = { ...toRow(shuffleOptions(c.item)), checker_passed: null, checker_note: null };
       if (c.action === "update" && target) {
         await supabase.from("items").update(row).eq("id", target.id);
@@ -233,12 +236,12 @@ export async function applyProposal(sessionId: string, input: unknown): Promise<
     const { data: changed } = await supabase.from("items").select("*").in("id", touched);
     if (changed?.length) {
       const usage: Usage[] = [];
-      const verdicts = await check(await context(), changed.map(toGenerated), usage, opts.language);
+      const verdicts = await check(await context(), changed.map(toGenerated), usage, opts.language, { teacherLanguage: opts.teacherLanguage });
       for (const [k, it] of changed.entries()) {
         await supabase.from("items").update({ checker_passed: verdicts[k].ok, checker_note: verdicts[k].ok ? null : (verdicts[k].problem ?? null) }).eq("id", it.id);
       }
       await logUsage(supabase, session, usage);
     }
-    return { ok: true, message: "Modifications appliquées et vérifiées." };
+    return { ok: true, message: t.editor.applied };
   });
 }

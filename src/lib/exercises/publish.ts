@@ -1,6 +1,7 @@
 import "server-only";
 import type { Usage } from "@/lib/ai/client";
 import { estimateCostUsd } from "@/lib/ai/cost";
+import { teacherDict } from "@/lib/i18n/teacher";
 import { generateExerciseSet, MINUTES, type MissedItem } from "@/lib/ai/exercises";
 import { buildLessonContext } from "@/lib/ai/lesson-context";
 import type { createAdminClient } from "@/lib/supabase/admin";
@@ -40,7 +41,8 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
   const missing = plan.filter((e) => !existing.has(key(e)));
   const batch = missing.slice(0, PER_CALL);
 
-  const settings = (session.settings ?? {}) as { language?: string; document_ids?: string[] };
+  const settings = (session.settings ?? {}) as { language?: string; document_ids?: string[]; teacher_language?: string };
+  const tt = teacherDict(settings.teacher_language).ai;
   const objectives = (session.objectives as { key: string; label: string }[]) ?? [];
   const usage: Usage[] = [];
   const failed: string[] = [];
@@ -62,6 +64,7 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
       try {
         const res = await generateExerciseSet(ctx, {
           language: settings.language ?? "fr",
+          teacherLanguage: settings.teacher_language ?? "fr",
           entry,
           objectives,
           errors: entry.errorKeys.map((k) => ({ label: errorsIdx.label(k), objective: errorsIdx.objective(k) })),
@@ -94,12 +97,12 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
             teacher_id: teacherId,
             kind: "bad_exercise",
             session_id: sessionId,
-            note: `« ${res.content.rounds[0]?.title ?? "Exercice"} » : ${res.checkerNote ?? "problème signalé par le vérificateur"}`,
+            note: tt.badExercise(res.content.rounds[0]?.title ?? "", res.checkerNote ?? null),
           });
         }
       } catch (e) {
         console.error(e);
-        failed.push(`${entry.objective_key} · ${entry.tier} · ${entry.group_key} : ${e instanceof Error ? e.message : "échec"}`);
+        failed.push(`${entry.objective_key} · ${entry.tier} · ${entry.group_key} : ${e instanceof Error ? e.message : tt.failed}`);
       }
     };
 

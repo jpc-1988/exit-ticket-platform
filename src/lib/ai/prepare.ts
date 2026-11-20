@@ -2,6 +2,7 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { teacherDict } from "@/lib/i18n/teacher";
 import type { ReviewCandidate } from "@/lib/review";
 import { earlierLessonText } from "@/lib/review";
 import type { Database, Json } from "@/lib/supabase/database.types";
@@ -46,8 +47,8 @@ type Client = SupabaseClient<Database>;
 const slotSchema = z.object({
   objective_key: z.string(),
   type: z.enum(["mcq", "short"]),
-  focus: z.string().describe("What exactly this item checks (one sentence, French). Two slots never check the same thing."),
-  answer: z.string().describe("The right answer's idea, in a few French words (so items written separately do not give it away)."),
+  focus: z.string().describe("What exactly this item checks (one sentence, in the teacher's language). Two slots never check the same thing."),
+  answer: z.string().describe("The right answer's idea, in a few words of the teacher's language (so items written separately do not give it away)."),
   source_slides: z.array(z.number().int()),
   error_keys: z.array(z.string()).describe("Catalogue errors this item's wrong options (or a wrong short answer) would reveal: 2–3 for an mcq, 1–2 for a short answer."),
 });
@@ -143,7 +144,8 @@ export type PrepProgress = {
   retrying: boolean;
 };
 
-export function prepProgress(status: string, error: string | null, generation: Json | null): PrepProgress {
+export function prepProgress(status: string, error: string | null, generation: Json | null, lang = "fr"): PrepProgress {
+  const t = teacherDict(lang).prep;
   const prep = (generation as { prep?: PrepState } | null)?.prep;
   const order: Phase[] = ["plan", "write", "check", "fix", "finish"];
   const at = prep ? order.indexOf(prep.phase) : 0;
@@ -157,11 +159,11 @@ export function prepProgress(status: string, error: string | null, generation: J
     startedAt: prep?.started_at ?? null,
     retrying: (prep?.log.length ?? 0) > 0,
     steps: [
-      { label: "Objectifs et erreurs fréquentes", state: state(0) },
-      { label: total ? `Rédaction des questions (${written}/${total})` : "Rédaction des questions", state: state(1) },
-      { label: "Vérification", state: at > 2 || status === "ready" ? "done" : at === 2 ? "active" : "todo" },
-      ...(fixing || at === 3 ? [{ label: "Correction des questions refusées", state: (at === 3 ? "active" : fixing ? "done" : "todo") as "done" | "active" | "todo" }] : []),
-      { label: "Mise en ligne", state: state(4) },
+      { label: t.stepPlan, state: state(0) },
+      { label: t.stepWrite(written, total), state: state(1) },
+      { label: t.stepCheck, state: at > 2 || status === "ready" ? "done" : at === 2 ? "active" : "todo" },
+      ...(fixing || at === 3 ? [{ label: t.stepFix, state: (at === 3 ? "active" : fixing ? "done" : "todo") as "done" | "active" | "todo" }] : []),
+      { label: t.stepFinish, state: state(4) },
     ],
   };
 }
@@ -184,12 +186,13 @@ export async function runPreparation(admin: Client, sessionId: string): Promise<
     if (!s || s.status !== "generating") return "done";
     const prep = (s.generation as { prep?: PrepState } | null)?.prep;
     if (!prep) return "done";
-    const settings = s.settings as { language: string; item_count: number; short_items: number; difficulty: QuizOptions["difficulty"]; document_ids?: string[] };
+    const settings = s.settings as { language: string; item_count: number; short_items: number; difficulty: QuizOptions["difficulty"]; document_ids?: string[]; teacher_language?: string };
     const opts: QuizOptions & { count: number; shortCount: number } = {
       itemCount: settings.item_count,
       shortItems: settings.short_items,
       difficulty: settings.difficulty,
       language: settings.language,
+      teacherLanguage: settings.teacher_language ?? "fr",
       count: settings.item_count,
       shortCount: Math.min(settings.short_items, settings.item_count),
     };
@@ -310,7 +313,7 @@ Be brief: focus and answer in one short sentence each, error labels in one sente
     return "next";
   } catch (e) {
     note(prep, `plan (essai ${prep.tries.plan})`, e);
-    if (last) return fail(r, "Impossible d'établir le plan du quiz après plusieurs essais. Relancez la préparation.");
+    if (last) return fail(r, teacherDict(r.opts.teacherLanguage).prep.planFailed);
     return "next";
   }
 }
@@ -409,6 +412,7 @@ async function write(r: Run): Promise<Outcome> {
         try {
           const lessonText = await earlierLessonText(r.admin, [...new Set(review.targets.map((t) => t.session_id))]);
           const out = await generateReviewItems(r.ctx, review.targets, review.count, r.opts.language, lessonText, {
+            teacherLanguage: r.opts.teacherLanguage,
             model: modelFor(review.tries),
             ...CALL,
           });
@@ -430,7 +434,7 @@ async function write(r: Run): Promise<Outcome> {
   if (waiting) return "next";
   // Slots that could not be written are left out: the quiz goes out shorter rather than not at all.
   prep.slots = prep.slots.filter((s) => s.item);
-  if (!prep.slots.length) return fail(r, "Aucune question n'a pu être rédigée. Relancez la préparation.");
+  if (!prep.slots.length) return fail(r, teacherDict(r.opts.teacherLanguage).prep.noItems);
   prep.phase = "check";
   return "next";
 }
@@ -451,6 +455,7 @@ async function verify(r: Run): Promise<Outcome> {
       const tries = prep.slots[only[0]].checkTries;
       try {
         const verdicts = await check(r.ctx, items, prep.usage, r.opts.language, {
+          teacherLanguage: r.opts.teacherLanguage,
           only,
           model: tries <= 2 ? MODELS.fast : MODELS.design,
           ...CALL,
@@ -587,7 +592,7 @@ async function finish(r: Run): Promise<Outcome> {
     return "ready";
   } catch (e) {
     note(prep, `mise en ligne (essai ${prep.tries.finish})`, e);
-    if (prep.tries.finish >= MAX_FINISH) return fail(r, "Le quiz est prêt mais n'a pas pu être enregistré. Relancez la préparation.");
+    if (prep.tries.finish >= MAX_FINISH) return fail(r, teacherDict(r.opts.teacherLanguage).prep.saveFailed);
     return "next";
   }
 }

@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { languageForPrompt } from "@/lib/i18n/languages";
+import { teacherDict } from "@/lib/i18n/teacher";
 import { MIXED, type PlanEntry } from "@/lib/exercises/plan";
 import { cacheable, generateObject, TruncatedError, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
@@ -111,7 +112,7 @@ const verdictSchema = z.object({
   problem: z
     .string()
     .optional()
-    .describe("If not ok: each problem in French (the teacher reads it): round and step, what is wrong, what would be right."),
+    .describe("If not ok: each problem in the teacher's language (the teacher reads it): round and step, what is wrong, what would be right."),
 });
 
 const patchSchema = z.object({
@@ -141,12 +142,13 @@ const PATCH_ROUNDS = 2;
  */
 export async function generateExerciseSet(
   ctx: LessonContext,
-  opts: { language: string; entry: PlanEntry; objectives: Objective[]; errors: TargetError[]; missed: MissedItem[] },
+  opts: { language: string; teacherLanguage?: string; entry: PlanEntry; objectives: Objective[]; errors: TargetError[]; missed: MissedItem[] },
 ): Promise<{ content: ExerciseContent; checkerPassed: boolean; checkerNote?: string; usage: Usage[] }> {
   const usage: Usage[] = [];
   const blocks = cacheable(ctx.blocks);
   const sys = system(ctx.gradeLevel, opts.language);
   const req = request(opts.entry, opts.objectives, opts.errors, opts.missed);
+  const tl = opts.teacherLanguage ?? "fr";
   const mandatory = opts.entry.tier === "not_understood";
 
   const write = async (extra?: string) => {
@@ -168,11 +170,11 @@ export async function generateExerciseSet(
       res = await call(LENGTH_NOTE, mandatory ? 24_000 : 12_000);
     }
     usage.push(res.usage);
-    return normalize(res.data, mandatory);
+    return normalize(res.data, mandatory, tl);
   };
 
   let content = await write();
-  let verdict = await review(blocks, content, opts.language, usage);
+  let verdict = await review(blocks, content, opts.language, usage, tl);
   // Targeted correction: the model returns only the passages to replace
   // (a few hundred tokens), instead of rewriting the whole set.
   for (let i = 0; i < PATCH_ROUNDS && !verdict.ok; i++) {
@@ -208,12 +210,12 @@ Fix ONLY these problems, staying faithful to the lesson material. Return the min
     usage.push(patch.usage);
     let patched: ExerciseContent;
     try {
-      patched = normalize(applyPatches(content, patch.data.patches), mandatory);
+      patched = normalize(applyPatches(content, patch.data.patches), mandatory, tl);
     } catch {
       break; // a correction that breaks the structure is discarded
     }
     content = patched;
-    verdict = await review(blocks, content, opts.language, usage);
+    verdict = await review(blocks, content, opts.language, usage, tl);
   }
   return { content, checkerPassed: verdict.ok, checkerNote: verdict.ok ? undefined : verdict.problem, usage };
 }
@@ -252,10 +254,11 @@ async function review(
   content: ExerciseContent,
   language: string,
   usage: Usage[],
+  teacherLanguage = "fr",
 ) {
   const ask = (maxTokens: number) => generateObject({
     model: MODELS.fast,
-    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; no right answer stands out by being longer or more detailed than the wrong ones; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate. Be strict on answer keys and facts. Write each problem in French, for the teacher, in one or two sentences: where (tour, étape), what is wrong, what would be right. At most 6 problems, the most serious first.`,
+    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; no right answer stands out by being longer or more detailed than the wrong ones; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate. Be strict on answer keys and facts. Write each problem in ${languageForPrompt(teacherLanguage)}, for the teacher, in one or two sentences: where (round, step), what is wrong, what would be right. At most 6 problems, the most serious first.`,
     content: [...blocks, { type: "text", text: `Exercises to review:\n${JSON.stringify(content)}` }],
     schema: verdictSchema,
     maxTokens,
@@ -275,13 +278,14 @@ async function review(
     } catch (e2) {
       if (!(e2 instanceof TruncatedError)) throw e2;
       usage.push(e2.usage);
-      return { ok: false, problem: "La vérification automatique n'a pas pu aboutir (réponse trop longue) : relisez cet exercice." };
+      return { ok: false, problem: teacherDict(teacherLanguage).ai.reviewIncomplete };
     }
   }
 }
 
 /** Keep only well-formed steps; enforce round count and re-check size. */
-function normalize(content: ExerciseContent, mandatory: boolean): ExerciseContent {
+function normalize(content: ExerciseContent, mandatory: boolean, teacherLanguage = "fr"): ExerciseContent {
+  const t = teacherDict(teacherLanguage).ai;
   const rounds = content.rounds.slice(0, mandatory ? 2 : 1).map((r) => ({
     ...r,
     steps: r.steps.filter((s) => {
@@ -295,9 +299,9 @@ function normalize(content: ExerciseContent, mandatory: boolean): ExerciseConten
       ? (r.recheck ?? []).filter((q) => q.options.length === 4 && q.correct_option >= 0 && q.correct_option < 4).slice(0, 3)
       : undefined,
   }));
-  if (!rounds.length || rounds.some((r) => r.steps.length === 0)) throw new Error("Exercice incomplet.");
+  if (!rounds.length || rounds.some((r) => r.steps.length === 0)) throw new Error(t.exerciseIncomplete);
   if (mandatory && (rounds.length < 2 || rounds.some((r) => (r.recheck?.length ?? 0) < 3))) {
-    throw new Error("Exercice obligatoire incomplet (deux tours et trois questions de vérification attendus).");
+    throw new Error(t.mandatoryIncomplete);
   }
   return { rounds };
 }

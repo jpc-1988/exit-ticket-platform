@@ -10,14 +10,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireTeacher } from "@/lib/teacher";
 
 async function ownedSession(sessionId: string) {
-  const { supabase } = await requireTeacher();
+  const { supabase, t, lang } = await requireTeacher();
   const { data } = await supabase
     .from("sessions")
     .select("id, status, section_id, unit_id, slide_to")
     .eq("id", sessionId)
     .maybeSingle();
-  if (!data) throw new Error("Quiz introuvable.");
-  return { supabase, session: data };
+  if (!data) throw new Error(t.common.quizNotFound);
+  return { supabase, session: data, t, lang };
 }
 
 export async function openSession(sessionId: string) {
@@ -35,7 +35,7 @@ export async function openSession(sessionId: string) {
 export type CloseResult = { ok: true } | { ok: false; error: string };
 
 export async function closeSession(sessionId: string, dueAt: string | null): Promise<CloseResult> {
-  const { supabase, session } = await ownedSession(sessionId);
+  const { supabase, session, t, lang } = await ownedSession(sessionId);
   if (session.status !== "open") return { ok: true };
   const due = dueAt && !Number.isNaN(Date.parse(dueAt)) ? new Date(dueAt).toISOString() : null;
   await supabase
@@ -47,13 +47,13 @@ export async function closeSession(sessionId: string, dueAt: string | null): Pro
     await finalizeSession(createAdminClient(), sessionId);
   } catch (e) {
     console.error(e);
-    await supabase.from("sessions").update({ error: e instanceof Error ? e.message : "Correction impossible." }).eq("id", sessionId);
+    await supabase.from("sessions").update({ error: e instanceof Error ? e.message : t.session.gradingFailedShort }).eq("id", sessionId);
     revalidatePath(`/enseignant/sessions/${sessionId}`);
-    return { ok: false, error: "Le quiz est clos, mais la correction a échoué. Utilisez « Relancer la correction »." };
+    return { ok: false, error: t.session.gradingFailed };
   }
   await supabase.from("sessions").update({ error: null }).eq("id", sessionId);
   // Brief for the next class, written after the response.
-  after(() => writeBrief(createAdminClient(), sessionId, "quiz").catch((e) => console.error(e)));
+  after(() => writeBrief(createAdminClient(), sessionId, "quiz", { teacherLanguage: lang }).catch((e) => console.error(e)));
   revalidatePath(`/enseignant/sessions/${sessionId}`);
   return { ok: true };
 }
@@ -65,8 +65,8 @@ export type PublishResult = { ok: true; generated: number; remaining: number; fa
  * The client calls again while `remaining` > 0 and progress is made.
  */
 export async function publishExercises(sessionId: string): Promise<PublishResult> {
-  const { supabase, session } = await ownedSession(sessionId);
-  if (session.status !== "closed") return { ok: false, error: "Le quiz n'est pas clos." };
+  const { supabase, session, t } = await ownedSession(sessionId);
+  if (session.status !== "closed") return { ok: false, error: t.session.notClosed };
   try {
     const { syncExercises } = await import("@/lib/exercises/publish");
     const res = await syncExercises(supabase, createAdminClient(), sessionId);
@@ -74,8 +74,8 @@ export async function publishExercises(sessionId: string): Promise<PublishResult
     return { ok: true, ...res };
   } catch (e) {
     console.error(e);
-    await supabase.from("sessions").update({ exercises_status: "failed", exercises_error: e instanceof Error ? e.message : "Échec." }).eq("id", sessionId);
-    return { ok: false, error: e instanceof Error ? e.message : "Échec de la génération des exercices." };
+    await supabase.from("sessions").update({ exercises_status: "failed", exercises_error: e instanceof Error ? e.message : t.common.failed }).eq("id", sessionId);
+    return { ok: false, error: e instanceof Error ? e.message : t.session.exercisesFailed };
   }
 }
 
@@ -85,15 +85,15 @@ export async function setTier(
   studentId: string,
   tier: "passed" | "fragile" | "not_understood",
 ): Promise<PublishResult> {
-  const { supabase, session } = await ownedSession(sessionId);
-  if (session.status !== "closed") return { ok: false, error: "Le quiz n'est pas clos." };
+  const { supabase, session, t } = await ownedSession(sessionId);
+  if (session.status !== "closed") return { ok: false, error: t.session.notClosed };
   const { data: row } = await supabase
     .from("quiz_results")
     .select("tier")
     .eq("session_id", sessionId)
     .eq("student_id", studentId)
     .maybeSingle();
-  if (!row) return { ok: false, error: "Résultat introuvable." };
+  if (!row) return { ok: false, error: t.session.resultNotFound };
   await supabase
     .from("quiz_results")
     .update({ tier_override: tier === row.tier ? null : tier })
@@ -104,15 +104,15 @@ export async function setTier(
 
 export async function rerunScoring(sessionId: string): Promise<CloseResult> {
   // Note: re-running recomputes tiers; teacher overrides are kept (tier_override).
-  const { supabase, session } = await ownedSession(sessionId);
-  if (session.status !== "closed") return { ok: false, error: "Le quiz n'est pas clos." };
+  const { supabase, session, t } = await ownedSession(sessionId);
+  if (session.status !== "closed") return { ok: false, error: t.session.notClosed };
   try {
     await finalizeSession(createAdminClient(), sessionId);
     // Levels may have changed: practice is brought back in line (the panel resumes publishing).
     await supabase.from("sessions").update({ error: null, exercises_status: "pending", exercises_error: null, brief_stage: null }).eq("id", sessionId);
   } catch (e) {
     console.error(e);
-    return { ok: false, error: e instanceof Error ? e.message : "Correction impossible." };
+    return { ok: false, error: e instanceof Error ? e.message : t.session.gradingFailedShort };
   }
   revalidatePath(`/enseignant/sessions/${sessionId}`);
   return { ok: true };
@@ -191,15 +191,15 @@ export type DuplicateResult = { ok: true; sessionId: string } | { ok: false; err
  * the same level, ready to launch with its own join code. No AI call.
  */
 export async function duplicateSession(sessionId: string, targetSectionId: string): Promise<DuplicateResult> {
-  const { supabase } = await requireTeacher();
+  const { supabase, t } = await requireTeacher();
   const { data: source } = await supabase
     .from("sessions")
     .select("*, section:sections(course_id), items(*)")
     .eq("id", sessionId)
     .maybeSingle();
-  if (!source || !source.items.length) return { ok: false, error: "Quiz introuvable." };
+  if (!source || !source.items.length) return { ok: false, error: t.common.quizNotFound };
   const { data: target } = await supabase.from("sections").select("id, course_id").eq("id", targetSectionId).maybeSingle();
-  if (!target || target.course_id !== source.section?.course_id) return { ok: false, error: "Classe cible introuvable dans ce niveau." };
+  if (!target || target.course_id !== source.section?.course_id) return { ok: false, error: t.duplicate.targetNotFound };
 
   const { randomInt } = await import("node:crypto");
   let created: { id: string } | null = null;
@@ -223,9 +223,9 @@ export async function duplicateSession(sessionId: string, targetSectionId: strin
       .select("id")
       .single();
     if (data) created = data;
-    else if (error?.code !== "23505") return { ok: false, error: error?.message ?? "Copie impossible." };
+    else if (error?.code !== "23505") return { ok: false, error: error?.message ?? t.duplicate.failed };
   }
-  if (!created) return { ok: false, error: "Copie impossible." };
+  if (!created) return { ok: false, error: t.duplicate.failed };
 
   const { error: itemsError } = await supabase.from("items").insert(
     source.items
@@ -271,9 +271,9 @@ export async function advancePreparation(sessionId: string): Promise<PrepProgres
 }
 
 export async function preparationProgress(sessionId: string): Promise<PrepProgress> {
-  const { supabase } = await ownedSession(sessionId);
+  const { supabase, lang } = await ownedSession(sessionId);
   const { data } = await supabase.from("sessions").select("status, error, generation").eq("id", sessionId).single();
-  return prepProgress(data?.status ?? "failed", data?.error ?? null, data?.generation ?? null);
+  return prepProgress(data?.status ?? "failed", data?.error ?? null, data?.generation ?? null, lang);
 }
 
 /** After a failed preparation: start again from the step that failed. */

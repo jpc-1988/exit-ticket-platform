@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Enums, Json, TablesInsert } from "@/lib/supabase/database.types";
 import { extractDocumentText, extractPdfSlides, type ExtractedSlide } from "@/lib/materials/extract";
+import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
 
 const BUCKET = "materials";
@@ -50,26 +51,27 @@ const pdfDeckSchema = z.object({
  * Read each chunk's text and video links, then record the deck.
  */
 export async function registerPdfDeck(input: z.infer<typeof pdfDeckSchema>): Promise<RegisterResult> {
+  const { supabase, user, t: all } = await requireTeacher();
+  const t = all.upload;
   const parsed = pdfDeckSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Requête invalide." };
+  if (!parsed.success) return { ok: false, error: t.badRequest };
   const { unitId, fileName, size, pageCount, chunks } = parsed.data;
 
-  const { supabase, user } = await requireTeacher();
   const paths = chunks.map((c) => c.path);
   const cleanup = () => supabase.storage.from(BUCKET).remove(paths);
 
   if (!paths.every((p) => p.startsWith(`${user.id}/${unitId}/`)) || !(await ownedUnit(supabase, unitId))) {
-    return { ok: false, error: "Unité introuvable." };
+    return { ok: false, error: t.unitNotFound };
   }
 
   try {
     const slides: ExtractedSlide[] = [];
     for (const chunk of [...chunks].sort((a, b) => a.from - b.from)) {
       const { data: blob, error } = await supabase.storage.from(BUCKET).download(chunk.path);
-      if (error || !blob) throw new Error("Un morceau du fichier est introuvable après l'envoi.");
+      if (error || !blob) throw new Error(t.chunkMissing);
       slides.push(...(await extractPdfSlides(new Uint8Array(await blob.arrayBuffer()), chunk.from)));
     }
-    if (slides.length !== pageCount) throw new Error("Nombre de pages incohérent après découpage.");
+    if (slides.length !== pageCount) throw new Error(t.pageMismatch);
 
     const meta: MaterialMeta = { format: "pdf", mime: "application/pdf", size, page_count: pageCount, chunks };
     const { data: material, error } = await supabase
@@ -90,11 +92,11 @@ export async function registerPdfDeck(input: z.infer<typeof pdfDeckSchema>): Pro
     await removeOlderDecks(supabase, unitId, material.id, "pdf");
 
     revalidatePath(`/enseignant/unites/${unitId}`);
-    return { ok: true, summary: deckSummary(slides) };
+    return { ok: true, summary: deckSummary(slides, all) };
   } catch (e) {
     await cleanup();
     console.error(e);
-    return { ok: false, error: e instanceof Error ? e.message : "Lecture du fichier impossible." };
+    return { ok: false, error: e instanceof Error ? e.message : t.readFailed };
   }
 }
 
@@ -122,12 +124,13 @@ const pptxDeckSchema = z.object({
  * the text, speaker notes and video links. The file itself is not stored.
  */
 export async function registerPptxDeck(input: z.infer<typeof pptxDeckSchema>): Promise<RegisterResult> {
+  const { supabase, t: all } = await requireTeacher();
+  const t = all.upload;
   const parsed = pptxDeckSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Contenu du PowerPoint invalide." };
+  if (!parsed.success) return { ok: false, error: t.badPptx };
   const { unitId, fileName, size, slides } = parsed.data;
 
-  const { supabase } = await requireTeacher();
-  if (!(await ownedUnit(supabase, unitId))) return { ok: false, error: "Unité introuvable." };
+  if (!(await ownedUnit(supabase, unitId))) return { ok: false, error: t.unitNotFound };
 
   try {
     const meta: MaterialMeta = { format: "pptx", size, page_count: slides.length };
@@ -151,10 +154,10 @@ export async function registerPptxDeck(input: z.infer<typeof pptxDeckSchema>): P
     await removeOlderDecks(supabase, unitId, material.id, "pptx");
 
     revalidatePath(`/enseignant/unites/${unitId}`);
-    return { ok: true, summary: deckSummary(slides) };
+    return { ok: true, summary: deckSummary(slides, all) };
   } catch (e) {
     console.error(e);
-    return { ok: false, error: e instanceof Error ? e.message : "Enregistrement impossible." };
+    return { ok: false, error: e instanceof Error ? e.message : t.saveFailed };
   }
 }
 
@@ -170,18 +173,19 @@ const documentSchema = z.object({
 });
 
 export async function registerDocument(input: z.infer<typeof documentSchema>): Promise<RegisterResult> {
+  const { supabase, user, t: all, lang } = await requireTeacher();
+  const t = all.upload;
   const parsed = documentSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Requête invalide." };
+  if (!parsed.success) return { ok: false, error: t.badRequest };
   const { unitId, path, fileName, mime, size, kind } = parsed.data;
 
-  const { supabase, user } = await requireTeacher();
   if (!path.startsWith(`${user.id}/${unitId}/`) || !(await ownedUnit(supabase, unitId))) {
-    return { ok: false, error: "Unité introuvable." };
+    return { ok: false, error: t.unitNotFound };
   }
 
   try {
     const { data: blob, error: dlError } = await supabase.storage.from(BUCKET).download(path);
-    if (dlError || !blob) throw new Error("Fichier introuvable après l'envoi.");
+    if (dlError || !blob) throw new Error(t.fileMissing);
     const text = await extractDocumentText(new Uint8Array(await blob.arrayBuffer()), mime, fileName);
     const lower = fileName.toLowerCase();
     const meta: MaterialMeta = {
@@ -203,27 +207,20 @@ export async function registerDocument(input: z.infer<typeof documentSchema>): P
       .single();
     if (error) throw new Error(error.message);
     revalidatePath(`/enseignant/unites/${unitId}`);
-    return { ok: true, id: created.id, summary: `Document ajouté (${text.length.toLocaleString("fr")} caractères lus).` };
+    return { ok: true, id: created.id, summary: t.documentAdded(text.length.toLocaleString(localeOf(lang))) };
   } catch (e) {
     await supabase.storage.from(BUCKET).remove([path]);
     console.error(e);
-    return { ok: false, error: e instanceof Error ? e.message : "Lecture du fichier impossible." };
+    return { ok: false, error: e instanceof Error ? e.message : t.readFailed };
   }
 }
 
 // ---------------------------------------------------------------- slides
 
-function deckSummary(slides: ExtractedSlide[]) {
+function deckSummary(slides: ExtractedSlide[], t: TeacherDict) {
   const videos = slides.reduce((n, s) => n + s.videoUrls.length, 0);
   const notes = slides.filter((s) => s.notes).length;
-  return [
-    `${slides.length} diapositives lues`,
-    notes ? `${notes} avec notes` : null,
-    videos ? `${videos} vidéo${videos > 1 ? "s" : ""} détectée${videos > 1 ? "s" : ""}` : null,
-  ]
-    .filter(Boolean)
-    .join(", ")
-    .concat(".");
+  return t.upload.deckSummary(slides.length, notes, videos);
 }
 
 async function mergeSlides(
@@ -357,21 +354,21 @@ export type DescribeResult =
 /** Describe one slide range (≤ 25 slides). The whole-unit check calls this batch by batch. */
 export async function describeRange(unitId: string, from: number, to: number): Promise<DescribeResult> {
   const { MAX_UNDERSTANDING_SLIDES, describeSlides } = await import("@/lib/ai/understanding");
+  const { supabase, t, lang } = await requireTeacher();
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from) {
-    return { ok: false, error: "Plage de diapositives invalide." };
+    return { ok: false, error: t.upload.badRange };
   }
   if (to - from + 1 > MAX_UNDERSTANDING_SLIDES) {
-    return { ok: false, error: `${MAX_UNDERSTANDING_SLIDES} diapositives maximum par vérification.` };
+    return { ok: false, error: t.upload.maxCheck(MAX_UNDERSTANDING_SLIDES) };
   }
-  const { supabase } = await requireTeacher();
   try {
     const { buildLessonContext } = await import("@/lib/ai/lesson-context");
     const { estimateCostUsd } = await import("@/lib/ai/cost");
     const ctx = await buildLessonContext(supabase, { unitId, from, to });
-    const { understanding, usage } = await describeSlides(ctx);
+    const { understanding, usage } = await describeSlides(ctx, lang);
     return { ok: true, from, to, hasPdf: ctx.hasPdf, costUsd: estimateCostUsd([usage]), result: understanding };
   } catch (e) {
     console.error(e);
-    return { ok: false, error: e instanceof Error ? e.message : "Échec de la lecture." };
+    return { ok: false, error: e instanceof Error ? e.message : t.upload.readFailed };
   }
 }

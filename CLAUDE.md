@@ -9,7 +9,8 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 - **Formative only.** Nothing feeds a gradebook.
 - **No visible comparison between students.** No leaderboards, rankings, podiums or tier names on student screens. Student wording: "Done for today", "Optional practice", "Practice for next class".
 - **No teacher review step** before quizzes/exercises go out. Quality comes from grounding, an automatic checker pass, and item analysis.
-- Student-facing content (interface, quizzes, exercises) is in the **class's working language** (`sections.language`, default French). Student UI strings live in `src/lib/i18n/student.ts`; never hard-code student-visible text. Teacher-facing text stays in French.
+- Student-facing content (interface, quizzes, exercises) is in the **class's working language** (`sections.language`, default French). Student UI strings live in `src/lib/i18n/student.ts`; never hard-code student-visible text.
+- Teacher-facing text is in the **teacher's language** (`teachers.language`: fr, en, es; switch on the home page). UI strings live in `src/lib/i18n/teacher/` (fr.ts is the source and the type; en.ts and es.ts must match); `requireTeacher()` returns `t` and `lang`. AI text written for the teacher (objectives, error labels, misconceptions, rubrics, checker notes, briefs, follow-up summaries) follows the language snapshotted in `sessions.settings.teacher_language` (or the teacher's current language when they ask for a rewrite).
 
 ## Design (calm and focused)
 - Tokens in `src/app/globals.css`: paper background `#f2f4f1`, white panels (`rounded-2xl`, no border), ink `#1d2b2e`; the Tailwind palettes are re-tuned there (neutral = tinted greys, blue = lagoon accent for anything clickable, green = right, amber = "not yet", red = teacher alerts only). Typeface: Lexend (self-hosted via `@fontsource-variable/lexend`).

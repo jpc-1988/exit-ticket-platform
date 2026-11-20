@@ -5,6 +5,7 @@ import { Button, Field, Notice } from "@/components/ui";
 import { LANGUAGES } from "@/lib/i18n/languages";
 import { DocumentUploader } from "../../unites/[unitId]/uploader";
 import { DIFFICULTIES, estimatedMinutes, type ClassSettings } from "./class-settings-form";
+import { teacherDict } from "@/lib/i18n/teacher";
 import { prepareQuiz, type PrepareState } from "./quiz-actions";
 
 /** Choices of a preparation that failed, restored so the teacher does not re-enter them. */
@@ -27,13 +28,6 @@ export type ReviewOption = { id: string; short: string; label: string; count: nu
 
 type Unit = { id: string; title: string; slideCount: number; documents: { id: string; title: string; kind: string }[] };
 
-const KIND_LABELS: Record<string, string> = {
-  reading: "Lecture / source",
-  worksheet: "Exemple d'exercice",
-  rubric: "Grille",
-  transcript: "Transcription",
-  other: "Document",
-};
 
 const selectClass = "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base font-normal";
 
@@ -46,7 +40,9 @@ export function PrepareQuizForm({
   classSettings,
   reviewOptions,
   draft,
+  lang,
 }: {
+  lang: string;
   reviewOptions: ReviewOption[];
   draft?: QuizDraft | null;
   sectionId: string;
@@ -56,6 +52,10 @@ export function PrepareQuizForm({
   defaultFrom: number;
   classSettings: ClassSettings;
 }) {
+  const all = teacherDict(lang);
+  const t = all.quizForm;
+  const KIND_LABELS = all.documents.kinds as Record<string, string>;
+  const difficulties = DIFFICULTIES.map((d) => ({ value: d, ...all.settings.difficulties[d] }));
   const [state, action, pending] = useActionState<PrepareState, FormData>(prepareQuiz.bind(null, sectionId), {});
   const d = draft && units.some((u) => u.id === draft.unitId) ? draft : null;
   const [unitId, setUnitId] = useState(d?.unitId ?? defaultUnitId);
@@ -99,10 +99,10 @@ export function PrepareQuizForm({
       className="flex flex-col gap-4"
     >
       {d && (
-        <Notice tone="info">La dernière préparation a échoué : ses réglages sont repris ci-dessous. Relancez simplement « Préparer le quiz ».</Notice>
+        <Notice tone="info">{t.draftRestored}</Notice>
       )}
       <label className="flex flex-col gap-1 text-sm font-medium text-neutral-800">
-        Unité
+        {t.unit}
         <select
           name="unitId"
           value={unitId}
@@ -114,16 +114,16 @@ export function PrepareQuizForm({
         >
           {units.map((u) => (
             <option key={u.id} value={u.id}>
-              {u.title} ({u.slideCount} diapositives)
+              {u.title} ({all.common.slides(u.slideCount)})
             </option>
           ))}
         </select>
       </label>
       <div className="grid grid-cols-2 gap-4 sm:w-72">
-        <Field key={`f-${unitId}`} label="De la diapo" name="from" type="number" min={1} max={unit.slideCount} defaultValue={from} required />
+        <Field key={`f-${unitId}`} label={t.fromSlide} name="from" type="number" min={1} max={unit.slideCount} defaultValue={from} required />
         <Field
           key={`t-${unitId}`}
-          label="À la diapo"
+          label={t.toSlide}
           name="to"
           type="number"
           min={1}
@@ -133,22 +133,22 @@ export function PrepareQuizForm({
         />
       </div>
       <label className="flex flex-col gap-1 text-sm font-medium text-neutral-800">
-        Note sur la séance (facultatif)
+        {t.note}
         <textarea
           name="note"
           rows={2}
           defaultValue={d?.note ?? ""}
           maxLength={2000}
-          placeholder="ex. On n'a pas fini la 14, le débat sur la 12 a pris du temps."
+          placeholder={t.notePlaceholder}
           className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base font-normal"
         />
       </label>
 
       <details className="rounded-xl bg-paper p-4">
         <summary className="cursor-pointer text-sm font-medium">
-          Documents pour ce quiz
+          {t.documents}
           <span className="ml-2 font-normal text-neutral-500">
-            {docIds.length ? `${docIds.length} sélectionné${docIds.length > 1 ? "s" : ""}` : "aucun : diapositives seules"}
+            {docIds.length ? t.documentsSelected(docIds.length) : t.documentsNone}
           </span>
         </summary>
         <div className="mt-3 flex flex-col gap-3">
@@ -165,23 +165,24 @@ export function PrepareQuizForm({
                       onChange={(e) => toggleDoc(d.id, e.target.checked)}
                     />
                     <span>{d.title}</span>
-                    <span className="text-xs text-neutral-500">{KIND_LABELS[d.kind] ?? "Document"}</span>
+                    <span className="text-xs text-neutral-500">{KIND_LABELS[d.kind] ?? KIND_LABELS.other}</span>
                   </label>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-neutral-600">Aucun document déposé dans cette unité.</p>
+            <p className="text-sm text-neutral-600">{t.noDocument}</p>
           )}
           <div className="border-t border-neutral-100 pt-3">
             <p className="mb-2 text-xs text-neutral-500">
-              Nouveau document : il est ajouté à l&apos;unité (réutilisable) et coché pour ce quiz.
+              {t.newDocumentHint}
             </p>
             <DocumentUploader
               key={unitId}
               unitId={unit.id}
               teacherId={teacherId}
-              label="Déposer un document"
+              label={t.uploadDocument}
+              lang={lang}
               onUploaded={(id) => toggleDoc(id, true)}
               kinds={[
                 { value: "reading", label: KIND_LABELS.reading },
@@ -196,15 +197,14 @@ export function PrepareQuizForm({
 
       <details className="rounded-xl bg-paper p-4" open={changed}>
         <summary className="cursor-pointer text-sm font-medium">
-          Options de ce quiz
+          {t.options}
           <span className="ml-2 font-normal text-neutral-500">
-            {changed ? "modifiées pour ce quiz" : "réglages de la classe"} · {LANGUAGES.find((l) => l.code === language)?.name} · {minutes} min ·{" "}
-            {items} questions dont {short} ouverte{short > 1 ? "s" : ""} · {DIFFICULTIES.find((d) => d.value === difficulty)?.label}
+            {t.optionsSummary(changed, LANGUAGES.find((l) => l.code === language)?.name ?? language, minutes, items, short, all.settings.difficulties[difficulty].label)}
           </span>
         </summary>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm font-medium text-neutral-800">
-            Langue du quiz
+            {t.quizLanguage}
             <select name="language" value={language} onChange={(e) => setLanguage(e.target.value)} className={selectClass}>
               {LANGUAGES.map((l) => (
                 <option key={l.code} value={l.code}>
@@ -214,29 +214,28 @@ export function PrepareQuizForm({
             </select>
           </label>
           <label className="flex flex-col gap-1 text-sm font-medium text-neutral-800">
-            Difficulté
+            {all.settings.difficulty}
             <select
               name="difficulty"
               value={difficulty}
               onChange={(e) => setDifficulty(e.target.value as ClassSettings["difficulty"])}
               className={selectClass}
             >
-              {DIFFICULTIES.map((d) => (
+              {difficulties.map((d) => (
                 <option key={d.value} value={d.value}>
                   {d.label} : {d.hint}
                 </option>
               ))}
             </select>
           </label>
-          <Field label="Durée (minutes)" name="minutes" type="number" min={1} max={30} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} required />
-          <Field label="Nombre de questions" name="itemCount" type="number" min={3} max={20} value={items} onChange={(e) => setItems(Number(e.target.value))} required />
-          <Field label="Dont questions ouvertes" name="shortItems" type="number" min={0} max={Math.min(5, items)} value={short} onChange={(e) => setShort(Number(e.target.value))} required />
+          <Field label={all.settings.minutes} name="minutes" type="number" min={1} max={30} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} required />
+          <Field label={all.settings.items} name="itemCount" type="number" min={3} max={20} value={items} onChange={(e) => setItems(Number(e.target.value))} required />
+          <Field label={all.settings.shortItems} name="shortItems" type="number" min={0} max={Math.min(5, items)} value={short} onChange={(e) => setShort(Number(e.target.value))} required />
         </div>
         {need > minutes && !reviewN && (
           <div className="mt-3">
             <Notice tone="info">
-              {items} questions dont {short} ouverte{short > 1 ? "s" : ""} demandent environ {Math.ceil(need)} minutes pour {minutes} prévue
-              {minutes > 1 ? "s" : ""}.
+              {t.needsMoreTime(items, short, Math.ceil(need), minutes)}
             </Notice>
           </div>
         )}
@@ -245,24 +244,23 @@ export function PrepareQuizForm({
       {reviewOptions.length > 0 && (
         <details className="rounded-xl bg-paper p-4" open={reviewOn}>
           <summary className="cursor-pointer text-sm font-medium">
-            Révision ciblée
+            {t.review}
             <span className="ml-2 font-normal text-neutral-500">
-              {reviewN ? `${reviewN} question${reviewN > 1 ? "s" : ""} en plus, sur ${ticked.length} erreur${ticked.length > 1 ? "s" : ""}` : "non"}
+              {reviewN ? t.reviewSummary(reviewN, ticked.length) : t.reviewOff}
             </span>
           </summary>
           <div className="mt-3 flex flex-col gap-3 text-sm">
             <p className="text-neutral-600">
-              Des questions nouvelles qui vérifient si les erreurs fréquentes des derniers quiz sont corrigées. Elles s&apos;ajoutent
-              aux questions du jour et ne comptent pas dans le niveau de l&apos;élève.
+              {t.reviewIntro}
             </p>
             <label className="flex items-center gap-2 font-medium">
               <input type="checkbox" checked={reviewOn} onChange={(e) => setReviewOn(e.target.checked)} />
-              Ajouter des questions de révision
+              {t.reviewAdd}
             </label>
             {reviewOn && (
               <>
                 <label className="flex items-center gap-2">
-                  Nombre de questions
+                  {all.settings.items}
                   <select
                     value={reviewCount}
                     onChange={(e) => {
@@ -297,14 +295,14 @@ export function PrepareQuizForm({
                           onChange={(e) => setTicked((t) => (e.target.checked ? [...t, o.id] : t.filter((x) => x !== o.id)))}
                         />
                         <span>
-                          {o.short} <span className="text-neutral-500">· {o.count} élève{o.count > 1 ? "s" : ""} · quiz du {o.date}</span>
+                          {o.short} <span className="text-neutral-500">{t.reviewOptionMeta(o.count, o.date)}</span>
                         </span>
                       </label>
                     </li>
                   ))}
                 </ul>
-                <p className="text-xs text-neutral-500">Une question par erreur cochée : décochez-en une pour en choisir une autre.</p>
-                {!ticked.length && <p className="text-amber-800">Cochez au moins une erreur.</p>}
+                <p className="text-xs text-neutral-500">{t.reviewOnePerError}</p>
+                {!ticked.length && <p className="text-amber-800">{t.reviewTickOne}</p>}
               </>
             )}
             <input type="hidden" name="reviewCount" value={reviewN} />
@@ -316,11 +314,10 @@ export function PrepareQuizForm({
         <Notice tone="info">
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>
-              Avec {reviewN} question{reviewN > 1 ? "s" : ""} de révision, le quiz demande environ {Math.ceil(need)} min ({minutes} prévue
-              {minutes > 1 ? "s" : ""}).
+              {t.reviewNeedsTime(reviewN, Math.ceil(need), minutes)}
             </span>
             <button type="button" className="underline" onClick={() => setMinutes(Math.ceil(need))}>
-              Passer à {Math.ceil(need)} min
+              {t.setMinutes(Math.ceil(need))}
             </button>
           </span>
         </Notice>
@@ -329,7 +326,7 @@ export function PrepareQuizForm({
       {state.error && <Notice tone="error">{state.error}</Notice>}
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={pending}>
-          {pending ? "Préparation du quiz…" : "Préparer le quiz"}
+          {pending ? t.preparing : t.prepare}
         </Button>
       </div>
     </form>

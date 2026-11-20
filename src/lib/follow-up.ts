@@ -155,8 +155,8 @@ export async function loadEvidence(db: Client, sessionId: string, studentId: str
 }
 
 const summarySchema = z.object({
-  summary: z.string().describe("2–4 sentences in French for the teacher: what this student still does not understand, across the quiz and both rounds of practice. Concrete, based only on the answers given."),
-  persistent: z.string().describe("In one French sentence: the wrong idea that keeps coming back, or what is missing if no single idea stands out."),
+  summary: z.string().describe("2–4 sentences in the teacher's language for the teacher: what this student still does not understand, across the quiz and both rounds of practice. Concrete, based only on the answers given."),
+  persistent: z.string().describe("In one sentence in the teacher's language: the wrong idea that keeps coming back, or what is missing if no single idea stands out."),
   questions: z.array(z.string()).describe("2–3 short questions the teacher can ask the student face to face to find where the reasoning breaks, in the students' working language."),
 });
 
@@ -196,14 +196,16 @@ function evidenceText(e: FollowUpEvidence) {
  * Write the teacher-facing summary of a "two failed re-checks" flag and store
  * it on the flag. The model sees the answers only, never the student's name.
  */
-export async function summarizeFollowUp(admin: Client, flagId: string): Promise<FollowUpSummary | null> {
+export async function summarizeFollowUp(admin: Client, flagId: string, teacherLanguage?: string): Promise<FollowUpSummary | null> {
   const { data: flag } = await admin.from("flags").select("id, session_id, student_id").eq("id", flagId).maybeSingle();
   if (!flag?.session_id || !flag.student_id) return null;
   const evidence = await loadEvidence(admin, flag.session_id, flag.student_id);
   if (!evidence) return null;
+  const { data: session } = await admin.from("sessions").select("settings").eq("id", flag.session_id).maybeSingle();
+  const tl = teacherLanguage ?? (session?.settings as { teacher_language?: string } | null)?.teacher_language ?? "fr";
   const { data, usage } = await generateObject({
     model: MODELS.fast,
-    system: `You help a middle-school Humanities teacher prepare a short one-to-one talk with a student who failed a quiz and then two rounds of targeted practice. You get the student's answers (no name). Be factual and kind: say what the answers show, not what the student "is". Never invent answers that are not in the evidence. Questions for the student are in ${languageForPrompt(evidence.language)}; everything else in French.`,
+    system: `You help a middle-school Humanities teacher prepare a short one-to-one talk with a student who failed a quiz and then two rounds of targeted practice. You get the student's answers (no name). Be factual and kind: say what the answers show, not what the student "is". Never invent answers that are not in the evidence. Questions for the student are in ${languageForPrompt(evidence.language)}; everything else in ${languageForPrompt(tl)}.`,
     content: [{ type: "text", text: evidenceText(evidence) }],
     schema: summarySchema,
     maxTokens: 1_500,

@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Notice } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
+import { teacherDict } from "@/lib/i18n/teacher";
 import { registerDocument, registerPdfDeck, registerPptxDeck, type MaterialKind } from "./actions";
 
 const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024; // Supabase free plan, per file
 
 type Status = { tone: "info" | "success" | "error"; text: string } | null;
 
-function useUpload() {
+function useUpload(failed: string) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -25,7 +26,7 @@ function useUpload() {
           await handle(file);
         } catch (e) {
           console.error(e);
-          setStatus({ tone: "error", text: `${file.name} : ${e instanceof Error ? e.message : "échec."}` });
+          setStatus({ tone: "error", text: `${file.name} : ${e instanceof Error ? e.message : failed}` });
         }
       }
     } finally {
@@ -45,7 +46,9 @@ function FilePicker({
   inputRef,
   onFiles,
   multiple,
+  processing,
 }: {
+  processing: string;
   label: string;
   accept: string;
   busy: boolean;
@@ -57,7 +60,7 @@ function FilePicker({
     <label
       className={`inline-flex cursor-pointer items-center justify-center rounded-lg border border-neutral-300 bg-white px-4 py-2 font-medium hover:bg-neutral-50 ${busy ? "pointer-events-none opacity-50" : ""}`}
     >
-      {busy ? "Traitement…" : label}
+      {busy ? processing : label}
       <input
         ref={inputRef}
         type="file"
@@ -72,38 +75,39 @@ function FilePicker({
 }
 
 /** Slide deck: PDF is split into page chunks in the browser; PPTX is parsed locally. */
-export function DeckUploader({ unitId, teacherId, label }: { unitId: string; teacherId: string; label: string }) {
-  const { inputRef, busy, status, setStatus, run } = useUpload();
+export function DeckUploader({ unitId, teacherId, label, lang }: { unitId: string; teacherId: string; label: string; lang: string }) {
+  const t = teacherDict(lang).upload;
+  const { inputRef, busy, status, setStatus, run } = useUpload(t.failed);
 
   async function handle(file: File) {
     const name = file.name.toLowerCase();
 
     if (name.endsWith(".pptx")) {
-      setStatus({ tone: "info", text: `Lecture de ${file.name} sur votre ordinateur…` });
+      setStatus({ tone: "info", text: t.readingLocal(file.name) });
       const { extractPptxSlides } = await import("@/lib/materials/pptx");
       const slides = await extractPptxSlides(await file.arrayBuffer());
-      setStatus({ tone: "info", text: `Enregistrement de ${slides.length} diapositives…` });
+      setStatus({ tone: "info", text: t.saving(slides.length) });
       const result = await registerPptxDeck({ unitId, fileName: file.name, size: file.size, slides });
       setStatus(result.ok ? { tone: "success", text: `${file.name} : ${result.summary}` } : { tone: "error", text: `${file.name} : ${result.error}` });
       return;
     }
 
     if (!name.endsWith(".pdf")) {
-      setStatus({ tone: "error", text: `${file.name} : le diaporama doit être un PDF ou un .pptx.` });
+      setStatus({ tone: "error", text: `${file.name} : ${t.deckFormat}` });
       return;
     }
 
-    setStatus({ tone: "info", text: `Découpage de ${file.name}…` });
+    setStatus({ tone: "info", text: t.splitting(file.name) });
     const { splitPdf } = await import("@/lib/materials/split-pdf");
     const { pageCount, chunks } = await splitPdf(file, (done, total) =>
-      setStatus({ tone: "info", text: `Découpage : ${done}/${total} pages…` }),
+      setStatus({ tone: "info", text: t.splitProgress(done, total) }),
     );
 
     const supabase = createClient();
     const batch = crypto.randomUUID();
     const uploaded: { path: string; from: number; to: number }[] = [];
     for (const [i, chunk] of chunks.entries()) {
-      setStatus({ tone: "info", text: `Envoi ${i + 1}/${chunks.length}…` });
+      setStatus({ tone: "info", text: t.sendingPart(i + 1, chunks.length) });
       const path = `${teacherId}/${unitId}/${batch}/p${String(chunk.from).padStart(4, "0")}-${chunk.to}.pdf`;
       const { error } = await supabase.storage
         .from("materials")
@@ -112,12 +116,12 @@ export function DeckUploader({ unitId, teacherId, label }: { unitId: string; tea
         });
       if (error) {
         if (uploaded.length) await supabase.storage.from("materials").remove(uploaded.map((u) => u.path));
-        throw new Error(`envoi impossible (${error.message}).`);
+        throw new Error(t.sendFailed(error.message));
       }
       uploaded.push({ path, from: chunk.from, to: chunk.to });
     }
 
-    setStatus({ tone: "info", text: `Lecture des ${pageCount} diapositives…` });
+    setStatus({ tone: "info", text: t.readingSlides(pageCount) });
     const result = await registerPdfDeck({ unitId, fileName: file.name, size: file.size, pageCount, chunks: uploaded });
     setStatus(result.ok ? { tone: "success", text: `${file.name} : ${result.summary}` } : { tone: "error", text: `${file.name} : ${result.error}` });
   }
@@ -131,6 +135,7 @@ export function DeckUploader({ unitId, teacherId, label }: { unitId: string; tea
           busy={busy}
           inputRef={inputRef}
           multiple
+          processing={t.processing}
           onFiles={(files) => run(files, handle)}
         />
       </div>
@@ -145,8 +150,10 @@ export function DocumentUploader({
   teacherId,
   kinds,
   onUploaded,
-  label = "Ajouter un document",
+  label,
+  lang,
 }: {
+  lang: string;
   unitId: string;
   teacherId: string;
   kinds: { value: Exclude<MaterialKind, "slides">; label: string }[];
@@ -154,24 +161,25 @@ export function DocumentUploader({
   onUploaded?: (id: string) => void;
   label?: string;
 }) {
-  const { inputRef, busy, status, setStatus, run } = useUpload();
+  const t = teacherDict(lang).upload;
+  const { inputRef, busy, status, setStatus, run } = useUpload(t.failed);
   const [kind, setKind] = useState(kinds[0].value);
 
   async function handle(file: File) {
     if (file.size > MAX_DOCUMENT_BYTES) {
-      setStatus({ tone: "error", text: `${file.name} dépasse 50 Mo.` });
+      setStatus({ tone: "error", text: t.tooBig(file.name) });
       return;
     }
-    setStatus({ tone: "info", text: `Envoi de ${file.name}…` });
+    setStatus({ tone: "info", text: t.sending(file.name) });
     const ext = file.name.includes(".") ? file.name.split(".").pop()!.toLowerCase() : "bin";
     const path = `${teacherId}/${unitId}/${crypto.randomUUID()}.${ext}`;
     const supabase = createClient();
     const { error } = await supabase.storage
       .from("materials")
       .upload(path, file, { contentType: file.type || undefined });
-    if (error) throw new Error(`envoi impossible (${error.message}).`);
+    if (error) throw new Error(t.sendFailed(error.message));
 
-    setStatus({ tone: "info", text: `Lecture de ${file.name}…` });
+    setStatus({ tone: "info", text: t.reading(file.name) });
     const result = await registerDocument({ unitId, path, fileName: file.name, mime: file.type, size: file.size, kind });
     if (result.ok && result.id) onUploaded?.(result.id);
     setStatus(result.ok ? { tone: "success", text: `${file.name} : ${result.summary}` } : { tone: "error", text: `${file.name} : ${result.error}` });
@@ -184,7 +192,7 @@ export function DocumentUploader({
           value={kind}
           onChange={(e) => setKind(e.target.value as typeof kind)}
           className="rounded-lg border border-neutral-300 bg-white px-3 py-2"
-          aria-label="Type de document"
+          aria-label={t.kind}
         >
           {kinds.map((k) => (
             <option key={k.value} value={k.value}>
@@ -193,11 +201,12 @@ export function DocumentUploader({
           ))}
         </select>
         <FilePicker
-          label={label}
+          label={label ?? t.addDocument}
           accept=".pdf,.docx,.pptx,.txt,.md"
           busy={busy}
           inputRef={inputRef}
           multiple
+          processing={t.processing}
           onFiles={(files) => run(files, handle)}
         />
       </div>

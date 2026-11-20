@@ -88,7 +88,7 @@ Return a single item.`,
 // ---------------------------------------------------------------- whole-quiz instruction
 
 export const proposalSchema = z.object({
-  summary: z.string().describe("One or two sentences, in French, telling the teacher what you changed."),
+  summary: z.string().describe("One or two sentences, in the teacher's language, telling the teacher what you changed."),
   changes: z.array(
     z.object({
       action: z.enum(["update", "add", "remove"]),

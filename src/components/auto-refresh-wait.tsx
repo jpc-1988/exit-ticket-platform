@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
  * refreshes itself every few seconds and the text appears when it is ready.
  * Gives up after `maxSeconds` and says so.
  */
-export function AutoRefreshWait({ label, everySeconds = 4, maxSeconds = 120 }: { label: string; everySeconds?: number; maxSeconds?: number }) {
+export function AutoRefreshWait({ label, giveUp, everySeconds = 4, maxSeconds = 120 }: { label: string; giveUp: string; everySeconds?: number; maxSeconds?: number }) {
   const router = useRouter();
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -21,7 +21,7 @@ export function AutoRefreshWait({ label, everySeconds = 4, maxSeconds = 120 }: {
   }, [elapsed, everySeconds, maxSeconds, router]);
 
   if (elapsed >= maxSeconds) {
-    return <p className="text-sm text-neutral-600">C&apos;est plus long que prévu : rechargez la page dans un moment.</p>;
+    return <p className="text-sm text-neutral-600">{giveUp}</p>;
   }
   return (
     <p className="flex items-center gap-2 text-sm text-neutral-600" role="status" aria-live="polite">

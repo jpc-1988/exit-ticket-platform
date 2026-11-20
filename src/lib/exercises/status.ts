@@ -1,3 +1,5 @@
+import { teacherDict } from "@/lib/i18n/teacher";
+
 /** How a student's practice for one quiz reads on the teacher's screens. */
 export type PracticeStatus = { label: string; tone: "green" | "red" | "amber" | "grey" };
 
@@ -6,17 +8,19 @@ export function practiceStatus(
   nowMs: number,
   /** The teacher marked the follow-up as seen with the student. */
   seen = false,
+  lang = "fr",
 ): PracticeStatus {
-  if (a.optional) return a.status === "completed" ? { label: "facultatif · fait", tone: "green" } : { label: "facultatif", tone: "grey" };
+  const t = teacherDict(lang).status;
+  if (a.optional) return a.status === "completed" ? { label: t.optionalDone, tone: "green" } : { label: t.optional, tone: "grey" };
   if (a.rechecks.some((r) => r.round === 2 && r.passed === false)) {
-    return seen ? { label: "vu avec vous", tone: "grey" } : { label: "à revoir avec vous", tone: "red" };
+    return seen ? { label: t.seen, tone: "grey" } : { label: t.toSee, tone: "red" };
   }
-  if (a.status === "completed") return { label: "terminé", tone: "green" };
+  if (a.status === "completed") return { label: t.done, tone: "green" };
   const late = a.due_at !== null && Date.parse(a.due_at) < nowMs;
   const started = a.status === "in_progress";
-  if (late) return { label: started ? "en retard · commencé" : "en retard", tone: "red" };
-  if (started) return { label: `en cours${a.round === 2 ? " · tour 2" : ""}`, tone: "amber" };
-  return { label: "à faire", tone: "grey" };
+  if (late) return { label: started ? t.lateStarted : t.late, tone: "red" };
+  if (started) return { label: t.inProgress(a.round), tone: "amber" };
+  return { label: t.todo, tone: "grey" };
 }
 
 export const TONE_CLASS: Record<PracticeStatus["tone"], string> = {

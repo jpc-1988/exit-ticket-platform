@@ -3,20 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Button, Notice } from "@/components/ui";
+import { teacherDict } from "@/lib/i18n/teacher";
 import { closeSession, getLiveStatus, openSession, toggleAbsent, type LiveStatus } from "./actions";
 
-const STATE_LABEL = {
-  absent: "Absent·e",
-  waiting: "Pas encore entré·e",
-  in_progress: "En cours",
-  submitted: "Terminé",
-} as const;
 
 /**
  * Teacher-only live view (never projected; the projector uses /projection): launch, who has joined and
  * finished, success per question, absences, close.
  */
-export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string; initial: LiveStatus; joinCode: string | null }) {
+export function LivePanel({ sessionId, initial, joinCode, lang }: { sessionId: string; initial: LiveStatus; joinCode: string | null; lang: string }) {
+  const t = teacherDict(lang).live;
   const router = useRouter();
   const [live, setLive] = useState(initial);
   const [pending, startTransition] = useTransition();
@@ -50,7 +46,7 @@ export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string;
   async function close() {
     setClosing(true);
     setError(null);
-    const res = await closeSession(sessionId, dueAt ? new Date(dueAt).toISOString() : null).catch(() => ({ ok: false as const, error: "Connexion interrompue. Rechargez la page." }));
+    const res = await closeSession(sessionId, dueAt ? new Date(dueAt).toISOString() : null).catch(() => ({ ok: false as const, error: teacherDict(lang).editor.connectionReload }));
     if (!res.ok) setError(res.error);
     setClosing(false);
     router.refresh();
@@ -60,25 +56,24 @@ export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string;
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-sm text-neutral-600">Code à afficher au tableau</p>
+          <p className="text-sm text-neutral-600">{t.codeToShow}</p>
           <p className="tabular-nums tracking-wide text-5xl font-semibold tracking-widest">{joinCode}</p>
           <a href={`/projection/${sessionId}`} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm underline">
-            Ouvrir l&apos;écran à projeter ↗
+            {t.openProjection}
           </a>
         </div>
         {live.status === "ready" && (
           <Button onClick={() => startTransition(async () => { await openSession(sessionId); refresh(); })} disabled={pending}>
-            {pending ? "…" : "Lancer le quiz"}
+            {pending ? "…" : t.launch}
           </Button>
         )}
         {live.status === "open" && (
           <div className="flex flex-col items-end gap-1">
             <p className="text-sm text-neutral-600">
-              {counts.submitted} terminé{counts.submitted > 1 ? "s" : ""} · {counts.in_progress} en cours · {present} présent
-              {present > 1 ? "s" : ""}
+              {t.counts(counts.submitted, counts.in_progress, present)}
             </p>
             <label className="flex items-center gap-2 text-xs text-neutral-600">
-              Exercices obligatoires à rendre pour le
+              {t.dueLabel}
               <input
                 type="datetime-local"
                 value={dueAt}
@@ -87,19 +82,19 @@ export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string;
               />
             </label>
             <Button variant="danger" onClick={close} disabled={closing}>
-              {closing ? "Correction en cours…" : "Clore le quiz et publier les exercices"}
+              {closing ? t.grading : t.close}
             </Button>
           </div>
         )}
       </div>
       {closing && (
-        <Notice tone="info">Correction des réponses courtes, analyse des questions et calcul des niveaux (≈ 20–60 s). Les exercices sont ensuite générés et publiés.</Notice>
+        <Notice tone="info">{t.closingInfo}</Notice>
       )}
       {error && <Notice tone="error">{error}</Notice>}
 
       {live.status === "open" && live.items.length > 0 && (
         <div>
-          <p className="mb-2 text-sm font-medium">Réussite par question (en direct)</p>
+          <p className="mb-2 text-sm font-medium">{t.perQuestion}</p>
           <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
             {live.items.map((i) => {
               const rate = i.correct !== null && i.answered ? i.correct / i.answered : null;
@@ -107,9 +102,9 @@ export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string;
                 <div key={i.id} className="rounded-lg border border-neutral-200 p-2 text-center text-xs">
                   <p className="font-medium">Q{i.position}</p>
                   <p className={rate === null ? "text-neutral-500" : rate >= 0.8 ? "text-green-700" : rate >= 0.5 ? "text-amber-700" : "text-red-700"}>
-                    {rate === null ? (i.type === "short" ? "rédaction" : "—") : `${Math.round(rate * 100)} %`}
+                    {rate === null ? (i.type === "short" ? t.writtenAnswers : "—") : `${Math.round(rate * 100)} %`}
                   </p>
-                  <p className="text-neutral-400">{i.answered} rép.</p>
+                  <p className="text-neutral-400">{t.answers(i.answered)}</p>
                 </div>
               );
             })}
@@ -119,7 +114,7 @@ export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string;
 
       <div>
         <p className="mb-2 text-sm font-medium">
-          Élèves {live.status === "ready" && <span className="font-normal text-neutral-500">· cochez les absents avant de lancer</span>}
+          {t.students} {live.status === "ready" && <span className="font-normal text-neutral-500">{t.tickAbsent}</span>}
         </p>
         <ul className="grid gap-1 text-sm sm:grid-cols-2">
           {live.students.map((s) => (
@@ -130,15 +125,15 @@ export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string;
                   checked={s.state === "absent"}
                   disabled={s.state === "in_progress" || s.state === "submitted" || pending}
                   onChange={(e) => startTransition(async () => { await toggleAbsent(sessionId, s.id, e.target.checked); refresh(); })}
-                  aria-label={`${s.name} absent`}
+                  aria-label={t.absentAria(s.name)}
                 />
                 <span className={s.state === "absent" ? "text-neutral-400 line-through" : ""}>{s.name}</span>
               </label>
               <span
                 className={`text-xs ${s.state === "submitted" ? "text-green-700" : s.state === "in_progress" ? "text-blue-700" : "text-neutral-400"}`}
               >
-                {STATE_LABEL[s.state]}
-                {s.state === "in_progress" && ` · ${s.answered} rép.`}
+                {t.states[s.state]}
+                {s.state === "in_progress" && `, ${t.answers(s.answered)}`}
               </span>
             </li>
           ))}

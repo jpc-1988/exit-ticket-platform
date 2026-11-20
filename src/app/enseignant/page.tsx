@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { Button, Card, Field } from "@/components/ui";
+import { TEACHER_LANGUAGE_NAMES, TEACHER_LANGUAGES } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
-import { createCourse } from "./actions";
+import { createCourse, setTeacherLanguage } from "./actions";
 
-export const metadata = { title: "Mes niveaux · Exit Ticket" };
+export async function generateMetadata() {
+  const { t } = await requireTeacher();
+  return { title: `${t.home.title} · Exit Ticket` };
+}
 
 export default async function TeacherHome() {
-  const { supabase, user } = await requireTeacher();
+  const { supabase, user, t, lang } = await requireTeacher();
   const [{ data: teacher }, { data: courses }] = await Promise.all([
     supabase.from("teachers").select("display_name").eq("id", user.id).single(),
     supabase
@@ -17,47 +21,58 @@ export default async function TeacherHome() {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <h1 className="text-2xl font-semibold">
-        Bonjour{teacher?.display_name ? `, ${teacher.display_name}` : ""}
-      </h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight">{t.home.hello(teacher?.display_name ?? "")}</h1>
+        <form action={setTeacherLanguage} className="flex flex-col items-end gap-1">
+          <span className="text-sm text-neutral-600">{t.home.language}</span>
+          <div className="flex gap-1 rounded-xl bg-white p-1">
+            {TEACHER_LANGUAGES.map((l) => (
+              <button
+                key={l}
+                type="submit"
+                name="language"
+                value={l}
+                aria-pressed={l === lang}
+                className={`rounded-lg px-3 py-1.5 text-sm ${l === lang ? "bg-blue-700 font-medium text-white" : "text-neutral-700 hover:bg-neutral-100"}`}
+              >
+                {TEACHER_LANGUAGE_NAMES[l]}
+              </button>
+            ))}
+          </div>
+        </form>
+      </div>
+      <p className="-mt-3 max-w-2xl text-sm text-neutral-600">{t.home.languageHint}</p>
 
-      <Card title="Mes niveaux">
+      <Card title={t.home.levels}>
         {courses && courses.length > 0 ? (
-          <ul className="divide-y divide-neutral-100">
+          <ul>
             {courses.map((c) => (
-              <li key={c.id}>
-                <Link
-                  href={`/enseignant/cours/${c.id}`}
-                  className="flex items-center justify-between gap-4 py-3 hover:text-neutral-600"
-                >
+              <li key={c.id} className="border-t border-neutral-200 first:border-t-0">
+                <Link href={`/enseignant/cours/${c.id}`} className="flex items-center justify-between gap-4 py-3 hover:text-blue-800">
                   <span className="font-medium">{c.name}</span>
                   <span className="text-sm text-neutral-500">
-                    {plural(c.units[0]?.count ?? 0, "unité")} · {plural(c.sections[0]?.count ?? 0, "classe")}
+                    {t.home.units(c.units[0]?.count ?? 0)}, {t.home.classes(c.sections[0]?.count ?? 0)}
                   </span>
                 </Link>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-neutral-600">Aucun niveau pour l&apos;instant. Créez-en un par année que vous enseignez (ex. Grade 8).</p>
+          <p className="text-sm text-neutral-600">{t.home.none}</p>
         )}
       </Card>
 
-      <Card title="Nouveau niveau">
+      <Card title={t.home.newLevel}>
         <form action={createCourse} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <Field label="Nom du niveau" name="name" placeholder="ex. Humanities — Grade 8" required />
+            <Field label={t.home.levelName} name="name" placeholder={t.home.levelPlaceholder} required />
           </div>
           <div className="sm:w-28">
-            <Field label="Grade" name="gradeLevel" type="number" min={1} max={12} placeholder="8" />
+            <Field label={t.home.grade} name="gradeLevel" type="number" min={1} max={12} placeholder="8" />
           </div>
-          <Button type="submit">Créer</Button>
+          <Button type="submit">{t.home.create}</Button>
         </form>
       </Card>
     </div>
   );
-}
-
-function plural(n: number, word: string) {
-  return `${n} ${word}${n > 1 ? "s" : ""}`;
 }

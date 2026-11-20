@@ -8,7 +8,7 @@ import { PrintButton } from "./print-button";
 
 export default async function StudentCardsPage({ params }: { params: Promise<{ sectionId: string }> }) {
   const { sectionId } = await params;
-  const { supabase } = await requireTeacher();
+  const { supabase, t: tt } = await requireTeacher();
 
   const { data: section } = await supabase
     .from("sections")
@@ -35,13 +35,13 @@ export default async function StudentCardsPage({ params }: { params: Promise<{ s
           <Breadcrumb
             items={[
               { href: `/enseignant/classes/${section.id}`, label: section.name },
-              { label: "Cartes" },
+              { label: tt.cards.crumb },
             ]}
           />
-          <h1 className="text-2xl font-semibold">Cartes de connexion · {section.name}</h1>
-          <p className="mt-1 text-sm text-neutral-600">À imprimer, découper et distribuer.</p>
+          <h1 className="text-2xl font-semibold">{tt.cards.title(section.name)}</h1>
+          <p className="mt-1 text-sm text-neutral-600">{tt.cards.hint}</p>
         </div>
-        <PrintButton />
+        <PrintButton label={tt.cards.print} />
       </div>
 
       <div className="grid grid-cols-2 gap-3 print:gap-0">

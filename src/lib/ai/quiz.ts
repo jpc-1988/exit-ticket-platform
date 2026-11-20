@@ -10,14 +10,14 @@ import { MODELS } from "./models";
 
 export const errorSchema = z.object({
   key: z.string().describe('Short key: "e1", "e2", …'),
-  label: z.string().describe("The wrong idea, in French, for the teacher: what the student believes and why it is wrong, in one sentence."),
-  short: z.string().describe("The same wrong idea in 3–6 French words, for tables (e.g. « Monde déconnecté avant 1492 »)."),
+  label: z.string().describe("The wrong idea, in the teacher's language, for the teacher: what the student believes and why it is wrong, in one sentence."),
+  short: z.string().describe("The same wrong idea in 3–6 words of the teacher's language, for tables (e.g. « Monde déconnecté avant 1492 »)."),
   objective_key: z.string().describe("The objective this error mostly concerns."),
 });
 
 export const objectiveSchema = z.object({
   key: z.string().describe('Short key: "o1", "o2", …'),
-  label: z.string().describe("The learning objective, in French (for the teacher), from the student's point of view."),
+  label: z.string().describe("The learning objective, in the teacher's language, from the student's point of view."),
 });
 
 export const itemSchema = z.object({
@@ -30,7 +30,7 @@ export const itemSchema = z.object({
     .array(
       z.object({
         option: z.number().int(),
-        misconception: z.string().describe("What choosing this option reveals, in French, for the teacher."),
+        misconception: z.string().describe("What choosing this option reveals, in the teacher's language, for the teacher."),
         error_key: z.string().describe("Key of the catalogue error this option reflects."),
       }),
     )
@@ -58,7 +58,7 @@ const verdictSchema = z.object({
     z.object({
       index: z.number().int().describe("0-based index of the item in the list."),
       ok: z.boolean(),
-      problem: z.string().optional().describe("If not ok: the precise problem, in English."),
+      problem: z.string().optional().describe("If not ok: the precise problem, in the teacher's language (the teacher may read it)."),
     }),
   ),
 });
@@ -71,6 +71,8 @@ export type QuizOptions = {
   difficulty: "accessible" | "standard" | "exigeant";
   /** Language code of the students' working language (see lib/i18n/languages). */
   language: string;
+  /** Language of everything written for the teacher (objectives, errors, misconceptions, rubric). Default French. */
+  teacherLanguage?: string;
 };
 
 const DIFFICULTY: Record<QuizOptions["difficulty"], string> = {
@@ -100,7 +102,7 @@ Difficulty requested — ${DIFFICULTY[opts.difficulty]}
 
 Produce:
 1. 2–4 learning objectives for today's lesson. Infer them from the slides and, above all, from the teacher's notes, which reveal the real intent ("objectif réel : …"). Objectives are about understanding (causes, meaning, comparison, change over time, reading a source), not about trivia.
-2. An error catalogue: 3–8 wrong ideas a ${grade} student might really hold about today's lesson, each with a key ("e1", "e2", …), a label (French) and the objective it concerns. These are the errors practice will target, so make them distinct from one another: one wrong idea per entry, never two wordings of the same idea. Cover the wrong ideas behind the short-answer questions too (what a student who misunderstood would write), not only the multiple-choice distractors.
+2. An error catalogue: 3–8 wrong ideas a ${grade} student might really hold about today's lesson, each with a key ("e1", "e2", …), a label (in the teacher's language) and the objective it concerns. These are the errors practice will target, so make them distinct from one another: one wrong idea per entry, never two wordings of the same idea. Cover the wrong ideas behind the short-answer questions too (what a student who misunderstood would write), not only the multiple-choice distractors.
 3. Exactly ${opts.count} items, spread across the objectives:
    - exactly ${mcqCount} multiple choice ("mcq") and exactly ${opts.shortCount} short-answer ("short", 1–2 sentence answers);
    ${hasEarlier ? "- 1 item (at most 2) of spaced review on earlier slides of the unit, marked is_spaced_review = true;" : "- no spaced review: every item is about today's slides (review questions, if any, are written separately);"}
@@ -126,10 +128,10 @@ Length (keep the whole answer compact): question prompts under 40 words; options
 
 Languages:
 - student-facing text (prompt, options, explanation): clear ${lang} suited to the age group, short sentences. If the slides are in another language, translate the ideas faithfully; keep proper nouns and quoted source titles as is.
-- teacher-facing text (objective labels, error labels, misconceptions, rubric): French.`;
+- teacher-facing text (objective labels, error labels, misconceptions, rubric): ${languageForPrompt(opts.teacherLanguage ?? "fr")} (the teacher's language).`;
 }
 
-function checkerSystem(language: string) {
+function checkerSystem(language: string, teacherLanguage = "fr") {
   const lang = languageForPrompt(language);
   return `You are a strict reviewer of exit-ticket items for middle-school Humanities. Student-facing text must be in ${lang}.
 You receive the lesson material (slides as PDF pages and text) and a numbered list of items with their answer keys.
@@ -141,7 +143,7 @@ For EACH item decide ok = true only if ALL of these hold:
 5. Not about a video without transcript, nor about classroom logistics.
 6. Independent: its answer is not given away, hinted at or presupposed by the wording of ANY other item in the list, options included (e.g. one question, or one of its wrong options, states the right answer of another). When two items conflict this way, fail the later one.
 7. Not guessable from form: the key is not noticeably longer or more detailed than the wrong options, and not the only option of its kind (e.g. the only one stating a cause when the question asks which statement is an explanation).
-If not ok, state the precise problem in at most two sentences. For an ok item, give no problem. Be strict on 1, 2, 6 and 7: an arguable distractor is a failure.`;
+If not ok, state the precise problem in at most two sentences, in ${languageForPrompt(teacherLanguage)} (the teacher may read it). For an ok item, give no problem. Be strict on 1, 2, 6 and 7: an arguable distractor is a failure.`;
 }
 
 // ---------------------------------------------------------------- helpers
@@ -173,6 +175,8 @@ export async function check(
     /** Review only these items (0-based); the others are shown for rule 6 only. Default: all. */
     only?: number[];
     model?: string;
+    /** Language of the problems written for the teacher. */
+    teacherLanguage?: string;
     timeoutMs?: number;
     maxRetries?: number;
   } = {},
@@ -191,7 +195,7 @@ export async function check(
     : `Items to review:\n\n${items.map(describe).join("\n\n")}`;
   const { data, usage: u } = await generateObject({
     model: opts.model ?? MODELS.fast,
-    system: checkerSystem(language),
+    system: checkerSystem(language, opts.teacherLanguage),
     content: [...ctx.blocks, { type: "text", text: listing }],
     schema: verdictSchema,
     toolName: "save_verdicts",

@@ -2,6 +2,7 @@ import { Card } from "@/components/ui";
 import { errorIndex } from "@/lib/errors";
 import type { PracticeStatus } from "@/lib/exercises/status";
 import type { Enums, Json, Tables } from "@/lib/supabase/database.types";
+import { teacherDict, type TeacherDict } from "@/lib/i18n/teacher";
 import { RerunScoringButton } from "./rerun-button";
 import { StudentTable, type StudentRow } from "./student-table";
 
@@ -9,7 +10,6 @@ type Objective = { key: string; label: string };
 export type ReviewLine = { position: number; prompt: string; label: string; short: string; from: string; had: number; fixed: number; still: string[]; classRate: number };
 type Tier = Enums<"tier">;
 
-const TIER_LABEL = { passed: "acquis", fragile: "fragiles", not_understood: "non acquis" } as const;
 const TIER_BAR = { passed: "bg-green-600", fragile: "bg-amber-500", not_understood: "bg-red-600" } as const;
 
 export function Results({
@@ -27,7 +27,9 @@ export function Results({
   error,
   practice,
   review,
+  lang,
 }: {
+  lang: string;
   sessionId: string;
   objectives: Objective[];
   errorsCatalogue: Json;
@@ -46,6 +48,8 @@ export function Results({
   /** Targeted review questions and what they showed. */
   review: ReviewLine[];
 }) {
+  const all = teacherDict(lang);
+  const t = all.results;
   const name = (id: string) => {
     const s = students.find((x) => x.id === id);
     return s ? `${s.first_name}${s.last_initial ? ` ${s.last_initial}.` : ""}` : "?";
@@ -59,20 +63,17 @@ export function Results({
     return (
       <Card>
         {error ? (
-          <p className="mb-3 text-sm text-red-800">La correction a échoué : {error}</p>
+          <p className="mb-3 text-sm text-red-800">{t.gradingFailed(error)}</p>
         ) : (
-          <p className="mb-3 text-sm text-neutral-700">
-            Ce quiz a été corrigé avec l&apos;ancienne méthode (un niveau par objectif). Recalculez pour obtenir un niveau par
-            élève sur l&apos;ensemble du quiz ; les exercices suivront (un exercice déjà commencé n&apos;est pas retiré).
-          </p>
+          <p className="mb-3 text-sm text-neutral-700">{t.legacy}</p>
         )}
-        <RerunScoringButton sessionId={sessionId} label={error ? "Relancer la correction" : "Recalculer les niveaux"} />
+        <RerunScoringButton sessionId={sessionId} label={error ? t.rerun : t.recompute} lang={lang} />
       </Card>
     );
   }
 
   // ---- class: levels and errors
-  const count = (t: Tier) => results.filter((r) => tierOf(r) === t).length;
+  const count = (tier: Tier) => results.filter((r) => tierOf(r) === tier).length;
   const avg = results.length ? results.reduce((s, r) => s + Number(r.score_pct), 0) / results.length : 0;
   const errorCounts = new Map<string, number>();
   for (const r of results) {
@@ -94,31 +95,27 @@ export function Results({
 
   return (
     <div className="flex flex-col gap-6">
-      <Card title="Résultats de la classe">
+      <Card title={t.classResults}>
         <p className="text-sm text-neutral-600">
-          {participantIds.length} élève{participantIds.length > 1 ? "s" : ""} ont répondu
-          {absentIds.length > 0 && ` · ${absentIds.length} absent${absentIds.length > 1 ? "s" : ""}`}
-          {notJoined.length > 0 && ` · pas de réponse : ${notJoined.map((s) => s.first_name).join(", ")}`}
-          {results.length > 0 && ` · moyenne ${Math.round(avg)} %`}
+          {t.classLine(participantIds.length, absentIds.length, notJoined.map((s) => s.first_name), results.length ? Math.round(avg) : null)}
         </p>
 
         {results.length > 0 && (
           <>
             <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-neutral-100">
-              {(["passed", "fragile", "not_understood"] as const).map((t) => (
-                <div key={t} className={TIER_BAR[t]} style={{ width: `${(count(t) / results.length) * 100}%` }} title={`${count(t)} ${TIER_LABEL[t]}`} />
+              {(["passed", "fragile", "not_understood"] as const).map((tier) => (
+                <div key={tier} className={TIER_BAR[tier]} style={{ width: `${(count(tier) / results.length) * 100}%` }} title={`${count(tier)} ${all.tiers[tier]}`} />
               ))}
             </div>
             <p className="mt-1 text-xs text-neutral-600">
-              {count("passed")} acquis · {count("fragile")} fragile{count("fragile") > 1 ? "s" : ""} (exercice facultatif) ·{" "}
-              {count("not_understood")} non acquis (exercice obligatoire)
+              {t.tierLine(count("passed"), count("fragile"), count("not_understood"))}
             </p>
           </>
         )}
 
         {(errorCounts.size > 0 || unexplained > 0) && (
           <div className="mt-5">
-            <h3 className="text-sm font-medium">Erreurs les plus fréquentes</h3>
+            <h3 className="text-sm font-medium">{t.frequentErrors}</h3>
             <ul className="mt-2 flex flex-col gap-1.5 text-sm text-neutral-700">
               {[...errorCounts.entries()]
                 .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -126,9 +123,7 @@ export function Results({
                   const obj = idx.objective(k);
                   return (
                     <li key={k}>
-                      <span className="font-medium">
-                        {n} élève{n > 1 ? "s" : ""}
-                      </span>{" "}
+                      <span className="font-medium">{all.common.students(n)}</span>{" "}
                       : {idx.label(k)}
                       {obj && (
                         <span className="ml-2 tabular-nums tracking-wide text-xs text-neutral-400" title={objectiveLabel(obj)}>
@@ -140,7 +135,7 @@ export function Results({
                 })}
               {unexplained > 0 && (
                 <li className="text-neutral-500">
-                  {unexplained} élève{unexplained > 1 ? "s" : ""} : erreurs variées, sans erreur type identifiée
+                  {t.unexplained(unexplained)}
                 </li>
               )}
             </ul>
@@ -148,8 +143,8 @@ export function Results({
         )}
 
         <div className="mt-6">
-          <h3 className="text-sm font-medium">Par objectif</h3>
-          <p className="mt-0.5 text-xs text-neutral-500">Taux de réussite de la classe : assez de réponses pour orienter la reprise en cours, trop peu pour classer un élève.</p>
+          <h3 className="text-sm font-medium">{t.byObjective}</h3>
+          <p className="mt-0.5 text-xs text-neutral-500">{t.byObjectiveHint}</p>
           <div className="mt-3 flex flex-col gap-4">
             {objectives.map((o) => {
               const rs = objectiveScores.filter((s) => s.objective_key === o.key);
@@ -167,7 +162,7 @@ export function Results({
                       <div className={mean >= 80 ? "h-full bg-green-600" : mean >= 50 ? "h-full bg-amber-500" : "h-full bg-red-600"} style={{ width: `${mean}%` }} />
                     </div>
                     <span className="w-44 shrink-0 text-xs text-neutral-600">
-                      {Math.round(mean)} % · {n} question{n > 1 ? "s" : ""} × {rs.length} élèves
+                      {t.objectiveMeta(Math.round(mean), n, rs.length)}
                     </span>
                   </div>
                 </div>
@@ -178,19 +173,17 @@ export function Results({
       </Card>
 
       {review.length > 0 && (
-        <Card title="Révision ciblée">
+        <Card title={all.quizForm.review}>
           <ul className="flex flex-col gap-3 text-sm">
             {review.map((r) => (
               <li key={r.position}>
                 <p>
-                  <span className="font-medium">{r.short}</span> <span className="text-neutral-500">· erreur du quiz du {r.from}</span>
+                  <span className="font-medium">{r.short}</span> <span className="text-neutral-500">{t.reviewFrom(r.from)}</span>
                 </p>
                 <p className="mt-0.5 text-neutral-700">
-                  {r.had > 0
-                    ? `${r.fixed}/${r.had} élève${r.had > 1 ? "s" : ""} qui l'avaient répondent juste maintenant.`
-                    : "Aucun élève présent aujourd'hui n'avait fait cette erreur."}
-                  {r.still.length > 0 && <span className="text-red-800"> Toujours là : {r.still.join(", ")}.</span>}
-                  <span className="text-neutral-500"> Classe entière : {Math.round(r.classRate * 100)} % de réussite (Q{r.position}).</span>
+                  {r.had > 0 ? t.reviewFixed(r.fixed, r.had) : t.reviewNobody}
+                  {r.still.length > 0 && <span className="text-red-800"> {t.reviewStill(r.still.join(", "))}</span>}
+                  <span className="text-neutral-500"> {t.reviewClass(Math.round(r.classRate * 100), r.position)}</span>
                 </p>
               </li>
             ))}
@@ -198,11 +191,11 @@ export function Results({
         </Card>
       )}
 
-      <Card title="Par élève">
-        <StudentTable sessionId={sessionId} rows={rows} />
+      <Card title={t.byStudent}>
+        <StudentTable sessionId={sessionId} rows={rows} lang={lang} />
       </Card>
 
-      <Card title="Par question">
+      <Card title={t.byQuestion}>
         <ol className="flex flex-col gap-3 text-sm">
           {items.map((it) => {
             const rs = responses.filter((r) => r.item_id === it.id && participantIds.includes(r.student_id));
@@ -215,14 +208,14 @@ export function Results({
                   <p className={it.excluded ? "text-neutral-500" : ""}>
                     <span className="font-medium">Q{it.position}.</span> {it.prompt}
                     <span className="ml-2 tabular-nums tracking-wide text-xs text-neutral-400">{it.objective_key}</span>
-                    {it.is_spaced_review && <span className="ml-2 rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-800">Révision</span>}
+                    {it.is_spaced_review && <span className="ml-2 rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-800">{all.editor.reviewBadge}</span>}
                   </p>
                   <span className={`shrink-0 font-medium ${rate >= 0.8 ? "text-green-700" : rate >= 0.5 ? "text-amber-700" : "text-red-700"}`}>
                     {Math.round(rate * 100)} %
                   </span>
                 </div>
-                {it.type === "mcq" ? <McqError item={it} responses={rs} idx={idx} /> : <ShortError responses={rs} idx={idx} />}
-                {it.excluded && <p className="mt-1 text-xs text-amber-800">Retirée du calcul : {it.exclusion_reason}</p>}
+                {it.type === "mcq" ? <McqError item={it} responses={rs} idx={idx} t={all} /> : <ShortError responses={rs} idx={idx} t={all} />}
+                {it.excluded && <p className="mt-1 text-xs text-amber-800">{t.excluded(it.exclusion_reason ?? "")}</p>}
               </li>
             );
           })}
@@ -234,7 +227,7 @@ export function Results({
 
 type Resp = { answer: Json; score: number | null; error_key: string | null };
 
-function McqError({ item, responses, idx }: { item: Tables<"items">; responses: Resp[]; idx: ReturnType<typeof errorIndex> }) {
+function McqError({ item, responses, idx, t }: { item: Tables<"items">; responses: Resp[]; idx: ReturnType<typeof errorIndex>; t: TeacherDict }) {
   const options = (item.options as string[] | null) ?? [];
   const wrong = new Map<number, number>();
   for (const r of responses) {
@@ -246,14 +239,14 @@ function McqError({ item, responses, idx }: { item: Tables<"items">; responses: 
   const key = idx.keyOf(item, top[0]);
   return (
     <p className="mt-1 text-neutral-600">
-      Erreur la plus fréquente ({top[1]} élève{top[1] > 1 ? "s" : ""}) : « {options[top[0]]} »
+      {t.results.topError(top[1])} « {options[top[0]]} »
       {key && <span className="block text-xs text-neutral-500">→ {idx.label(key)}</span>}
     </p>
   );
 }
 
 /** Open question: a real wrong answer, quoted, from the most common error. */
-function ShortError({ responses, idx }: { responses: Resp[]; idx: ReturnType<typeof errorIndex> }) {
+function ShortError({ responses, idx, t }: { responses: Resp[]; idx: ReturnType<typeof errorIndex>; t: TeacherDict }) {
   const wrong = responses.filter((r) => Number(r.score ?? 0) < 1 && ((r.answer as { text?: string }).text ?? "").trim());
   if (!wrong.length) return null;
   const counts = new Map<string, number>();
@@ -264,7 +257,7 @@ function ShortError({ responses, idx }: { responses: Resp[]; idx: ReturnType<typ
   const sample = [...pool].sort((a, b) => ((b.answer as { text: string }).text.length - (a.answer as { text: string }).text.length))[0];
   return (
     <p className="mt-1 text-neutral-600">
-      {top ? `Erreur la plus fréquente (${top[1]} élève${top[1] > 1 ? "s" : ""})` : `Réponse incomplète type (${wrong.length} élève${wrong.length > 1 ? "s" : ""} sans la note entière)`} : «{" "}
+      {top ? t.results.topError(top[1]) : t.results.typicalIncomplete(wrong.length)} «{" "}
       {(sample.answer as { text: string }).text.trim().slice(0, 240)} »
       {top && <span className="block text-xs text-neutral-500">→ {idx.label(top[0])}</span>}
     </p>

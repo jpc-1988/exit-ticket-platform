@@ -1,4 +1,5 @@
 import "server-only";
+import { teacherDict } from "@/lib/i18n/teacher";
 import { z } from "zod";
 import { generateObject, type Usage } from "@/lib/ai/client";
 import { estimateCostUsd } from "@/lib/ai/cost";
@@ -35,10 +36,11 @@ export type FinalizeSummary = {
 export async function finalizeSession(admin: Admin, sessionId: string): Promise<FinalizeSummary> {
   const { data: session, error } = await admin
     .from("sessions")
-    .select("id, generation, errors, section:sections(passed_threshold, fragile_threshold, course:courses(teacher_id)), items(*), submissions(student_id)")
+    .select("id, generation, errors, settings, section:sections(passed_threshold, fragile_threshold, course:courses(teacher_id)), items(*), submissions(student_id)")
     .eq("id", sessionId)
     .single();
   if (error || !session?.section?.course) throw new Error("Quiz introuvable.");
+  const tAi = teacherDict((session.settings as { teacher_language?: string } | null)?.teacher_language).ai;
   // Thresholds are the class's at scoring time (the teacher may adjust and re-run).
   const course = {
     teacher_id: session.section.course.teacher_id,
@@ -120,8 +122,8 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
       if (remaining.length <= 1) continue;
       const reason =
         v.d < 0
-          ? `Les élèves les plus à l'aise ont moins bien réussi que les autres (discrimination ${v.d.toFixed(2)}) : question probablement ambiguë.`
-          : `Presque personne n'a réussi, y compris les élèves les plus à l'aise (réussite ${Math.round(v.p * 100)} %) : question probablement mal posée ou non traitée.`;
+          ? tAi.ambiguous(v.d.toFixed(2))
+          : tAi.tooHard(Math.round(v.p * 100));
       v.item.excluded = true;
       v.item.exclusion_reason = reason;
       excluded.push({ position: v.item.position, reason });

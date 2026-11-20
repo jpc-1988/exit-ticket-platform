@@ -16,10 +16,10 @@ const briefSchema = z.object({
   reprendre: z
     .array(
       z.object({
-        point: z.string().describe("What to re-teach, in a few words (French)."),
-        why: z.string().describe("Why students get it wrong, with the figures given (French, 1–2 sentences)."),
+        point: z.string().describe("What to re-teach, in a few words (teacher's language)."),
+        why: z.string().describe("Why students get it wrong, with the figures given (teacher's language, 1–2 sentences)."),
         slides: z.array(z.number().int()).describe("Slide numbers to go back to."),
-        activity: z.string().describe("A 5-minute opening activity for the next class, concrete, using those slides (French; any question put to students in their working language)."),
+        activity: z.string().describe("A 5-minute opening activity for the next class, concrete, using those slides (teacher's language; any question put to students in their working language)."),
         student_prompt: z
           .string()
           .describe("What to project for the students during that activity: the question or task itself, addressed to them, in their working language, one or two short sentences. No teacher instructions, no answer."),
@@ -29,7 +29,7 @@ const briefSchema = z.object({
   acquis: z
     .string()
     .describe(
-      "One short French sentence naming only what is solidly acquired (objectives at 80 % or more measured by at least 2 questions, errors made by almost no one), so the teacher can skip it. An objective measured by a single question is never « solid »: say « probablement acquis (une seule question) » if it is at 80 % or more. If nothing is, say « Rien de solide pour l'instant. » No advice here: advice goes in reprendre.",
+      "One short sentence in the teacher's language naming only what is solidly acquired (objectives at 80 % or more measured by at least 2 questions, errors made by almost no one), so the teacher can skip it. An objective measured by a single question is never « solid »: say it is probably acquired (single question) if it is at 80 % or more. If nothing is, say that nothing is solid yet. No advice here: advice goes in reprendre.",
     ),
 });
 
@@ -56,7 +56,7 @@ export function briefDue(s: { status: string; due_at: string | null; brief_stage
  * at the "exercises" stage, what the practice fixed. Slide text grounds the
  * suggested activity.
  */
-export async function writeBrief(admin: Client, sessionId: string, stage: BriefStage, { force = false } = {}) {
+export async function writeBrief(admin: Client, sessionId: string, stage: BriefStage, { force = false, teacherLanguage }: { force?: boolean; teacherLanguage?: string } = {}) {
   const claimedAt = new Date().toISOString();
   const cutoff = new Date(Date.now() - CLAIM_MINUTES * 60_000).toISOString();
   let claim = admin.from("sessions").update({ brief_claimed_at: claimedAt }).eq("id", sessionId);
@@ -136,10 +136,11 @@ export async function writeBrief(admin: Client, sessionId: string, stage: BriefS
       .slice(0, 14_000);
 
     const language = (s.settings as { language?: string } | null)?.language ?? "fr";
+    const tl = teacherLanguage ?? (s.settings as { teacher_language?: string } | null)?.teacher_language ?? "fr";
     const grade = s.section?.course?.grade_level;
     const { data, usage } = await generateObject({
       model: MODELS.design,
-      system: `You advise a middle-school Humanities teacher (${grade ? `grade ${grade}` : "grades 6–8"}) on how to open the next class, from the results of today's exit ticket${stage === "exercises" ? " and of the targeted practice that followed" : ""}. Be concrete and brief. Choose at most 2 points: the frequent errors${stage === "exercises" ? " that the practice did not fix" : ""}, in order of how many students they affect. Each activity takes 5 minutes, uses the lesson's own slides (cite slide numbers from the text given), and makes students reason, not just listen. Do not invent facts beyond the slides. If almost everyone succeeded, say so and suggest a short consolidation instead. Write in French; questions put to students in ${languageForPrompt(language)}.`,
+      system: `You advise a middle-school Humanities teacher (${grade ? `grade ${grade}` : "grades 6–8"}) on how to open the next class, from the results of today's exit ticket${stage === "exercises" ? " and of the targeted practice that followed" : ""}. Be concrete and brief. Choose at most 2 points: the frequent errors${stage === "exercises" ? " that the practice did not fix" : ""}, in order of how many students they affect. Each activity takes 5 minutes, uses the lesson's own slides (cite slide numbers from the text given), and makes students reason, not just listen. Do not invent facts beyond the slides. If almost everyone succeeded, say so and suggest a short consolidation instead. Write in ${languageForPrompt(tl)}; questions put to students in ${languageForPrompt(language)}.`,
       content: [{ type: "text", text: `${lines.join("\n")}\n\nSlides of the lesson:\n${slideText}` }],
       schema: briefSchema,
       maxTokens: 2_000,

@@ -2,6 +2,6 @@
 
 import { Button } from "@/components/ui";
 
-export function PrintButton() {
-  return <Button onClick={() => window.print()}>Imprimer</Button>;
+export function PrintButton({ label }: { label: string }) {
+  return <Button onClick={() => window.print()}>{label}</Button>;
 }

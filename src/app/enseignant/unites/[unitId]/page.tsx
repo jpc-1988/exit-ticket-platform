@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Breadcrumb, Button, Card } from "@/components/ui";
 import { meaningfulText, previewLine } from "@/lib/materials/text";
+import type { TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
 import { deleteMaterial, saveSlideTranscript } from "./actions";
 import { UnderstandingCheck } from "./understanding-check";
@@ -9,18 +10,12 @@ import { DeckUploader, DocumentUploader } from "./uploader";
 // Reading a 100-page deck (10 chunks) can take a while.
 export const maxDuration = 300;
 
-const KIND_LABELS = {
-  slides: "Diaporama",
-  reading: "Lecture / source",
-  worksheet: "Exemple d'exercice",
-  rubric: "Grille d'évaluation",
-  transcript: "Transcription",
-  other: "Autre",
-} as const;
 
 export default async function UnitPage({ params }: { params: Promise<{ unitId: string }> }) {
   const { unitId } = await params;
-  const { supabase, user } = await requireTeacher();
+  const { supabase, user, t: all, lang } = await requireTeacher();
+  const t = all.unit;
+  const KIND_LABELS = { slides: t.deck, ...all.documents.kinds } as Record<string, string>;
 
   const { data: unit } = await supabase
     .from("units")
@@ -46,7 +41,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
       <div>
         <Breadcrumb
           items={[
-            { href: "/enseignant", label: "Mes niveaux" },
+            { href: "/enseignant", label: all.nav.myLevels },
             { href: `/enseignant/cours/${unit.course.id}`, label: unit.course.name },
             { label: unit.title },
           ]}
@@ -54,49 +49,41 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
         <h1 className="text-2xl font-semibold">{unit.title}</h1>
       </div>
 
-      <Card title="Diaporama de l'unité">
-        <p className="mb-4 text-sm text-neutral-600">
-          Déposez la version <strong>PDF</strong> (Google Slides : Fichier → Télécharger → PDF) : c&apos;est elle
-          que l&apos;IA regarde, images comprises. Ajoutez aussi le <strong>.pptx</strong> si vous voulez que les
-          notes de l&apos;orateur et les liens vidéo soient pris en compte. Aucune limite de taille : le PDF
-          est découpé par paquets de 10 pages avant l&apos;envoi, et le .pptx est lu sur votre ordinateur
-          (seul son texte est envoyé).
-        </p>
+      <Card title={t.deckTitle}>
+        <p className="mb-4 text-sm text-neutral-600">{t.deckHelp}</p>
         {decks.length > 0 && (
           <ul className="mb-4 divide-y divide-neutral-100 text-sm">
             {decks.map((d) => (
-              <MaterialRow key={d.id} id={d.id} unitId={unit.id} title={d.title} detail={deckDetail(d.metadata)} />
+              <MaterialRow key={d.id} id={d.id} unitId={unit.id} title={d.title} detail={deckDetail(d.metadata, all)} removeLabel={all.common.remove} />
             ))}
           </ul>
         )}
         {!hasPdf && hasPptx && (
           <p className="mb-4 text-sm text-amber-800">
-            Sans PDF, l&apos;IA ne voit que le texte des diapositives, pas les images, cartes ou documents.
+            {t.noPdf}
           </p>
         )}
         <DeckUploader
           unitId={unit.id}
           teacherId={user.id}
-          label={decks.length ? "Remplacer ou compléter (PDF / PPTX)" : "Déposer le diaporama (PDF / PPTX)"}
+          label={decks.length ? t.replaceDeck : t.uploadDeck}
+          lang={lang}
         />
       </Card>
 
-      <Card title="Documents complémentaires">
-        <p className="mb-4 text-sm text-neutral-600">
-          Lectures, sources, anciennes fiches d&apos;exercices (l&apos;IA s&apos;inspirera de leur style), grilles
-          d&apos;évaluation. PDF, Word, PowerPoint ou texte, 50 Mo maximum par fichier. L&apos;IA ne les utilise que
-          pour les quiz où vous les cochez.
-        </p>
+      <Card title={t.documents}>
+        <p className="mb-4 text-sm text-neutral-600">{t.documentsHelp}</p>
         {documents.length > 0 && (
           <ul className="mb-4 divide-y divide-neutral-100 text-sm">
             {documents.map((d) => (
-              <MaterialRow key={d.id} id={d.id} unitId={unit.id} title={d.title} detail={KIND_LABELS[d.kind]} />
+              <MaterialRow key={d.id} id={d.id} unitId={unit.id} title={d.title} detail={KIND_LABELS[d.kind]} removeLabel={all.common.remove} />
             ))}
           </ul>
         )}
         <DocumentUploader
           unitId={unit.id}
           teacherId={user.id}
+          lang={lang}
           kinds={[
             { value: "reading", label: KIND_LABELS.reading },
             { value: "worksheet", label: KIND_LABELS.worksheet },
@@ -107,31 +94,24 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
       </Card>
 
       {slides.length > 0 && (
-        <Card title="Ce que l'IA comprend de vos diapositives">
-          <p className="mb-4 text-sm text-neutral-600">
-            Choisissez quelques diapositives : l&apos;IA décrit ce qu&apos;elle en retient, images comprises. Utile
-            pour vérifier qu&apos;elle lit bien vos cartes et documents avant de lui confier un quiz.
-          </p>
-          <UnderstandingCheck unitId={unit.id} slideCount={slides.length} />
+        <Card title={t.understandingTitle}>
+          <p className="mb-4 text-sm text-neutral-600">{t.understandingHelp}</p>
+          <UnderstandingCheck unitId={unit.id} slideCount={slides.length} lang={lang} />
         </Card>
       )}
 
       {slides.length > 0 && (
         <Card
-          title={`Diapositives (${slides.length})`}
+          title={t.slidesTitle(slides.length)}
           action={
             videoSlides.length > 0 && (
               <span className={`text-sm ${missingTranscripts ? "text-amber-800" : "text-neutral-500"}`}>
-                {videoSlides.length} avec vidéo
-                {missingTranscripts ? ` · ${missingTranscripts} sans transcription` : " · transcriptions complètes"}
+                {t.videoSummary(videoSlides.length, missingTranscripts)}
               </span>
             )
           }
         >
-          <p className="mb-4 text-sm text-neutral-600">
-            Pour une vidéo YouTube : sous la vidéo, « … » → « Afficher la transcription », copiez le texte et
-            collez-le ici. Sans transcription, l&apos;IA ne pose pas de question sur le contenu de la vidéo.
-          </p>
+          <p className="mb-4 text-sm text-neutral-600">{t.transcriptHelp}</p>
           <ol className="divide-y divide-neutral-100">
             {slides.map((s) => (
               <li key={s.id} className="py-3">
@@ -139,17 +119,17 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
                   <span className="w-8 shrink-0 text-right tabular-nums tracking-wide text-sm text-neutral-400">{s.number}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">
-                      {previewLine(s.text) || <em className="font-normal text-neutral-400">(pas de texte : l&apos;IA lira l&apos;image)</em>}
+                      {previewLine(s.text) || <em className="font-normal text-neutral-400">{t.noText}</em>}
                     </p>
-                    {s.notes && <p className="mt-0.5 truncate text-xs text-neutral-500">Notes : {s.notes}</p>}
+                    {s.notes && <p className="mt-0.5 truncate text-xs text-neutral-500">{t.notes} {s.notes}</p>}
                     {(meaningfulText(s.text) || s.notes) && (
                       <details className="mt-1">
-                        <summary className="cursor-pointer text-xs text-neutral-500 hover:text-neutral-800">Voir le texte lu</summary>
+                        <summary className="cursor-pointer text-xs text-neutral-500 hover:text-neutral-800">{t.seeText}</summary>
                         <div className="mt-2 space-y-2 rounded-lg bg-neutral-50 p-3 text-xs whitespace-pre-line text-neutral-700">
                           {meaningfulText(s.text) && <p>{meaningfulText(s.text)}</p>}
                           {s.notes && (
                             <p>
-                              <span className="font-medium">Notes : </span>
+                              <span className="font-medium">{t.notes} </span>
                               {s.notes}
                             </p>
                           )}
@@ -164,7 +144,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
                     {(s.video_urls.length > 0 || s.video_transcript) && (
                       <details className="mt-2">
                         <summary className="cursor-pointer text-xs font-medium text-neutral-700">
-                          {s.video_transcript ? "Transcription enregistrée — modifier" : "Coller la transcription"}
+                          {s.video_transcript ? t.transcriptSaved : t.pasteTranscript}
                         </summary>
                         <form action={saveSlideTranscript.bind(null, s.id, unit.id)} className="mt-2 flex flex-col gap-2">
                           <textarea
@@ -172,11 +152,11 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
                             rows={5}
                             defaultValue={s.video_transcript ?? ""}
                             className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                            placeholder="Texte de la vidéo, ou une phrase qui la résume si elle est surtout visuelle."
+                            placeholder={t.transcriptPlaceholder}
                           />
                           <div>
                             <Button type="submit" variant="secondary" className="text-sm">
-                              Enregistrer
+                              {all.common.save}
                             </Button>
                           </div>
                         </form>
@@ -193,7 +173,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
   );
 }
 
-function MaterialRow({ id, unitId, title, detail }: { id: string; unitId: string; title: string; detail: string }) {
+function MaterialRow({ id, unitId, title, detail, removeLabel }: { id: string; unitId: string; title: string; detail: string; removeLabel: string }) {
   return (
     <li className="flex items-center justify-between gap-4 py-2">
       <span className="min-w-0">
@@ -202,7 +182,7 @@ function MaterialRow({ id, unitId, title, detail }: { id: string; unitId: string
       </span>
       <form action={deleteMaterial.bind(null, id, unitId)}>
         <Button variant="link" type="submit">
-          Retirer
+          {removeLabel}
         </Button>
       </form>
     </li>
@@ -215,8 +195,8 @@ function fmt(metadata: unknown) {
   return (metadata as Meta)?.format;
 }
 
-function deckDetail(metadata: unknown) {
+function deckDetail(metadata: unknown, t: TeacherDict) {
   const m = metadata as Meta;
-  const parts = [m?.format?.toUpperCase(), m?.page_count && `${m.page_count} diapositives`, m?.size && `${(m.size / 1024 / 1024).toFixed(1)} Mo`];
-  return parts.filter(Boolean).join(" · ");
+  const parts = [m?.format?.toUpperCase(), m?.page_count && t.common.slides(m.page_count), m?.size && t.unit.megabytes((m.size / 1024 / 1024).toFixed(1))];
+  return parts.filter(Boolean).join(", ");
 }
