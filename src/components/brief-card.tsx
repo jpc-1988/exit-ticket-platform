@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Brief } from "@/lib/brief";
+import { AutoRefreshWait } from "./auto-refresh-wait";
 import { BriefRewriteButton } from "./brief-rewrite-button";
 
 /**
@@ -78,7 +79,7 @@ export function BriefCard({
           <BriefRewriteButton sessionId={sessionId} />
         </div>
       ) : writing ? (
-        <p className="text-sm text-neutral-600">Rédaction en cours (quelques secondes) : rechargez la page.</p>
+        <AutoRefreshWait label="Rédaction en cours…" />
       ) : (
         <BriefRewriteButton sessionId={sessionId} label="Rédiger maintenant" />
       )}

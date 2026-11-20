@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Breadcrumb, Card } from "@/components/ui";
 import { loadEvidence, type FollowUpSummary, type RecheckLine, type StepLine } from "@/lib/follow-up";
 import { requireTeacher } from "@/lib/teacher";
+import { AutoRefreshWait } from "@/components/auto-refresh-wait";
 import { PrintButton, SummaryButton } from "./buttons";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ export default async function StudentReviewPage({ params }: { params: Promise<{ 
     supabase.from("quiz_results").select("tier, tier_override").eq("session_id", sessionId).eq("student_id", studentId).maybeSingle(),
     supabase
       .from("flags")
-      .select("id, details, resolved_at")
+      .select("id, details, resolved_at, created_at")
       .eq("kind", "recheck_failed")
       .eq("session_id", sessionId)
       .eq("student_id", studentId)
@@ -43,6 +44,8 @@ export default async function StudentReviewPage({ params }: { params: Promise<{ 
   const name = `${student.first_name}${student.last_initial ? ` ${student.last_initial}.` : ""}`;
   const date = new Date(session.created_at).toLocaleDateString("fr-FR", { dateStyle: "long", timeZone: "America/New_York" });
   const summary = flag?.details as FollowUpSummary | null | undefined;
+  // Written in after() right after the second failed re-check: wait for it rather than offer a button.
+  const flagIsRecent = Boolean(flag && Date.parse(flag.created_at) > requestTime() - 90_000);
   const tier = result ? (result.tier_override ?? result.tier) : null;
   const status = evidence.assignment
     ? flag
@@ -110,8 +113,14 @@ export default async function StudentReviewPage({ params }: { params: Promise<{ 
             </div>
           ) : (
             <div className="text-sm text-neutral-600">
-              <p>Le résumé n&apos;est pas encore prêt.</p>
-              <SummaryButton flagId={flag.id} label="Rédiger le résumé maintenant" />
+              {flagIsRecent ? (
+                <AutoRefreshWait label="Rédaction du résumé en cours…" maxSeconds={60} />
+              ) : (
+                <>
+                  <p>Le résumé n&apos;est pas encore prêt.</p>
+                  <SummaryButton flagId={flag.id} label="Rédiger le résumé maintenant" />
+                </>
+              )}
             </div>
           )}
         </Card>
@@ -216,3 +225,8 @@ function Mark({ ok, half }: { ok: boolean; half?: boolean }) {
 }
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace(".", ","));
+
+/** Request time, kept out of the component body. */
+function requestTime() {
+  return Date.now();
+}
