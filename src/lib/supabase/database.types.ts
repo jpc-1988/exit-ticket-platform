@@ -918,16 +918,19 @@ export type Database = {
           created_at: string
           display_name: string
           id: string
+          language: string
         }
         Insert: {
           created_at?: string
           display_name?: string
           id: string
+          language?: string
         }
         Update: {
           created_at?: string
           display_name?: string
           id?: string
+          language?: string
         }
         Relationships: []
       }

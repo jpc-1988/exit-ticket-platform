@@ -77,7 +77,19 @@ export function BriefCard({
               </ul>
             </div>
           )}
-          <BriefRewriteButton sessionId={sessionId} />
+          <div className="flex flex-wrap items-center gap-4">
+            {brief.reprendre.length > 0 && (
+              <a
+                href={`/projection/${sessionId}/ouverture`}
+                target="_blank"
+                rel="noopener"
+                className="rounded-xl bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800"
+              >
+                Projeter ou télécharger en PDF
+              </a>
+            )}
+            <BriefRewriteButton sessionId={sessionId} />
+          </div>
         </div>
       ) : writing ? (
         <AutoRefreshWait label="Rédaction en cours…" />

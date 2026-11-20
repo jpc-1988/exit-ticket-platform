@@ -20,6 +20,9 @@ const briefSchema = z.object({
         why: z.string().describe("Why students get it wrong, with the figures given (French, 1–2 sentences)."),
         slides: z.array(z.number().int()).describe("Slide numbers to go back to."),
         activity: z.string().describe("A 5-minute opening activity for the next class, concrete, using those slides (French; any question put to students in their working language)."),
+        student_prompt: z
+          .string()
+          .describe("What to project for the students during that activity: the question or task itself, addressed to them, in their working language, one or two short sentences. No teacher instructions, no answer."),
       }),
     )
     .describe("1 or 2 points, most important first. Only what is frequent and not fixed by the practice."),
