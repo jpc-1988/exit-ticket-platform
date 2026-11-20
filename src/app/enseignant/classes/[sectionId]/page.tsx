@@ -11,7 +11,8 @@ import { briefDue, writeBrief, type Brief } from "@/lib/brief";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { studentsToSee } from "@/lib/to-see";
 import { classHistory, reviewCandidates, type StudentHistory } from "@/lib/review";
-import { PrepareQuizForm } from "./prepare-quiz-form";
+import { PrepareQuizForm, type QuizDraft } from "./prepare-quiz-form";
+import { RemoveQuizButton } from "./remove-quiz-button";
 import { RosterImportForm } from "./roster-import-form";
 
 // Quiz generation (two model passes + checks) runs in this route's Server Action.
@@ -118,6 +119,34 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     count: c.count,
     date: new Date(c.session_date).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "America/New_York" }),
   }));
+
+  // A preparation that failed in the last 24 h: its choices are restored in the form.
+  const { data: lastPrep } = await supabase
+    .from("sessions")
+    .select("status, created_at, unit_id, slide_from, slide_to, voice_note, settings")
+    .eq("section_id", section.id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  type Snap = { minutes?: number; item_count?: number; short_items?: number; language?: string; difficulty?: string; document_ids?: string[]; review?: { count: number; targets: { session_id: string; error_key: string }[] } | null };
+  const snap = (lastPrep?.settings ?? {}) as Snap;
+  const draft: QuizDraft | null =
+    lastPrep?.status === "failed" && Date.parse(lastPrep.created_at) > nowMs - 24 * 3_600_000
+      ? {
+          unitId: lastPrep.unit_id,
+          from: lastPrep.slide_from,
+          to: lastPrep.slide_to,
+          note: lastPrep.voice_note ?? "",
+          documentIds: snap.document_ids ?? [],
+          minutes: snap.minutes ?? section.quiz_minutes,
+          items: snap.item_count ?? section.quiz_items,
+          short: snap.short_items ?? section.short_items,
+          language: snap.language ?? section.language,
+          difficulty: (snap.difficulty ?? section.difficulty) as QuizDraft["difficulty"],
+          reviewCount: snap.review?.count ?? 0,
+          reviewIds: (snap.review?.targets ?? []).map((t) => `${t.session_id}|${encodeURIComponent(t.error_key)}`),
+        }
+      : null;
 
   const units = [...section.course.units]
     .sort((a, b) => a.position - b.position)
@@ -280,6 +309,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
             }}
             units={units}
             reviewOptions={reviewOpts}
+            draft={draft}
             defaultUnitId={defaultUnit.id}
             defaultFrom={section.current_unit_id === defaultUnit.id ? section.last_slide_covered + 1 : 1}
           />
@@ -291,14 +321,17 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
         {sessions.length > 0 && (
           <ul className="mt-6 divide-y divide-neutral-100 border-t border-neutral-100 text-sm">
             {sessions.map((q) => (
-              <li key={q.id}>
-                <Link href={`/enseignant/sessions/${q.id}`} className="flex items-center justify-between gap-4 py-2 hover:text-neutral-600">
+              <li key={q.id} className="flex items-center gap-4">
+                <Link href={`/enseignant/sessions/${q.id}`} className="flex flex-1 items-center justify-between gap-4 py-2 hover:text-neutral-600">
                   <span>
                     {new Date(q.created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "America/New_York" })} ·{" "}
                     {q.unit?.title} · diapos {q.slide_from}–{q.slide_to}
                   </span>
                   <span className={q.status === "failed" ? "text-red-700" : "text-neutral-500"}>{STATUS_LABELS[q.status]}</span>
                 </Link>
+                <span className="min-w-16 shrink-0 text-right">
+                  {q.status !== "open" && <RemoveQuizButton sessionId={q.id} sectionId={section.id} withResults={q.status === "closed"} />}
+                </span>
               </li>
             ))}
           </ul>

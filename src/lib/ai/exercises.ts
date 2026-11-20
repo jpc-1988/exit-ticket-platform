@@ -67,6 +67,8 @@ Pedagogical brief — every exercise must:
 
 Step types: "explain" (a short text to read: worked example or key idea), "mcq" (4 options, one correct, per-option feedback), "short" (1–2 sentence answer, compared with a model answer), "order" (put 3–6 events or steps in order; give them in the correct order). Start with the intro, then 3–6 steps that go from guided to independent.
 
+MCQ options (steps and re-checks) are similar in length and detail: the right answer is never the longest or most precise one.
+
 Length: intro 80–150 words; each step's text under 80 words; each feedback and explanation one or two sentences.
 
 Tone: warm, encouraging, never judging; short sentences; vocabulary suited to the age group. All student-facing text in ${lang}; keep proper nouns as is.
@@ -253,7 +255,7 @@ async function review(
 ) {
   const ask = (maxTokens: number) => generateObject({
     model: MODELS.fast,
-    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate. Be strict on answer keys and facts. Write each problem in French, for the teacher, in one or two sentences: where (tour, étape), what is wrong, what would be right. At most 6 problems, the most serious first.`,
+    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; no right answer stands out by being longer or more detailed than the wrong ones; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate. Be strict on answer keys and facts. Write each problem in French, for the teacher, in one or two sentences: where (tour, étape), what is wrong, what would be right. At most 6 problems, the most serious first.`,
     content: [...blocks, { type: "text", text: `Exercises to review:\n${JSON.stringify(content)}` }],
     schema: verdictSchema,
     maxTokens,

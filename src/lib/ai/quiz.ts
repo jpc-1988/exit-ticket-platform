@@ -130,6 +130,8 @@ Multiple choice rules:
 
 Short-answer rules: the rubric says what full credit and half credit look like, so another grader would agree.
 
+Options of a multiple-choice question are similar in length and detail: the right answer must never be the longest or the most precise one (wrong options are just as specific).
+
 Length (keep the whole answer compact): question prompts under 40 words; options under 20 words; each misconception and error label one sentence; rubric fields one or two sentences each; explanations one or two sentences. Never repeat yourself.
 
 Languages:
@@ -148,7 +150,8 @@ For EACH item decide ok = true only if ALL of these hold:
 4. Clear, correct, age-appropriate ${lang}; no trick wording; no negative question.
 5. Not about a video without transcript, nor about classroom logistics.
 6. Independent: its answer is not given away, hinted at or presupposed by the wording of ANY other item in the list (e.g. one question names the right answer of another). When two items conflict this way, fail the later one.
-If not ok, state the precise problem in at most two sentences. For an ok item, give no problem. Be strict on 1, 2 and 6: an arguable distractor is a failure.`;
+7. Not guessable from form: the key is not noticeably longer or more detailed than the wrong options.
+If not ok, state the precise problem in at most two sentences. For an ok item, give no problem. Be strict on 1, 2, 6 and 7: an arguable distractor is a failure.`;
 }
 
 // ---------------------------------------------------------------- pipeline
@@ -321,8 +324,27 @@ export async function check(ctx: LessonContext, items: GeneratedItem[], usage: U
     maxTokens: Math.min(16_000, 2_000 + 600 * items.length),
   });
   usage.push(u);
-  // Any item the checker skipped counts as not verified.
-  return items.map((_, i) => data.verdicts.find((v) => v.index === i) ?? { index: i, ok: false, problem: "Not reviewed." });
+  // Any item the checker skipped counts as not verified; a key that stands out by its length fails in code.
+  return items.map((it, i) => {
+    const v = data.verdicts.find((x) => x.index === i) ?? { index: i, ok: false, problem: "Not reviewed." };
+    const cue = lengthCue(it.options ?? [], it.correct_option ?? null);
+    return cue && v.ok ? { index: i, ok: false, problem: cue } : v;
+  });
+}
+
+/**
+ * A right answer noticeably longer than every wrong one gives itself away.
+ * Deterministic, so the rule holds whatever the models do.
+ */
+export function lengthCue(options: string[], correct: number | null): string | null {
+  if (correct === null || options.length < 2 || !options[correct]) return null;
+  const key = options[correct].trim().length;
+  const others = options.filter((_, i) => i !== correct).map((o) => o.trim().length);
+  const longest = Math.max(...others);
+  if (key > longest * 1.2 && key - longest >= 12) {
+    return `The correct option (${key} characters) is noticeably longer than every wrong one (longest ${longest}): students can guess it from its length. Make the options similar in length.`;
+  }
+  return null;
 }
 
 export function isWellFormed(it: GeneratedItem, objectiveKeys: Set<string>) {

@@ -7,6 +7,22 @@ import { DocumentUploader } from "../../unites/[unitId]/uploader";
 import { DIFFICULTIES, estimatedMinutes, type ClassSettings } from "./class-settings-form";
 import { prepareQuiz, type PrepareState } from "./quiz-actions";
 
+/** Choices of a preparation that failed, restored so the teacher does not re-enter them. */
+export type QuizDraft = {
+  unitId: string;
+  from: number;
+  to: number;
+  note: string;
+  documentIds: string[];
+  minutes: number;
+  items: number;
+  short: number;
+  language: string;
+  difficulty: ClassSettings["difficulty"];
+  reviewCount: number;
+  reviewIds: string[];
+};
+
 export type ReviewOption = { id: string; short: string; label: string; count: number; date: string };
 
 type Unit = { id: string; title: string; slideCount: number; documents: { id: string; title: string; kind: string }[] };
@@ -29,8 +45,10 @@ export function PrepareQuizForm({
   defaultFrom,
   classSettings,
   reviewOptions,
+  draft,
 }: {
   reviewOptions: ReviewOption[];
+  draft?: QuizDraft | null;
   sectionId: string;
   teacherId: string;
   units: Unit[];
@@ -39,20 +57,23 @@ export function PrepareQuizForm({
   classSettings: ClassSettings;
 }) {
   const [state, action, pending] = useActionState<PrepareState, FormData>(prepareQuiz.bind(null, sectionId), {});
-  const [unitId, setUnitId] = useState(defaultUnitId);
-  const [docIds, setDocIds] = useState<string[]>([]);
-  const [minutes, setMinutes] = useState(classSettings.quizMinutes);
-  const [items, setItems] = useState(classSettings.quizItems);
-  const [short, setShort] = useState(classSettings.shortItems);
-  const [language, setLanguage] = useState(classSettings.language);
-  const [difficulty, setDifficulty] = useState(classSettings.difficulty);
-  const [reviewOn, setReviewOn] = useState(false);
-  const [reviewCount, setReviewCount] = useState(2);
+  const d = draft && units.some((u) => u.id === draft.unitId) ? draft : null;
+  const [unitId, setUnitId] = useState(d?.unitId ?? defaultUnitId);
+  const [docIds, setDocIds] = useState<string[]>(d?.documentIds ?? []);
+  const [minutes, setMinutes] = useState(d?.minutes ?? classSettings.quizMinutes);
+  const [items, setItems] = useState(d?.items ?? classSettings.quizItems);
+  const [short, setShort] = useState(d?.short ?? classSettings.shortItems);
+  const [language, setLanguage] = useState(d?.language ?? classSettings.language);
+  const [difficulty, setDifficulty] = useState(d?.difficulty ?? classSettings.difficulty);
+  const draftTicked = (d?.reviewIds ?? []).filter((id) => reviewOptions.some((o) => o.id === id));
+  const [reviewOn, setReviewOn] = useState(draftTicked.length > 0 && (d?.reviewCount ?? 0) > 0);
+  const [reviewCount, setReviewCount] = useState(d?.reviewCount || 2);
   // One question per error: no more errors ticked than questions asked (most frequent pre-ticked).
-  const [ticked, setTicked] = useState<string[]>(() => reviewOptions.slice(0, 2).map((o) => o.id));
+  const [ticked, setTicked] = useState<string[]>(() => (draftTicked.length ? draftTicked : reviewOptions.slice(0, 2).map((o) => o.id)));
   const reviewN = reviewOn ? Math.min(reviewCount, ticked.length) : 0;
   const unit = units.find((u) => u.id === unitId) ?? units[0];
-  const from = Math.min(defaultFrom, unit.slideCount);
+  const from = Math.min(d && d.unitId === unitId ? d.from : defaultFrom, unit.slideCount);
+  const to = Math.min(d && d.unitId === unitId ? d.to : from + 5, unit.slideCount);
   // Review questions are added to today's: they need their own time.
   const need = estimatedMinutes(items + reviewN, short);
   const changed =
@@ -77,6 +98,9 @@ export function PrepareQuizForm({
       }}
       className="flex flex-col gap-4"
     >
+      {d && (
+        <Notice tone="info">La dernière préparation a échoué : ses réglages sont repris ci-dessous. Relancez simplement « Préparer le quiz ».</Notice>
+      )}
       <label className="flex flex-col gap-1 text-sm font-medium text-neutral-800">
         Unité
         <select
@@ -104,7 +128,7 @@ export function PrepareQuizForm({
           type="number"
           min={1}
           max={unit.slideCount}
-          defaultValue={Math.min(from + 5, unit.slideCount)}
+          defaultValue={to}
           required
         />
       </div>
@@ -113,6 +137,7 @@ export function PrepareQuizForm({
         <textarea
           name="note"
           rows={2}
+          defaultValue={d?.note ?? ""}
           maxLength={2000}
           placeholder="ex. On n'a pas fini la 14, le débat sur la 12 a pris du temps."
           className="rounded-md border border-neutral-300 bg-white px-3 py-2 text-base font-normal"

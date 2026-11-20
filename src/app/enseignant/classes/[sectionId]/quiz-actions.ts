@@ -200,3 +200,15 @@ export async function deleteSession(sessionId: string, sectionId: string) {
   revalidatePath(`/enseignant/classes/${sectionId}`);
   redirect(`/enseignant/classes/${sectionId}`);
 }
+
+/** Delete a quiz from the class list, without leaving the page. An open quiz stays (students are on it). */
+export async function removeSession(sessionId: string, sectionId: string): Promise<{ ok: boolean; error?: string }> {
+  const { supabase } = await requireTeacher();
+  const { data: s } = await supabase.from("sessions").select("status").eq("id", sessionId).maybeSingle();
+  if (!s) return { ok: false, error: "Quiz introuvable." };
+  if (s.status === "open") return { ok: false, error: "Ce quiz est en cours : closez-le d'abord." };
+  const { error } = await supabase.from("sessions").delete().eq("id", sessionId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(`/enseignant/classes/${sectionId}`);
+  return { ok: true };
+}
