@@ -103,7 +103,7 @@ export async function generateReviewItems(
         maxTokens: itemBudget(refused.length),
       });
       usage.push(u2);
-      const fresh = again.data.items
+      const fresh = again.items
         .map((it) => ({ ...it, objective_key: REVIEW_OBJECTIVE, type: "mcq" as const, is_spaced_review: true, source_slides: [] }))
         .filter((it) => isWellFormed(it, keys) && targets[it.target])
         .slice(0, refused.length);
