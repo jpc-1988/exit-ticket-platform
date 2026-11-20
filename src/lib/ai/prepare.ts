@@ -288,11 +288,12 @@ For each item, a slot: its objective, its type, what exactly it checks ("focus")
 - slots spread across the objectives, in the order the quiz will ask them;
 - every slot checks something different, and no slot's wording could give away another's answer: the items are written separately from this plan;
 - error_keys use the catalogue's keys only.
-Be brief.`,
+Be brief: focus and answer in one short sentence each, error labels in one sentence.${prep.log.some((l) => l.startsWith("plan")) ? " A previous attempt was cut off for length: be terser still, at most 6 errors." : ""}`,
         },
       ],
       schema: stepSchema,
-      maxTokens: 6_000,
+      // ~450 tokens per slot plus objectives and catalogue; 6,000 was cut off at 14 items on 25 slides.
+      maxTokens: Math.min(16_000, 4_000 + 600 * opts.count),
       ...CALL,
     });
     prep.usage.push(usage);

@@ -114,6 +114,8 @@ Multiple choice rules:
 - each wrong option is a plausible misconception a ${grade} student might really hold, not a joke; record it in "misconceptions" for every wrong option, with the error_key of the catalogue error it reflects. Wrong options of different items that express the same wrong idea MUST share the same error_key: that is what lets students with the same error practise together;
 - options of similar length and form; no "all/none of the above"; no negative questions;
 - do not reuse the exact wording of a slide as the correct option.
+- when an item asks students to recognize a kind of statement (an explanation rather than a description, a cause, a good question), the wrong options are of the same kind with a flaw (an explanation with a wrong or irrelevant cause, a circular one…), never bare descriptions: the key must not be findable by its form;
+- each item stands alone: its wording gives no fact another item asks about (e.g. one prompt saying there was no market when another asks what replaced the market);
 - in a scenario, say « un élève », « une élève », « un camarade »: never a first name (it may be a classmate's).
 
 Short-answer rules: the rubric says what full credit and half credit look like, so another grader would agree.
@@ -138,7 +140,7 @@ For EACH item decide ok = true only if ALL of these hold:
 4. Clear, correct, age-appropriate ${lang}; no trick wording; no negative question.
 5. Not about a video without transcript, nor about classroom logistics.
 6. Independent: its answer is not given away, hinted at or presupposed by the wording of ANY other item in the list, options included (e.g. one question, or one of its wrong options, states the right answer of another). When two items conflict this way, fail the later one.
-7. Not guessable from form: the key is not noticeably longer or more detailed than the wrong options.
+7. Not guessable from form: the key is not noticeably longer or more detailed than the wrong options, and not the only option of its kind (e.g. the only one stating a cause when the question asks which statement is an explanation).
 If not ok, state the precise problem in at most two sentences. For an ok item, give no problem. Be strict on 1, 2, 6 and 7: an arguable distractor is a failure.`;
 }
 
