@@ -11,15 +11,40 @@ export function OpeningSlides({
   rtl,
   slides,
   labels,
+  fileName,
 }: {
   className: string;
   lang: string;
   rtl: boolean;
   slides: OpeningSlide[];
   /** Toolbar in the teacher's language (slide references come in the class language). */
-  labels: { fullscreen: string; pdf: string };
+  labels: { fullscreen: string; pdf: string; pptx: string };
+  /** File name without extension. */
+  fileName: string;
 }) {
   const [i, setI] = useState(0);
+  const [exporting, setExporting] = useState(false);
+
+  /** Same slides as a .pptx (16:9), built in the browser: the teacher can drop them into their own deck. */
+  async function downloadPptx() {
+    setExporting(true);
+    try {
+      const { default: PptxGenJS } = await import("pptxgenjs");
+      const pptx = new PptxGenJS();
+      pptx.layout = "LAYOUT_WIDE"; // 13.33 × 7.5 in
+      for (const s of slides) {
+        const slide = pptx.addSlide();
+        slide.background = { color: "FFFFFF" };
+        const base = { fontFace: "Lexend", rtlMode: rtl, lang, align: rtl ? ("right" as const) : ("left" as const) };
+        slide.addText(s.point, { ...base, x: 0.8, y: 0.5, w: 11.7, h: 0.8, fontSize: 20, bold: true, color: "1A4F60" });
+        slide.addText(s.prompt, { ...base, x: 0.8, y: 1.6, w: 11.7, h: 4.6, fontSize: 36, bold: true, color: "1D2B2E", valign: "middle", fit: "shrink" });
+        if (s.ref) slide.addText(s.ref, { ...base, x: 0.8, y: 6.5, w: 11.7, h: 0.5, fontSize: 14, color: "6C7B77" });
+      }
+      await pptx.writeFile({ fileName: `${fileName}.pptx` });
+    } finally {
+      setExporting(false);
+    }
+  }
   const go = (d: number) => setI((k) => Math.min(slides.length - 1, Math.max(0, k + d)));
 
   useEffect(() => {
@@ -56,6 +81,14 @@ export function OpeningSlides({
           </button>
           <button type="button" onClick={() => window.print()} className="rounded-lg bg-blue-700 px-3 py-1.5 font-medium text-white hover:bg-blue-800">
             {labels.pdf}
+          </button>
+          <button
+            type="button"
+            onClick={downloadPptx}
+            disabled={exporting}
+            className="rounded-lg bg-blue-700 px-3 py-1.5 font-medium text-white hover:bg-blue-800 disabled:opacity-60"
+          >
+            {exporting ? "…" : labels.pptx}
           </button>
         </span>
       </div>

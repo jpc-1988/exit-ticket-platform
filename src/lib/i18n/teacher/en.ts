@@ -67,7 +67,6 @@ export const en: TeacherDict = {
     grade: "Grade",
     create: "Create",
     language: "Working language",
-    languageHint: "Interface and AI-written analyses (errors, briefs, summaries). Students' quizzes stay in their class's language.",
   },
   level: {
     classes: "Classes",
@@ -122,6 +121,7 @@ export const en: TeacherDict = {
     pageTitle: "Class opening",
     fullscreen: "Full screen",
     pdf: "PDF",
+    pptx: "PowerPoint",
   },
   tiers: {
     passed: "Acquired",

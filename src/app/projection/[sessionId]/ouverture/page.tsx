@@ -41,7 +41,8 @@ export default async function OpeningPage({ params }: { params: Promise<{ sessio
       lang={lang}
       rtl={isRtl(lang)}
       slides={slides}
-      labels={{ fullscreen: t.opening.fullscreen, pdf: t.opening.pdf }}
+      labels={{ fullscreen: t.opening.fullscreen, pdf: t.opening.pdf, pptx: t.opening.pptx }}
+      fileName={`${t.opening.pageTitle} ${session.section.name}`}
     />
   );
 }

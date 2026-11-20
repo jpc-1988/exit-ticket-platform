@@ -67,7 +67,6 @@ export const fr = {
     grade: "Grade",
     create: "Créer",
     language: "Langue de travail",
-    languageHint: "Interface et analyses rédigées par l'IA (erreurs, bilans, résumés). Les quiz des élèves restent dans la langue de leur classe.",
   },
   level: {
     classes: "Classes",
@@ -122,6 +121,7 @@ export const fr = {
     pageTitle: "Ouverture du cours",
     fullscreen: "Plein écran",
     pdf: "PDF",
+    pptx: "PowerPoint",
   },
   tiers: {
     passed: "Acquis",

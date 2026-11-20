@@ -67,7 +67,6 @@ export const es: TeacherDict = {
     grade: "Curso",
     create: "Crear",
     language: "Idioma de trabajo",
-    languageHint: "Interfaz y análisis redactados por la IA (errores, balances, resúmenes). Los quiz de los alumnos siguen en el idioma de su clase.",
   },
   level: {
     classes: "Clases",
@@ -122,6 +121,7 @@ export const es: TeacherDict = {
     pageTitle: "Inicio de la clase",
     fullscreen: "Pantalla completa",
     pdf: "PDF",
+    pptx: "PowerPoint",
   },
   tiers: {
     passed: "Adquirido",

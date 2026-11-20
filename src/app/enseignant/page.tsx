@@ -41,7 +41,6 @@ export default async function TeacherHome() {
           </div>
         </form>
       </div>
-      <p className="-mt-3 max-w-2xl text-sm text-neutral-600">{t.home.languageHint}</p>
 
       <Card title={t.home.levels}>
         {courses && courses.length > 0 ? (
