@@ -23,54 +23,55 @@ export function BriefCard({
   quizLink?: { href: string; label: string };
 }) {
   return (
-    <section className="rounded-lg border border-blue-200 bg-blue-50/40 p-5">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-semibold">{title}</h2>
-        <span className="text-xs text-neutral-500">
-          {quizLink && (
-            <Link href={quizLink.href} className="mr-2 underline-offset-2 hover:underline">
-              {quizLink.label}
-            </Link>
-          )}
-          {brief ? (brief.stage === "exercises" ? "d'après le quiz et les exercices" : "d'après le quiz ; mis à jour après l'échéance des exercices") : ""}
-        </span>
+    <section className="rounded-2xl bg-white p-5 sm:p-6">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-lg font-semibold">{title}</h2>
+        {quizLink && (
+          <Link href={quizLink.href} className="text-sm font-medium text-blue-800 underline-offset-2 hover:underline">
+            {quizLink.label}
+          </Link>
+        )}
       </div>
+      {brief && (
+        <p className="mb-4 text-sm text-neutral-600">
+          {brief.stage === "exercises" ? "D'après le quiz et les exercices." : "D'après le quiz. Mis à jour quand l'échéance des exercices est passée."}
+        </p>
+      )}
       {brief ? (
-        <div className="flex flex-col gap-4 text-sm">
+        <div className="flex flex-col gap-5">
           {brief.reprendre.length > 0 && (
-            <div>
-              <h3 className="font-medium">À reprendre en début de cours</h3>
-              <ol className="mt-2 flex list-decimal flex-col gap-3 pl-5">
-                {brief.reprendre.map((r) => (
-                  <li key={r.point}>
-                    <p className="font-medium">
-                      {r.point}
-                      {r.slides.length > 0 && <span className="ml-2 font-normal text-neutral-500">diapo{r.slides.length > 1 ? "s" : ""} {r.slides.join(", ")}</span>}
-                    </p>
-                    <p className="text-neutral-700">{r.why}</p>
-                    <p className="mt-1">
-                      <span className="text-neutral-500">Activité (5 min) : </span>
+            <ol className="flex flex-col">
+              {brief.reprendre.map((r, i) => (
+                <li key={r.point} className={`grid grid-cols-[28px_1fr] gap-3 py-4 ${i > 0 ? "border-t border-neutral-200" : "pt-1"}`}>
+                  <span className="grid h-7 w-7 place-items-center rounded-full bg-blue-100 text-sm font-semibold text-blue-800">{i + 1}</span>
+                  <div>
+                    <p className="font-semibold">{r.point}</p>
+                    <p className="mt-1 text-[15px] leading-relaxed text-neutral-700">{r.why}</p>
+                    <p className="mt-2 rounded-xl bg-paper px-4 py-2.5 text-[15px] leading-relaxed">
+                      <span className="font-semibold text-blue-800">
+                        Activité, 5 min{r.slides.length > 0 && `, diapo${r.slides.length > 1 ? "s" : ""} ${r.slides.join(", ")}`}.
+                      </span>{" "}
                       {r.activity}
                     </p>
-                  </li>
-                ))}
-              </ol>
-            </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
           )}
-          <p>
-            <span className="font-medium">Acquis, inutile de refaire : </span>
+          <p className="text-[15px]">
+            <span className="font-semibold">Acquis, inutile de refaire : </span>
             {brief.acquis}
           </p>
           {toSee.length > 0 && (
             <div>
-              <h3 className="font-medium">Élèves à voir</h3>
-              <ul className="mt-1 flex flex-col gap-0.5">
+              <h3 className="font-semibold">Élèves à voir</h3>
+              <ul className="mt-2 flex flex-col">
                 {toSee.map((s) => (
-                  <li key={s.href + s.why}>
-                    <Link href={s.href} className="font-medium underline-offset-2 hover:underline">
+                  <li key={s.href + s.why} className="grid grid-cols-[110px_1fr] gap-3 border-t border-neutral-200 py-2 text-[15px]">
+                    <Link href={s.href} className="font-medium text-blue-800 underline-offset-2 hover:underline">
                       {s.name}
-                    </Link>{" "}
-                    <span className="text-neutral-600">· {s.why}</span>
+                    </Link>
+                    <span className="text-neutral-600">{s.why}</span>
                   </li>
                 ))}
               </ul>

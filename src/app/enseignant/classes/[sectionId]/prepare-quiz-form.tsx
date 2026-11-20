@@ -35,7 +35,7 @@ const KIND_LABELS: Record<string, string> = {
   other: "Document",
 };
 
-const selectClass = "rounded-md border border-neutral-300 bg-white px-3 py-2 text-base font-normal";
+const selectClass = "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base font-normal";
 
 export function PrepareQuizForm({
   sectionId,
@@ -140,11 +140,11 @@ export function PrepareQuizForm({
           defaultValue={d?.note ?? ""}
           maxLength={2000}
           placeholder="ex. On n'a pas fini la 14, le débat sur la 12 a pris du temps."
-          className="rounded-md border border-neutral-300 bg-white px-3 py-2 text-base font-normal"
+          className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base font-normal"
         />
       </label>
 
-      <details className="rounded-md border border-neutral-200 p-4">
+      <details className="rounded-xl bg-paper p-4">
         <summary className="cursor-pointer text-sm font-medium">
           Documents pour ce quiz
           <span className="ml-2 font-normal text-neutral-500">
@@ -194,7 +194,7 @@ export function PrepareQuizForm({
         </div>
       </details>
 
-      <details className="rounded-md border border-neutral-200 p-4" open={changed}>
+      <details className="rounded-xl bg-paper p-4" open={changed}>
         <summary className="cursor-pointer text-sm font-medium">
           Options de ce quiz
           <span className="ml-2 font-normal text-neutral-500">
@@ -243,7 +243,7 @@ export function PrepareQuizForm({
       </details>
 
       {reviewOptions.length > 0 && (
-        <details className="rounded-md border border-neutral-200 p-4" open={reviewOn}>
+        <details className="rounded-xl bg-paper p-4" open={reviewOn}>
           <summary className="cursor-pointer text-sm font-medium">
             Révision ciblée
             <span className="ml-2 font-normal text-neutral-500">

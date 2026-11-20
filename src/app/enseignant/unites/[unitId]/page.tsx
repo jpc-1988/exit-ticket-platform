@@ -42,7 +42,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
   const missingTranscripts = videoSlides.filter((s) => !s.video_transcript).length;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <div>
         <Breadcrumb
           items={[
@@ -136,7 +136,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
             {slides.map((s) => (
               <li key={s.id} className="py-3">
                 <div className="flex gap-3">
-                  <span className="w-8 shrink-0 text-right font-mono text-sm text-neutral-400">{s.number}</span>
+                  <span className="w-8 shrink-0 text-right tabular-nums tracking-wide text-sm text-neutral-400">{s.number}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">
                       {previewLine(s.text) || <em className="font-normal text-neutral-400">(pas de texte : l&apos;IA lira l&apos;image)</em>}
@@ -145,7 +145,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
                     {(meaningfulText(s.text) || s.notes) && (
                       <details className="mt-1">
                         <summary className="cursor-pointer text-xs text-neutral-500 hover:text-neutral-800">Voir le texte lu</summary>
-                        <div className="mt-2 space-y-2 rounded-md bg-neutral-50 p-3 text-xs whitespace-pre-line text-neutral-700">
+                        <div className="mt-2 space-y-2 rounded-lg bg-neutral-50 p-3 text-xs whitespace-pre-line text-neutral-700">
                           {meaningfulText(s.text) && <p>{meaningfulText(s.text)}</p>}
                           {s.notes && (
                             <p>
@@ -171,7 +171,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
                             name="transcript"
                             rows={5}
                             defaultValue={s.video_transcript ?? ""}
-                            className="rounded-md border border-neutral-300 px-3 py-2 text-sm"
+                            className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
                             placeholder="Texte de la vidéo, ou une phrase qui la résume si elle est surtout visuelle."
                           />
                           <div>

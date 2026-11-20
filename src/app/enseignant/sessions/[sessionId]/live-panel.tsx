@@ -61,7 +61,7 @@ export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string;
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-sm text-neutral-600">Code à afficher au tableau</p>
-          <p className="font-mono text-5xl font-semibold tracking-widest">{joinCode}</p>
+          <p className="tabular-nums tracking-wide text-5xl font-semibold tracking-widest">{joinCode}</p>
           <a href={`/projection/${sessionId}`} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm underline">
             Ouvrir l&apos;écran à projeter ↗
           </a>
@@ -104,7 +104,7 @@ export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string;
             {live.items.map((i) => {
               const rate = i.correct !== null && i.answered ? i.correct / i.answered : null;
               return (
-                <div key={i.id} className="rounded-md border border-neutral-200 p-2 text-center text-xs">
+                <div key={i.id} className="rounded-lg border border-neutral-200 p-2 text-center text-xs">
                   <p className="font-medium">Q{i.position}</p>
                   <p className={rate === null ? "text-neutral-500" : rate >= 0.8 ? "text-green-700" : rate >= 0.5 ? "text-amber-700" : "text-red-700"}>
                     {rate === null ? (i.type === "short" ? "rédaction" : "—") : `${Math.round(rate * 100)} %`}
@@ -123,7 +123,7 @@ export function LivePanel({ sessionId, initial, joinCode }: { sessionId: string;
         </p>
         <ul className="grid gap-1 text-sm sm:grid-cols-2">
           {live.students.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-2 rounded-md px-2 py-1 hover:bg-neutral-50">
+            <li key={s.id} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 hover:bg-neutral-50">
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"

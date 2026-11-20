@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Breadcrumb, Button, Card, DangerZone } from "@/components/ui";
+import { Breadcrumb, Button, DangerZone } from "@/components/ui";
 import { requireTeacher } from "@/lib/teacher";
 import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag } from "../../actions";
 import { ClassSettingsForm } from "./class-settings-form";
@@ -75,8 +75,6 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     return st ? `${st.first_name}${st.last_initial ? ` ${st.last_initial}.` : ""}` : "?";
   };
   const quizDate = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "America/New_York" });
-  const dueFmt = (iso: string) =>
-    new Date(iso).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" });
   const nowMs = nowTime();
   const toSee = (flags ?? []).map((f) => ({
     id: f.id,
@@ -160,6 +158,11 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const defaultUnit = units.find((u) => u.id === section.current_unit_id) ?? units[0];
   const sessions = [...section.sessions].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 10);
 
+  const lastDate = lastClosed ? new Date(lastClosed.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "America/New_York" }) : null;
+  const nextFrom = defaultUnit && section.current_unit_id === defaultUnit.id ? section.last_slide_covered + 1 : 1;
+  const hasFollowUp = toSee.length > 0 || notDone.length > 0 || (badExercises ?? []).length > 0;
+  const NOT_DONE_SHOWN = 5;
+
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -170,251 +173,301 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
             { label: section.name },
           ]}
         />
-        <div className="flex flex-wrap items-baseline justify-between gap-4">
-          <h1 className="text-2xl font-semibold">{section.name}</h1>
-          <p className="text-sm text-neutral-600">
-            Code de la classe : <span className="font-mono text-lg font-semibold text-neutral-900">{section.class_code}</span>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight">{section.name}</h1>
+            <p className="mt-1 text-neutral-600">
+              {section.course.name}. {students.length} élève{students.length > 1 ? "s" : ""}.{lastDate && ` Dernier quiz le ${lastDate}.`}
+            </p>
+          </div>
+          <p className="text-right text-sm text-neutral-600">
+            Code de la classe
+            <span className="block text-2xl font-semibold tracking-[0.14em] text-neutral-900">{section.class_code}</span>
           </p>
         </div>
       </div>
 
-      {lastClosed && (
-        <BriefCard
-          sessionId={lastClosed.id}
-          brief={lastClosed.brief as Brief | null}
-          writing={Boolean(briefWanted) || Boolean(lastClosed.brief_claimed_at && !lastClosed.brief)}
-          toSee={lastToSee}
-          title={`Prochain cours avec ${section.name}`}
-          quizLink={{
-            href: `/enseignant/sessions/${lastClosed.id}`,
-            label: `quiz du ${new Date(lastClosed.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "America/New_York" })}`,
-          }}
-        />
-      )}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <details className="group rounded-2xl bg-white open:pb-6" open={!section.sessions.length || Boolean(draft)}>
+            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-4 rounded-2xl bg-blue-700 px-6 py-5 text-white group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
+              <span>
+                <span className="block text-lg font-semibold">Quiz de fin de cours</span>
+                <span className="block text-[15px] text-white/85">
+                  {defaultUnit ? `Reprend à la diapo ${nextFrom} : ${defaultUnit.title}.` : "Déposez d'abord le diaporama d'une unité."}
+                </span>
+              </span>
+              <span className="rounded-xl bg-white px-5 py-2.5 font-semibold text-blue-800 group-open:hidden">Préparer le quiz</span>
+              <span className="hidden text-sm text-white/85 group-open:inline">Fermer</span>
+            </summary>
+            <div className="px-6 pt-6">
+              {defaultUnit ? (
+                <PrepareQuizForm
+                  sectionId={section.id}
+                  teacherId={user.id}
+                  classSettings={{
+                    language: section.language,
+                    passedThreshold: section.passed_threshold,
+                    fragileThreshold: section.fragile_threshold,
+                    quizMinutes: section.quiz_minutes,
+                    quizItems: section.quiz_items,
+                    shortItems: section.short_items,
+                    difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
+                  }}
+                  units={units}
+                  reviewOptions={reviewOpts}
+                  draft={draft}
+                  defaultUnitId={defaultUnit.id}
+                  defaultFrom={nextFrom}
+                />
+              ) : (
+                <p className="text-sm text-neutral-600">Déposez d&apos;abord le diaporama d&apos;une unité (page du niveau, puis l&apos;unité).</p>
+              )}
+            </div>
+          </details>
 
-      <details className="rounded-lg border border-neutral-200 bg-white p-5" open={!section.sessions.length}>
-        <summary className="cursor-pointer font-semibold">
-          Réglages de la classe
-          <span className="ml-3 text-xs font-normal text-neutral-500">
-            valeurs par défaut de chaque quiz, modifiables quiz par quiz
-          </span>
-        </summary>
-        <div className="mt-4">
-          <ClassSettingsForm
-            sectionId={section.id}
-            defaults={{
-              language: section.language,
-              passedThreshold: section.passed_threshold,
-              fragileThreshold: section.fragile_threshold,
-              quizMinutes: section.quiz_minutes,
-              quizItems: section.quiz_items,
-              shortItems: section.short_items,
-              difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
-            }}
-          />
-        </div>
-      </details>
-
-      {(toSee.length > 0 || notDone.length > 0 || (badExercises ?? []).length > 0) && (
-        <Card title="À suivre">
-          <div className="flex flex-col gap-5 text-sm">
-            {toSee.length > 0 && (
-              <div>
-                <h3 className="font-medium text-red-800">À revoir avec vous ({toSee.length})</h3>
-                <p className="text-xs text-neutral-500">Deux vérifications échouées après l&apos;exercice obligatoire.</p>
-                <ul className="mt-2 flex flex-col gap-1.5">
+          {hasFollowUp && (
+            <section className="rounded-2xl bg-white p-5 sm:p-6">
+              <h2 className="text-lg font-semibold">À suivre</h2>
+              <p className="text-sm text-neutral-600">Ce qui demande votre attention, le plus urgent d&apos;abord.</p>
+              {toSee.length > 0 && (
+                <FollowGroup title="À revoir avec vous" count={toSee.length} hint="Deux vérifications échouées après l'exercice obligatoire.">
                   {toSee.map((f) => (
-                    <li key={f.id} className="flex items-baseline justify-between gap-4">
-                      <span>
-                        {f.href ? (
-                          <Link href={f.href} className="font-medium underline-offset-2 hover:underline">
-                            {f.name}
+                    <Row
+                      key={f.id}
+                      who={f.href ? <Link href={f.href} className="font-medium text-blue-800 underline-offset-2 hover:underline">{f.name}</Link> : f.name}
+                      what={f.persistent ? `Idée qui revient : ${f.persistent}` : "Résumé en préparation."}
+                      end={
+                        <form action={resolveFlag.bind(null, f.id, section.id)}>
+                          <button type="submit" className="rounded-full bg-red-100 px-3 py-1 text-sm font-medium text-red-800 hover:bg-red-200">
+                            Vu avec l&apos;élève
+                          </button>
+                        </form>
+                      }
+                    />
+                  ))}
+                </FollowGroup>
+              )}
+              {notDone.length > 0 && (
+                <FollowGroup title="Exercice obligatoire pas fait" count={notDone.length}>
+                  {notDone.slice(0, NOT_DONE_SHOWN).map((a) => (
+                    <NotDoneRow key={a.id} a={a} />
+                  ))}
+                  {notDone.length > NOT_DONE_SHOWN && (
+                    <details className="group/more">
+                      <summary className="cursor-pointer list-none border-t border-neutral-200 py-2.5 text-sm font-medium text-blue-800 [&::-webkit-details-marker]:hidden">
+                        <span className="group-open/more:hidden">Voir les {notDone.length - NOT_DONE_SHOWN} autres</span>
+                        <span className="hidden group-open/more:inline">Masquer</span>
+                      </summary>
+                      {notDone.slice(NOT_DONE_SHOWN).map((a) => (
+                        <NotDoneRow key={a.id} a={a} />
+                      ))}
+                    </details>
+                  )}
+                </FollowGroup>
+              )}
+              {(badExercises ?? []).length > 0 && (
+                <FollowGroup title="Exercices signalés par le vérificateur" count={(badExercises ?? []).length}>
+                  {(badExercises ?? []).map((f) => (
+                    <Row
+                      key={f.id}
+                      who={null}
+                      what={
+                        f.session_id ? (
+                          <Link href={`/enseignant/sessions/${f.session_id}`} className="text-neutral-800 underline-offset-2 hover:underline">
+                            {f.note}
                           </Link>
                         ) : (
-                          <span className="font-medium">{f.name}</span>
-                        )}
-                        {f.persistent && <span className="text-neutral-600"> · {f.persistent}</span>}
+                          f.note
+                        )
+                      }
+                      end={
+                        <form action={resolveFlag.bind(null, f.id, section.id)}>
+                          <Button variant="link" type="submit">Traité</Button>
+                        </form>
+                      }
+                    />
+                  ))}
+                </FollowGroup>
+              )}
+            </section>
+          )}
+
+          {lastClosed && (
+            <BriefCard
+              sessionId={lastClosed.id}
+              brief={lastClosed.brief as Brief | null}
+              writing={Boolean(briefWanted) || Boolean(lastClosed.brief_claimed_at && !lastClosed.brief)}
+              toSee={lastToSee}
+              title="Pour ouvrir le prochain cours"
+              quizLink={{ href: `/enseignant/sessions/${lastClosed.id}`, label: `Quiz du ${lastDate}` }}
+            />
+          )}
+
+          {sessions.length > 0 && (
+            <section className="rounded-2xl bg-white p-5 sm:p-6">
+              <h2 className="mb-2 text-lg font-semibold">Quiz de la classe</h2>
+              <ul className="text-[15px]">
+                {sessions.map((q) => (
+                  <li key={q.id} className="flex items-center gap-4 border-t border-neutral-200 first:border-t-0">
+                    <Link href={`/enseignant/sessions/${q.id}`} className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 py-2.5 hover:text-blue-800">
+                      <span className="min-w-0">
+                        <span className="font-medium">
+                          {new Date(q.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "America/New_York" })}
+                        </span>
+                        <span className="text-neutral-600">
+                          {" "}
+                          {q.unit?.title}, diapos {q.slide_from} à {q.slide_to}
+                        </span>
                       </span>
-                      <form action={resolveFlag.bind(null, f.id, section.id)} className="shrink-0">
-                        <Button variant="link" type="submit">Vu avec l&apos;élève</Button>
-                      </form>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {notDone.length > 0 && (
-              <div>
-                <h3 className="font-medium">Exercice obligatoire pas fait ({notDone.length})</h3>
-                <ul className="mt-2 flex flex-col gap-1.5">
-                  {notDone.map((a) => (
-                    <li key={a.id} className="flex flex-wrap items-baseline gap-x-2">
-                      {a.href ? (
-                        <Link href={a.href} className="font-medium underline-offset-2 hover:underline">
-                          {a.name}
-                        </Link>
-                      ) : (
-                        <span className="font-medium">{a.name}</span>
-                      )}
-                      <span className="text-neutral-600">{a.started ? "commencé, pas fini" : "pas commencé"}</span>
-                      {a.late ? (
-                        <span className="rounded bg-red-50 px-1.5 text-xs text-red-800">en retard</span>
-                      ) : (
-                        a.due && <span className="text-xs text-neutral-500">pour {dueFmt(a.due)}</span>
-                      )}
-                      {a.quiz && <span className="text-xs text-neutral-400">quiz du {a.quiz}</span>}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {(badExercises ?? []).length > 0 && (
-              <div>
-                <h3 className="font-medium">Exercices signalés par le vérificateur</h3>
-                <ul className="mt-2 flex flex-col gap-1.5">
-                  {(badExercises ?? []).map((f) => (
-                    <li key={f.id} className="flex items-baseline justify-between gap-4">
-                      {f.session_id ? (
-                        <Link href={`/enseignant/sessions/${f.session_id}`} className="hover:underline">
-                          {f.note}
-                        </Link>
-                      ) : (
-                        <span>{f.note}</span>
-                      )}
-                      <form action={resolveFlag.bind(null, f.id, section.id)} className="shrink-0">
-                        <Button variant="link" type="submit">Traité</Button>
-                      </form>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        </Card>
-      )}
-
-      <Card title="Quiz de fin de cours">
-        {defaultUnit ? (
-          <PrepareQuizForm
-            sectionId={section.id}
-            teacherId={user.id}
-            classSettings={{
-              language: section.language,
-              passedThreshold: section.passed_threshold,
-              fragileThreshold: section.fragile_threshold,
-              quizMinutes: section.quiz_minutes,
-              quizItems: section.quiz_items,
-              shortItems: section.short_items,
-              difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
-            }}
-            units={units}
-            reviewOptions={reviewOpts}
-            draft={draft}
-            defaultUnitId={defaultUnit.id}
-            defaultFrom={section.current_unit_id === defaultUnit.id ? section.last_slide_covered + 1 : 1}
-          />
-        ) : (
-          <p className="text-sm text-neutral-600">
-            Déposez d&apos;abord le diaporama d&apos;une unité (page du cours → unité).
-          </p>
-        )}
-        {sessions.length > 0 && (
-          <ul className="mt-6 divide-y divide-neutral-100 border-t border-neutral-100 text-sm">
-            {sessions.map((q) => (
-              <li key={q.id} className="flex items-center gap-4">
-                <Link href={`/enseignant/sessions/${q.id}`} className="flex flex-1 items-center justify-between gap-4 py-2 hover:text-neutral-600">
-                  <span>
-                    {new Date(q.created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "America/New_York" })} ·{" "}
-                    {q.unit?.title} · diapos {q.slide_from}–{q.slide_to}
-                  </span>
-                  <span className={q.status === "failed" ? "text-red-700" : "text-neutral-500"}>{STATUS_LABELS[q.status]}</span>
-                </Link>
-                <span className="min-w-16 shrink-0 text-right">
-                  {q.status !== "open" && <RemoveQuizButton sessionId={q.id} sectionId={section.id} withResults={q.status === "closed"} />}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
-      <Card
-        title={`Élèves (${students.length})`}
-        action={
-          students.length > 0 && (
-            <Link
-              href={`/enseignant/classes/${section.id}/cartes`}
-              className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-neutral-50"
-            >
-              Imprimer les cartes
-            </Link>
-          )
-        }
-      >
-        {students.length > 0 ? (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-neutral-200 text-left text-neutral-500">
-                <th className="py-2 font-medium">Élève</th>
-                <th className="py-2 font-medium">Derniers quiz</th>
-                <th className="py-2 font-medium">Code personnel</th>
-                <th className="py-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-100">
-              {students.map((s) => (
-                <tr key={s.id}>
-                  <td className="py-2">
-                    <Link
-                      href={`/enseignant/classes/${section.id}/eleves/${s.id}`}
-                      className="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-900"
-                      title="Parcours de l'élève"
-                    >
-                      {s.first_name} {s.last_initial && `${s.last_initial}.`}
+                      <StatusTag status={q.status} />
                     </Link>
-                  </td>
-                  <td className="py-2">
-                    <Trend h={history.get(s.id)} />
-                  </td>
-                  <td className="py-2 font-mono">{s.login_code}</td>
-                  <td className="py-2">
-                    <div className="flex justify-end gap-4">
-                      <form action={regenerateStudentCode.bind(null, s.id, section.id)}>
-                        <Button variant="link" type="submit">
-                          Nouveau code
-                        </Button>
-                      </form>
-                      <form action={removeStudent.bind(null, s.id, section.id)}>
-                        <Button variant="link" type="submit">
-                          Retirer
-                        </Button>
-                      </form>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : null}
-        {students.length > 0 && (
-          <p className="mt-3 text-xs text-neutral-500">Cliquez sur un nom pour voir le parcours de l&apos;élève : tous ses quiz, ses exercices et ses erreurs.</p>
-        )}
-        {students.length > 0 ? null : (
-          <p className="text-sm text-neutral-600">Aucun élève. Collez votre liste ci-dessous.</p>
-        )}
-      </Card>
+                    <span className="min-w-16 shrink-0 text-right">
+                      {q.status !== "open" && <RemoveQuizButton sessionId={q.id} sectionId={section.id} withResults={q.status === "closed"} />}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
 
-      <Card title="Ajouter des élèves">
-        <RosterImportForm sectionId={section.id} />
-      </Card>
+        <aside className="flex flex-col gap-6">
+          <section className="rounded-2xl bg-white p-5">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-lg font-semibold">Élèves</h2>
+              {students.length > 0 && (
+                <Link href={`/enseignant/classes/${section.id}/cartes`} className="text-sm font-medium text-blue-800 underline-offset-2 hover:underline">
+                  Imprimer les cartes
+                </Link>
+              )}
+            </div>
+            {students.length > 0 ? (
+              <>
+                <p className="text-sm text-neutral-600">Les derniers quiz. Un nom ouvre tout le parcours.</p>
+                <ul className="mt-3">
+                  {students.map((s) => (
+                    <li key={s.id} className="border-t border-neutral-200 first:border-t-0">
+                      <Link href={`/enseignant/classes/${section.id}/eleves/${s.id}`} className="flex items-center justify-between gap-3 py-2 text-[15px] hover:text-blue-800">
+                        <span className="font-medium">
+                          {s.first_name} {s.last_initial && `${s.last_initial}.`}
+                        </span>
+                        <Trend h={history.get(s.id)} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="mt-1 text-sm text-neutral-600">Aucun élève pour l&apos;instant : ajoutez votre liste ci-dessous.</p>
+            )}
+          </section>
 
-      <DangerZone
-        label="Supprimer cette classe"
-        description="Supprime la classe, ses élèves et tous leurs résultats."
-        action={deleteSection.bind(null, section.id, section.course.id)}
-      />
+          <details className="rounded-2xl bg-white p-5" open={students.length === 0}>
+            <summary className="cursor-pointer font-semibold">Codes et liste des élèves</summary>
+            {students.length > 0 && (
+              <table className="mt-3 w-full text-sm">
+                <tbody>
+                  {students.map((s) => (
+                    <tr key={s.id} className="border-t border-neutral-200 first:border-t-0">
+                      <td className="py-1.5">
+                        {s.first_name} {s.last_initial && `${s.last_initial}.`}
+                      </td>
+                      <td className="py-1.5 tracking-wide tabular-nums">{s.login_code}</td>
+                      <td className="py-1.5">
+                        <div className="flex justify-end gap-3">
+                          <form action={regenerateStudentCode.bind(null, s.id, section.id)}>
+                            <Button variant="link" type="submit">Nouveau</Button>
+                          </form>
+                          <form action={removeStudent.bind(null, s.id, section.id)}>
+                            <Button variant="link" type="submit">Retirer</Button>
+                          </form>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <div className="mt-4 border-t border-neutral-200 pt-4">
+              <p className="mb-2 text-sm font-medium">Ajouter des élèves</p>
+              <RosterImportForm sectionId={section.id} />
+            </div>
+          </details>
+
+          <details className="rounded-2xl bg-white p-5" open={!section.sessions.length}>
+            <summary className="cursor-pointer font-semibold">Réglages de la classe</summary>
+            <p className="mt-1 text-sm text-neutral-600">Valeurs par défaut de chaque quiz, modifiables quiz par quiz.</p>
+            <div className="mt-4">
+              <ClassSettingsForm
+                sectionId={section.id}
+                defaults={{
+                  language: section.language,
+                  passedThreshold: section.passed_threshold,
+                  fragileThreshold: section.fragile_threshold,
+                  quizMinutes: section.quiz_minutes,
+                  quizItems: section.quiz_items,
+                  shortItems: section.short_items,
+                  difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
+                }}
+              />
+            </div>
+          </details>
+
+          <DangerZone
+            label="Supprimer cette classe"
+            description="Supprime la classe, ses élèves et tous leurs résultats."
+            action={deleteSection.bind(null, section.id, section.course.id)}
+          />
+        </aside>
+      </div>
     </div>
   );
+}
+
+function FollowGroup({ title, count, hint, children }: { title: string; count: number; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-5">
+      <h3 className="flex items-center gap-2 font-semibold">
+        {title}
+        <span className="rounded-full bg-neutral-100 px-2.5 text-sm font-medium text-neutral-600">{count}</span>
+      </h3>
+      {hint && <p className="text-sm text-neutral-500">{hint}</p>}
+      <div className="mt-2">{children}</div>
+    </div>
+  );
+}
+
+function Row({ who, what, end }: { who: React.ReactNode; what: React.ReactNode; end?: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-1 gap-x-4 gap-y-1 border-t border-neutral-200 py-2.5 text-[15px] sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:items-baseline">
+      <span className="font-medium">{who}</span>
+      <span className="text-neutral-600">{what}</span>
+      {end && <span className="sm:justify-self-end">{end}</span>}
+    </div>
+  );
+}
+
+function NotDoneRow({ a }: { a: { id: string; name: string; href: string | null; started: boolean; late: boolean; due: string | null; quiz: string | null } }) {
+  return (
+    <Row
+      who={a.href ? <Link href={a.href} className="text-blue-800 underline-offset-2 hover:underline">{a.name}</Link> : a.name}
+      what={`${a.started ? "Commencé, pas fini" : "Pas commencé"}.${a.quiz ? ` Quiz du ${a.quiz}.` : ""}${!a.late && a.due ? ` Pour ${dueFmt(a.due)}.` : ""}`}
+      end={a.late ? <span className="rounded-full bg-amber-100 px-3 py-0.5 text-sm font-medium text-amber-800">en retard</span> : undefined}
+    />
+  );
+}
+
+function StatusTag({ status }: { status: keyof typeof STATUS_LABELS }) {
+  const tone = {
+    draft: "text-neutral-500",
+    generating: "text-blue-800",
+    ready: "bg-blue-100 text-blue-800",
+    open: "bg-green-100 text-green-800",
+    closed: "text-neutral-500",
+    failed: "bg-red-100 text-red-800",
+  }[status];
+  return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-sm ${tone}`}>{STATUS_LABELS[status]}</span>;
 }
 
 /** Request time, kept out of the component body (lint: impure call in render). */
@@ -429,14 +482,18 @@ function Trend({ h }: { h: StudentHistory | undefined }) {
   if (!taken.length) return <span className="text-xs text-neutral-400">—</span>;
   const persistent = (h?.errors ?? []).filter((e) => e.status === "persistent").length;
   return (
-    <span className="flex items-center gap-2 text-xs text-neutral-600">
-      {last.length > 1 && <Sparkline values={last.map((q) => q.pct)} width={70} height={20} />}
-      <span>{Math.round(taken.at(-1)!.pct ?? 0)} %</span>
+    <span className="flex shrink-0 items-center gap-2 text-sm text-neutral-600">
       {persistent > 0 && (
-        <span className="rounded bg-red-50 px-1.5 text-red-800" title="Erreur toujours là après une question de révision">
-          {persistent} erreur{persistent > 1 ? "s" : ""} persistante{persistent > 1 ? "s" : ""}
+        <span className="rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-800" title="Erreur toujours là après une question de révision">
+          {persistent} persistante{persistent > 1 ? "s" : ""}
         </span>
       )}
+      {last.length > 1 && <Sparkline values={last.map((q) => q.pct)} width={56} height={18} />}
+      <span className="w-11 text-right tabular-nums">{Math.round(taken.at(-1)!.pct ?? 0)} %</span>
     </span>
   );
+}
+
+function dueFmt(iso: string) {
+  return new Date(iso).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" });
 }

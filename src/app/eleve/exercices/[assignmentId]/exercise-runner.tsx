@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Notice } from "@/components/ui";
+import { Notice } from "@/components/ui";
+import { Choice, Feedback, MainButton, Segments, withoutLead, type ChoiceState } from "@/components/student-ui";
 import type { ExerciseStep } from "@/lib/ai/exercises";
 import { studentDict } from "@/lib/i18n/student";
 import { finishOptional, saveProgress, submitRecheck, type RecheckResult } from "../actions";
@@ -94,36 +95,38 @@ export function ExerciseRunner({
     else setError(res.error);
   }
 
-  const progress = typeof phase === "number" ? `${phase + 1} / ${steps.length}` : null;
-
   if (phase === "done") {
     return (
-      <div className="flex flex-col gap-4">
-        <p className="text-xl font-semibold">{t.practiceDone}</p>
-        <Link href="/eleve" className="underline">{t.backHome}</Link>
+      <div className="my-auto flex flex-col items-center gap-3 py-16 text-center">
+        <span aria-hidden className="grid h-14 w-14 place-items-center rounded-full bg-green-100 text-2xl text-green-800">✓</span>
+        <p className="text-2xl font-semibold">{t.practiceDone}</p>
+        <Link href="/eleve" className="mt-4 font-medium text-blue-800 underline underline-offset-2">{t.backHome}</Link>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex items-baseline justify-between gap-4">
-        <h1 className="text-xl font-semibold">{title}</h1>
-        {progress && <span className="text-sm text-neutral-500">{progress}</span>}
-      </header>
+    <div className="flex flex-1 flex-col">
+      {typeof phase === "number" && (
+        <>
+          <Segments total={steps.length} current={phase} done={(k) => Boolean(answers[k]?.checked)} label={`${phase + 1} / ${steps.length}`} />
+          <p className="mt-3 text-sm text-neutral-500">{title}</p>
+        </>
+      )}
 
       {phase === "intro" && (
-        <section className="flex flex-col gap-5">
+        <section className="flex flex-1 flex-col">
+          <h1 className="text-[22px] leading-snug font-semibold sm:text-2xl">{title}</h1>
           {review.length > 0 && (
-            <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-4">
-              <p className="mb-2 text-sm font-semibold">{t.quizReview}</p>
-              <ul className="flex flex-col gap-3 text-sm">
+            <div className="mt-5 rounded-2xl bg-white p-5">
+              <p className="mb-3 font-semibold">{t.quizReview}</p>
+              <ul className="flex flex-col gap-4 text-[15px] leading-relaxed">
                 {review.map((r, i) => (
-                  <li key={i}>
-                    <p className="text-neutral-800">{r.prompt}</p>
+                  <li key={i} className={i > 0 ? "border-t border-neutral-200 pt-4" : ""}>
+                    <p className="text-neutral-700">{r.prompt}</p>
                     <p className="mt-1">
                       <span className="text-neutral-500">{t.rightAnswer} </span>
-                      <span className="font-medium">{r.answer}</span>
+                      <span className="font-medium text-green-800">{r.answer}</span>
                     </p>
                     {r.explanation && <p className="mt-1 text-neutral-600">{r.explanation}</p>}
                   </li>
@@ -131,10 +134,9 @@ export function ExerciseRunner({
               </ul>
             </div>
           )}
-          <p className="leading-relaxed whitespace-pre-line">{intro}</p>
-          <div>
-            <Button onClick={() => setPhase(0)}>{t.continue}</Button>
-          </div>
+          <p className="mt-5 text-[17px] leading-relaxed whitespace-pre-line">{intro}</p>
+          <div className="flex-1" />
+          <MainButton className="mt-8" onClick={() => setPhase(0)}>{t.continue}</MainButton>
         </section>
       )}
 
@@ -151,62 +153,51 @@ export function ExerciseRunner({
       )}
 
       {phase === "recheck" && (
-        <section className="flex flex-col gap-5">
+        <section className="flex flex-1 flex-col gap-5">
           <div>
-            <p className="font-semibold">{t.recheckTitle}</p>
-            <p className="text-sm text-neutral-600">{t.recheckIntro}</p>
+            <h1 className="text-[22px] font-semibold">{t.recheckTitle}</h1>
+            <p className="mt-1 text-neutral-600">{t.recheckIntro}</p>
           </div>
           {recheck.map((q, i) => (
-            <div key={i} className="rounded-lg border border-neutral-200 p-4">
-              <p className="font-medium">{i + 1}. {q.prompt}</p>
-              <ul className="mt-3 flex flex-col gap-2" role="radiogroup">
+            <div key={i} className="rounded-2xl bg-white p-4 sm:p-5">
+              <p className="text-[17px] leading-snug font-medium">{q.prompt}</p>
+              <div className="mt-3 flex flex-col gap-2.5" role="radiogroup" aria-label={q.prompt}>
                 {q.options.map((o, k) => {
                   const selected = rc[i] === k;
                   const key = result?.review[i]?.correct_option;
-                  const tone = result
-                    ? k === key
-                      ? "border-green-600 bg-green-50"
-                      : selected
-                        ? "border-red-400 bg-red-50"
-                        : "border-neutral-200"
-                    : selected
-                      ? "border-neutral-900 bg-neutral-900 text-white"
-                      : "border-neutral-300 hover:bg-neutral-50";
+                  const state: ChoiceState = result ? (k === key ? "right" : selected ? "wrong" : "dim") : selected ? "selected" : "idle";
                   return (
-                    <li key={k}>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        disabled={!!result}
-                        onClick={() => setRc((prev) => prev.map((c, j) => (j === i ? k : c)))}
-                        className={`w-full rounded-md border px-4 py-3 text-left ${tone}`}
-                      >
-                        {o}
-                      </button>
-                    </li>
+                    <Choice
+                      key={k}
+                      role="radio"
+                      aria-checked={selected}
+                      disabled={!!result}
+                      state={state}
+                      onClick={() => setRc((prev) => prev.map((c, j) => (j === i ? k : c)))}
+                    >
+                      {o}
+                    </Choice>
                   );
                 })}
-              </ul>
-              {result?.review[i]?.explanation && <p className="mt-3 text-sm text-neutral-700">{result.review[i].explanation}</p>}
+              </div>
+              {result?.review[i]?.explanation && <p className="mt-3 text-[15px] leading-relaxed text-neutral-700">{result.review[i].explanation}</p>}
             </div>
           ))}
           {error && <Notice tone="error">{error}</Notice>}
+          <div className="flex-1" />
           {!result ? (
-            <div>
-              <Button onClick={sendRecheck} disabled={busy}>{busy ? "…" : t.submitRecheck}</Button>
-            </div>
+            <MainButton onClick={sendRecheck} disabled={busy}>{busy ? "…" : t.submitRecheck}</MainButton>
           ) : (
-            <div className="flex flex-col gap-3">
-              <Notice tone={result.outcome === "passed" ? "success" : "info"}>
+            <div className="flex flex-col gap-4">
+              <Feedback tone={result.outcome === "passed" ? "right" : "neutral"}>
                 {result.outcome === "passed" ? t.recheckPassed : result.outcome === "next_round" ? t.recheckRound2 : t.recheckFailed}
-              </Notice>
+              </Feedback>
               {result.outcome === "next_round" ? (
-                <div>
-                  <Button onClick={() => router.refresh()}>{t.continue}</Button>
-                </div>
+                <MainButton onClick={() => router.refresh()}>{t.continue}</MainButton>
               ) : (
-                <Link href="/eleve" className="underline">{t.backHome}</Link>
+                <Link href="/eleve" className="flex h-14 items-center justify-center rounded-2xl bg-blue-700 text-lg font-semibold text-white hover:bg-blue-800">
+                  {t.backHome}
+                </Link>
               )}
             </div>
           )}
@@ -237,11 +228,10 @@ function Step({
 
   if (step.type === "explain") {
     return (
-      <section className="flex flex-col gap-5">
-        <p className="leading-relaxed whitespace-pre-line">{step.prompt}</p>
-        <div>
-          <Button onClick={onNext} disabled={busy}>{t.continue}</Button>
-        </div>
+      <section className="mt-4 flex flex-1 flex-col">
+        <p className="text-[17px] leading-relaxed whitespace-pre-line">{step.prompt}</p>
+        <div className="flex-1" />
+        <MainButton className="mt-8" onClick={onNext} disabled={busy}>{t.continue}</MainButton>
       </section>
     );
   }
@@ -250,48 +240,34 @@ function Step({
     step.type === "mcq" ? answer.choice !== undefined : step.type === "short" ? Boolean(answer.text?.trim()) : true;
   const orderRight = step.type === "order" && order.every((v, i) => v === i);
   const mcqRight = step.type === "mcq" && answer.choice === step.correct_option;
+  const right = step.type === "mcq" ? mcqRight : step.type === "order" ? orderRight : null;
+  const heading = right === null ? undefined : right ? t.wellDone : t.notQuite;
+  const optionFeedback = step.type === "mcq" && answer.choice !== undefined ? step.option_feedback?.[answer.choice] : undefined;
 
   return (
-    <section className="flex flex-col gap-5">
-      <p className="text-lg leading-snug font-medium whitespace-pre-line">{step.prompt}</p>
+    <section className="mt-2 flex flex-1 flex-col">
+      <h1 className="mb-6 text-[22px] leading-snug font-semibold whitespace-pre-line sm:text-2xl">{step.prompt}</h1>
 
       {step.type === "mcq" && (
-        <ul className="flex flex-col gap-2" role="radiogroup">
+        <div className="flex flex-col gap-3" role="radiogroup" aria-label={step.prompt}>
           {(step.options ?? []).map((o, k) => {
             const selected = answer.choice === k;
-            const tone = checked
-              ? k === step.correct_option
-                ? "border-green-600 bg-green-50"
-                : selected
-                  ? "border-red-400 bg-red-50"
-                  : "border-neutral-200 text-neutral-500"
-              : selected
-                ? "border-neutral-900 bg-neutral-900 text-white"
-                : "border-neutral-300 hover:bg-neutral-50";
+            const state: ChoiceState = checked ? (k === step.correct_option ? "right" : selected ? "wrong" : "dim") : selected ? "selected" : "idle";
             return (
-              <li key={k}>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  disabled={checked}
-                  onClick={() => onChange({ choice: k })}
-                  className={`w-full rounded-md border px-4 py-3 text-left ${tone}`}
-                >
-                  {o}
-                </button>
-              </li>
+              <Choice key={k} role="radio" aria-checked={selected} disabled={checked} state={state} onClick={() => onChange({ choice: k })}>
+                {o}
+              </Choice>
             );
           })}
-        </ul>
+        </div>
       )}
 
       {step.type === "short" && (
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className="flex flex-col gap-2 text-sm font-medium text-neutral-600">
           {t.yourAnswer}
           <textarea
-            className="rounded-md border border-neutral-300 px-3 py-2 text-base font-normal"
-            rows={4}
+            className="rounded-2xl border-[1.5px] border-neutral-200 bg-white px-4 py-3 text-[17px] leading-relaxed font-normal text-neutral-900 outline-none focus:border-blue-700 focus:ring-1 focus:ring-blue-700 disabled:bg-neutral-50"
+            rows={5}
             maxLength={2000}
             disabled={checked}
             value={answer.text ?? ""}
@@ -301,44 +277,34 @@ function Step({
       )}
 
       {step.type === "order" && (
-        <div className="flex flex-col gap-2">
-          {!checked && <p className="text-sm text-neutral-600">{t.orderInstructions}</p>}
-          <ol className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
+          {!checked && <p className="text-neutral-600">{t.orderInstructions}</p>}
+          <ol className="flex flex-col gap-2.5">
             {order.map((itemIndex, pos) => (
               <li
                 key={itemIndex}
-                className={`flex items-center gap-3 rounded-md border px-3 py-2 ${checked ? (itemIndex === pos ? "border-green-600 bg-green-50" : "border-red-400 bg-red-50") : "border-neutral-300"}`}
+                className={`flex items-center gap-3 rounded-2xl border-[1.5px] bg-white px-4 py-3 text-[17px] ${checked ? (itemIndex === pos ? "border-green-700 bg-green-50" : "border-amber-600 bg-amber-50") : "border-neutral-200"}`}
               >
-                <span className="w-5 text-sm text-neutral-500">{pos + 1}.</span>
-                <span className="flex-1">{items[itemIndex]}</span>
+                <span className="w-5 text-neutral-500 tabular-nums">{pos + 1}.</span>
+                <span className="flex-1 leading-snug">{items[itemIndex]}</span>
                 {!checked && (
-                  <span className="flex gap-1">
-                    <button
-                      type="button"
-                      aria-label="↑"
-                      disabled={pos === 0}
-                      className="rounded border border-neutral-300 px-2 disabled:opacity-30"
-                      onClick={() => {
-                        const o = [...order];
-                        [o[pos - 1], o[pos]] = [o[pos], o[pos - 1]];
-                        onChange({ order: o });
-                      }}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="↓"
-                      disabled={pos === order.length - 1}
-                      className="rounded border border-neutral-300 px-2 disabled:opacity-30"
-                      onClick={() => {
-                        const o = [...order];
-                        [o[pos + 1], o[pos]] = [o[pos], o[pos + 1]];
-                        onChange({ order: o });
-                      }}
-                    >
-                      ↓
-                    </button>
+                  <span className="flex gap-1.5">
+                    {([-1, 1] as const).map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        aria-label={d < 0 ? "↑" : "↓"}
+                        disabled={d < 0 ? pos === 0 : pos === order.length - 1}
+                        className="grid h-10 w-10 place-items-center rounded-xl border border-neutral-300 text-lg hover:bg-neutral-50 disabled:opacity-25"
+                        onClick={() => {
+                          const o = [...order];
+                          [o[pos + d], o[pos]] = [o[pos], o[pos + d]];
+                          onChange({ order: o });
+                        }}
+                      >
+                        {d < 0 ? "↑" : "↓"}
+                      </button>
+                    ))}
                   </span>
                 )}
               </li>
@@ -348,38 +314,31 @@ function Step({
       )}
 
       {checked && (
-        <div className="rounded-md border border-neutral-200 bg-neutral-50 p-4 text-sm">
-          {step.type === "mcq" && (
-            <p className="font-medium">{mcqRight ? t.wellDone : t.notQuite}</p>
-          )}
-          {step.type === "mcq" && answer.choice !== undefined && step.option_feedback?.[answer.choice] && (
-            <p className="mt-1">{step.option_feedback[answer.choice]}</p>
-          )}
-          {step.type === "order" && (
-            <>
-              <p className="font-medium">{orderRight ? t.wellDone : t.notQuite}</p>
-              {!orderRight && (
-                <p className="mt-1">
-                  {t.correctOrder} {items.join(" → ")}
-                </p>
-              )}
-            </>
-          )}
-          {step.type === "short" && step.model_answer && (
-            <p>
-              <span className="font-medium">{t.compareWithModel} </span>
-              {step.model_answer}
-            </p>
-          )}
-          {step.explanation && <p className="mt-2 text-neutral-700">{step.explanation}</p>}
+        <div className="mt-6">
+          <Feedback tone={right === null ? "neutral" : right ? "right" : "notyet"} title={heading}>
+            {optionFeedback && <p>{heading ? withoutLead(optionFeedback, heading) : optionFeedback}</p>}
+            {step.type === "order" && !orderRight && (
+              <p>
+                {t.correctOrder} {items.join(" → ")}
+              </p>
+            )}
+            {step.type === "short" && step.model_answer && (
+              <p>
+                <span className="font-semibold">{t.compareWithModel} </span>
+                {step.model_answer}
+              </p>
+            )}
+            {step.explanation && <p className={`text-neutral-700 ${optionFeedback || step.type !== "mcq" ? "mt-2" : ""}`}>{step.explanation}</p>}
+          </Feedback>
         </div>
       )}
 
-      <div>
+      <div className="flex-1" />
+      <div className="mt-8">
         {!checked ? (
-          <Button onClick={() => setChecked(true)} disabled={!canCheck}>{t.check}</Button>
+          <MainButton onClick={() => setChecked(true)} disabled={!canCheck}>{t.check}</MainButton>
         ) : (
-          <Button onClick={onNext} disabled={busy}>{busy ? "…" : t.continue}</Button>
+          <MainButton onClick={onNext} disabled={busy}>{busy ? "…" : t.continue}</MainButton>
         )}
       </div>
     </section>

@@ -119,11 +119,11 @@ export function ExercisesPanel({
 
       <ul className="flex flex-col gap-3">
         {sets.map((s) => (
-          <li key={s.id} className="rounded-md border border-neutral-200 p-4 text-sm">
+          <li key={s.id} className="rounded-lg border border-neutral-200 p-4 text-sm">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="font-medium">
                 {s.objective_label && (
-                  <span className="mr-2 font-mono text-xs text-neutral-400" title={s.objective_label}>
+                  <span className="mr-2 tabular-nums tracking-wide text-xs text-neutral-400" title={s.objective_label}>
                     {s.objective_key}
                   </span>
                 )}

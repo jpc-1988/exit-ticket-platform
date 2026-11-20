@@ -12,7 +12,7 @@ export function TeacherAuthForm() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex gap-1 rounded-md bg-neutral-100 p-1 text-sm">
+      <div className="flex gap-1 rounded-lg bg-neutral-100 p-1 text-sm">
         {(["signin", "signup"] as const).map((m) => (
           <button
             key={m}

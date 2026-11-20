@@ -58,7 +58,7 @@ export function ProjectionView({
         <>
           <div>
             <p className="text-2xl text-neutral-600">{t.projQuizCode}</p>
-            <p dir="ltr" className="font-mono text-[9rem] leading-none font-bold tracking-[0.15em]">{joinCode}</p>
+            <p dir="ltr" className="tabular-nums tracking-wide text-[9rem] leading-none font-bold tracking-[0.15em]">{joinCode}</p>
           </div>
           <p className="text-2xl text-neutral-600">
             {counts.status === "open" ? `${t.projStarted(counts.joined, counts.present)} · ${t.projDone(counts.done)}` : t.projStartingSoon}
@@ -67,7 +67,7 @@ export function ProjectionView({
         </>
       )}
       <p className="mt-6 text-lg text-neutral-400">
-        {loginUrl} · {t.projClassCode} <span className="font-mono text-neutral-600">{classCode}</span>
+        {loginUrl} · {t.projClassCode} <span className="tabular-nums tracking-wide text-neutral-600">{classCode}</span>
       </p>
     </main>
   );

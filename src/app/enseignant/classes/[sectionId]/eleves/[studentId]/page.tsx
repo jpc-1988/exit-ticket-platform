@@ -42,7 +42,7 @@ export default async function StudentHistoryPage({ params }: { params: Promise<{
   const p = h?.practice;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <div>
         <Breadcrumb
           items={[

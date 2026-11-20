@@ -55,7 +55,7 @@ function FilePicker({
 }) {
   return (
     <label
-      className={`inline-flex cursor-pointer items-center justify-center rounded-md border border-neutral-300 bg-white px-4 py-2 font-medium hover:bg-neutral-50 ${busy ? "pointer-events-none opacity-50" : ""}`}
+      className={`inline-flex cursor-pointer items-center justify-center rounded-lg border border-neutral-300 bg-white px-4 py-2 font-medium hover:bg-neutral-50 ${busy ? "pointer-events-none opacity-50" : ""}`}
     >
       {busy ? "Traitement…" : label}
       <input
@@ -183,7 +183,7 @@ export function DocumentUploader({
         <select
           value={kind}
           onChange={(e) => setKind(e.target.value as typeof kind)}
-          className="rounded-md border border-neutral-300 bg-white px-3 py-2"
+          className="rounded-lg border border-neutral-300 bg-white px-3 py-2"
           aria-label="Type de document"
         >
           {kinds.map((k) => (

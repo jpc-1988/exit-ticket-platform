@@ -5,6 +5,7 @@ import type { ExerciseContent } from "@/lib/ai/exercises";
 import { errorIndex } from "@/lib/errors";
 import { isRtl } from "@/lib/i18n/languages";
 import { requireStudent } from "@/lib/student";
+import { StudentFrame } from "@/components/student-ui";
 import { ExerciseRunner, type QuizReviewItem } from "./exercise-runner";
 
 export const dynamic = "force-dynamic";
@@ -29,12 +30,15 @@ export default async function ExercisePage({ params }: { params: Promise<{ assig
 
   if (a.status === "completed") {
     return (
-      <main lang={lang} className="mx-auto max-w-2xl px-4 py-10">
-        <p className="text-xl font-semibold">{t.practiceDone}</p>
-        <Link href="/eleve" className="mt-6 inline-block underline">
-          {t.backHome}
-        </Link>
-      </main>
+      <StudentFrame lang={lang}>
+        <div className="my-auto flex flex-col items-center gap-3 py-16 text-center">
+          <span aria-hidden className="grid h-14 w-14 place-items-center rounded-full bg-green-100 text-2xl text-green-800">✓</span>
+          <p className="text-2xl font-semibold">{t.practiceDone}</p>
+          <Link href="/eleve" className="mt-4 font-medium text-blue-800 underline underline-offset-2">
+            {t.backHome}
+          </Link>
+        </div>
+      </StudentFrame>
     );
   }
 
@@ -80,7 +84,7 @@ export default async function ExercisePage({ params }: { params: Promise<{ assig
   const saved = ((a.answers ?? {}) as Record<string, unknown>)[`round${a.round}`];
 
   return (
-    <main lang={contentLang} dir={isRtl(contentLang) ? "rtl" : undefined} className="mx-auto max-w-2xl px-4 py-8">
+    <StudentFrame lang={contentLang} dir={isRtl(contentLang) ? "rtl" : undefined}>
       <ExerciseRunner
         key={a.round}
         lang={lang}
@@ -94,6 +98,6 @@ export default async function ExercisePage({ params }: { params: Promise<{ assig
         review={review}
         saved={Array.isArray(saved) ? (saved as unknown[]) : []}
       />
-    </main>
+    </StudentFrame>
   );
 }

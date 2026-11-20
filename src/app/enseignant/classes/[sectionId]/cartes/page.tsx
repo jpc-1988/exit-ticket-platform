@@ -55,9 +55,9 @@ export default async function StudentCardsPage({ params }: { params: Promise<{ s
             </p>
             <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
               <dt className="text-neutral-500">{t.classCode}</dt>
-              <dd className="font-mono text-base font-semibold">{section.class_code}</dd>
+              <dd className="tabular-nums tracking-wide text-base font-semibold">{section.class_code}</dd>
               <dt className="text-neutral-500">{t.myCode}</dt>
-              <dd className="font-mono text-base font-semibold">{s.login_code}</dd>
+              <dd className="tabular-nums tracking-wide text-base font-semibold">{s.login_code}</dd>
             </dl>
             <p className="mt-3 text-xs text-neutral-500">{loginUrl}</p>
           </div>

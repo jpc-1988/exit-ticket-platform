@@ -17,11 +17,11 @@ export function Sparkline({ values, width = 120, height = 28 }: { values: (numbe
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Évolution des scores" className="overflow-visible">
       <line x1="0" x2={width} y1={y(80)} y2={y(80)} className="stroke-green-200" strokeDasharray="2 2" />
-      <line x1="0" x2={width} y1={y(50)} y2={y(50)} className="stroke-red-200" strokeDasharray="2 2" />
+      <line x1="0" x2={width} y1={y(50)} y2={y(50)} className="stroke-amber-200" strokeDasharray="2 2" />
       {segments.map((d, i) => (
-        <path key={i} d={d} fill="none" className="stroke-neutral-700" strokeWidth="1.5" />
+        <path key={i} d={d} fill="none" className="stroke-blue-700" strokeWidth="1.75" />
       ))}
-      {pts.map((p, i) => (p.v === null ? null : <circle key={i} cx={p.x} cy={y(p.v)} r={p === last ? 2.5 : 1.5} className="fill-neutral-800" />))}
+      {pts.map((p, i) => (p.v === null ? null : <circle key={i} cx={p.x} cy={y(p.v)} r={p === last ? 2.5 : 1.5} className="fill-blue-800" />))}
     </svg>
   );
 }

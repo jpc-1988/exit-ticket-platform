@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { isRtl } from "@/lib/i18n/languages";
 import { deadlineFor, requireStudent } from "@/lib/student";
 import { QuizRunner } from "./quiz-runner";
+import { StudentFrame } from "@/components/student-ui";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await requireStudent();
@@ -43,11 +44,14 @@ export default async function StudentQuizPage({ params }: { params: Promise<{ se
   if (finished) {
     return (
       <Shell lang={lang}>
-        <p className="text-xl font-semibold">{t.doneToday}</p>
-        <p className="mt-2 text-neutral-600">{sub ? t.answersSaved : t.quizClosed}</p>
-        <Link href="/eleve" className="mt-6 inline-block underline">
-          {t.backHome}
-        </Link>
+        <div className="my-auto flex flex-col items-center gap-3 py-16 text-center">
+          <span aria-hidden className="grid h-14 w-14 place-items-center rounded-full bg-green-100 text-2xl text-green-800">✓</span>
+          <p className="text-2xl font-semibold">{t.doneToday}</p>
+          <p className="text-neutral-600">{sub ? t.answersSaved : t.quizClosed}</p>
+          <Link href="/eleve" className="mt-4 font-medium text-blue-800 underline underline-offset-2">
+            {t.backHome}
+          </Link>
+        </div>
       </Shell>
     );
   }
@@ -90,8 +94,8 @@ export default async function StudentQuizPage({ params }: { params: Promise<{ se
 function Shell({ lang, contentLang, children }: { lang: string; contentLang?: string; children: React.ReactNode }) {
   const l = contentLang ?? lang;
   return (
-    <main lang={l} dir={isRtl(l) ? "rtl" : undefined} className="mx-auto max-w-2xl px-4 py-8">
+    <StudentFrame lang={l} dir={isRtl(l) ? "rtl" : undefined}>
       {children}
-    </main>
+    </StudentFrame>
   );
 }

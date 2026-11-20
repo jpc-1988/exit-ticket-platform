@@ -39,7 +39,7 @@ export type EditorItem = {
 
 type Draft = Omit<EditorItem, "id" | "position" | "checker_passed" | "checker_note">;
 
-const input = "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm";
+const input = "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm";
 
 export function QuizEditor({
   sessionId,
@@ -86,7 +86,7 @@ export function QuizEditor({
   return (
     <div className="flex flex-col gap-5">
       {editable && (
-        <div className="rounded-md bg-neutral-50 p-4">
+        <div className="rounded-lg bg-neutral-50 p-4">
           <label className="text-sm font-medium" htmlFor="ai-instruction">
             Demander une modification à l&apos;IA
           </label>
@@ -105,7 +105,7 @@ export function QuizEditor({
             <span className="text-xs text-neutral-500">Rien n&apos;est modifié tant que vous n&apos;avez pas accepté.</span>
           </div>
           {proposal && (
-            <div className="mt-4 rounded-md border border-blue-200 bg-white p-4">
+            <div className="mt-4 rounded-lg border border-blue-200 bg-white p-4">
               <p className="text-sm font-medium">Proposition : {proposal.summary}</p>
               <ul className="mt-3 flex flex-col gap-3 text-sm">
                 {proposal.changes.map((c, i) => (
@@ -136,7 +136,7 @@ export function QuizEditor({
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
 
       {editable && unverified > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           {unverified} question{unverified > 1 ? "s" : ""} modifiée{unverified > 1 ? "s" : ""} pas encore vérifiée{unverified > 1 ? "s" : ""}.
           <Button variant="secondary" onClick={() => run("verify", () => verifyItems(sessionId))} disabled={!!busy}>
             {busy === "verify" ? "Vérification…" : "Vérifier"}
@@ -146,7 +146,7 @@ export function QuizEditor({
 
       <ol className="flex flex-col gap-4">
         {items.map((it, k) => (
-          <li key={it.id} className={`rounded-md border p-4 ${it.excluded ? "border-amber-200 bg-amber-50/50" : "border-neutral-200"}`}>
+          <li key={it.id} className={`rounded-lg border p-4 ${it.excluded ? "border-amber-200 bg-amber-50/50" : "border-neutral-200"}`}>
             {editing === it.id ? (
               <ItemForm
                 objectives={objectives}
@@ -179,7 +179,7 @@ export function QuizEditor({
 
       {editable &&
         (editing === "new" ? (
-          <div className="rounded-md border border-neutral-300 p-4">
+          <div className="rounded-lg border border-neutral-300 p-4">
             <ItemForm
               objectives={objectives}
               busy={busy === "save"}
@@ -201,7 +201,7 @@ export function QuizEditor({
 function Badges({ item }: { item: EditorItem }) {
   return (
     <div className="mb-2 flex flex-wrap gap-2 text-xs">
-      <span className="rounded bg-neutral-100 px-2 py-0.5 font-mono">{item.objective_key}</span>
+      <span className="rounded bg-neutral-100 px-2 py-0.5 tabular-nums tracking-wide">{item.objective_key}</span>
       <span className="rounded bg-neutral-100 px-2 py-0.5">{item.type === "mcq" ? "QCM" : "Question ouverte"}</span>
       {item.is_spaced_review && <span className="rounded bg-blue-50 px-2 py-0.5 text-blue-800">Révision</span>}
       {item.source_slides.length > 0 && <span className="rounded bg-neutral-100 px-2 py-0.5">diapo {item.source_slides.join(", ")}</span>}
@@ -400,7 +400,7 @@ function ItemForm({
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 font-medium">Réponses (cochez la bonne)</legend>
           {d.options.map((o, i) => (
-            <div key={i} className="flex flex-col gap-1 rounded-md border border-neutral-200 p-2">
+            <div key={i} className="flex flex-col gap-1 rounded-lg border border-neutral-200 p-2">
               <div className="flex items-center gap-2">
                 <input type="radio" name="correct" checked={d.correct_option === i} onChange={() => set("correct_option", i)} aria-label={`Réponse ${i + 1} correcte`} />
                 <input

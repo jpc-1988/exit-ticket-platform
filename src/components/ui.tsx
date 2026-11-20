@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ComponentProps } from "react";
 
 const inputClass =
-  "rounded-md border border-neutral-300 bg-white px-3 py-2 text-base font-normal outline-none focus:border-neutral-900 focus:ring-2 focus:ring-neutral-900/10";
+  "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base font-normal outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-700/15";
 
 export function Field({
   label,
@@ -26,7 +26,7 @@ export function TextArea({
   return (
     <label className="flex flex-col gap-1 text-sm font-medium text-neutral-800">
       {label}
-      <textarea className={`${inputClass} font-mono text-sm`} {...props} />
+      <textarea className={`${inputClass} text-sm`} {...props} />
       {hint && <span className="text-xs font-normal text-neutral-500">{hint}</span>}
     </label>
   );
@@ -38,22 +38,22 @@ export function Button({
   ...props
 }: ComponentProps<"button"> & { variant?: "primary" | "secondary" | "danger" | "link" }) {
   const styles = {
-    primary: "rounded-md bg-neutral-900 px-4 py-2 font-medium text-white hover:bg-neutral-700",
-    secondary: "rounded-md border border-neutral-300 bg-white px-4 py-2 font-medium hover:bg-neutral-50",
-    danger: "rounded-md bg-red-700 px-4 py-2 font-medium text-white hover:bg-red-800",
-    link: "text-sm text-neutral-600 underline hover:text-neutral-900",
+    primary: "rounded-xl bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800",
+    secondary: "rounded-xl border border-neutral-300 bg-white px-4 py-2 font-medium text-neutral-800 hover:border-neutral-400 hover:bg-neutral-50",
+    danger: "rounded-xl bg-red-700 px-4 py-2 font-medium text-white hover:bg-red-800",
+    link: "text-sm text-blue-800 underline underline-offset-2 hover:text-blue-950",
   }[variant];
   return <button className={`${styles} transition disabled:opacity-50 ${className}`} {...props} />;
 }
 
 export function Notice({ tone, children }: { tone: "error" | "info" | "success"; children: React.ReactNode }) {
   const styles = {
-    error: "border-red-200 bg-red-50 text-red-800",
-    info: "border-neutral-200 bg-neutral-50 text-neutral-800",
-    success: "border-green-200 bg-green-50 text-green-800",
+    error: "border-red-700 bg-red-50 text-red-900",
+    info: "border-blue-700 bg-white text-neutral-800",
+    success: "border-green-700 bg-green-50 text-green-900",
   }[tone];
   return (
-    <p role={tone === "error" ? "alert" : "status"} className={`rounded-md border px-3 py-2 text-sm ${styles}`}>
+    <p role={tone === "error" ? "alert" : "status"} className={`rounded-r-xl border-l-4 px-4 py-2.5 text-sm ${styles}`}>
       {children}
     </p>
   );
@@ -61,10 +61,10 @@ export function Notice({ tone, children }: { tone: "error" | "info" | "success";
 
 export function Card({ title, action, children }: { title?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border border-neutral-200 bg-white p-5">
+    <section className="rounded-2xl bg-white p-5 sm:p-6 print:rounded-none print:border print:border-neutral-200">
       {(title || action) && (
         <div className="mb-4 flex items-center justify-between gap-4">
-          {title && <h2 className="font-semibold">{title}</h2>}
+          {title && <h2 className="text-lg font-semibold">{title}</h2>}
           {action}
         </div>
       )}
@@ -78,7 +78,7 @@ export function Breadcrumb({ items }: { items: { href?: string; label: string }[
     <nav className="mb-2 text-sm text-neutral-500 print:hidden">
       {items.map((item, i) => (
         <span key={i}>
-          {i > 0 && " / "}
+          {i > 0 && <span className="px-1.5 text-neutral-400">/</span>}
           {item.href ? (
             <Link href={item.href} className="hover:text-neutral-900 hover:underline">
               {item.label}
@@ -103,7 +103,7 @@ export function DangerZone({
   action: (formData: FormData) => void | Promise<void>;
 }) {
   return (
-    <details className="rounded-lg border border-red-200 bg-white p-5 print:hidden">
+    <details className="rounded-2xl bg-white p-5 print:hidden">
       <summary className="cursor-pointer text-sm font-medium text-red-800">{label}</summary>
       <form action={action} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="flex-1">

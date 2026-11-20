@@ -104,7 +104,7 @@ export function UnderstandingCheck({ unitId, slideCount }: { unitId: string; sli
       )}
 
       {batches.some((b) => b.status === "done" && b.result) && (
-        <div className="rounded-md bg-neutral-50 p-4 text-sm">
+        <div className="rounded-lg bg-neutral-50 p-4 text-sm">
           <p className="font-medium">Objectifs que l&apos;IA perçoit</p>
           {done.map((b) => (
             <div key={b.from} className="mt-2">
@@ -140,7 +140,7 @@ export function UnderstandingCheck({ unitId, slideCount }: { unitId: string; sli
           {b.result && (
             <ol className="flex flex-col gap-3">
               {b.result.slides.map((s) => (
-                <li key={s.number} className="rounded-md border border-neutral-200 p-4 text-sm">
+                <li key={s.number} className="rounded-lg border border-neutral-200 p-4 text-sm">
                   <p className="font-medium">Diapositive {s.number}</p>
                   <p className="mt-1 text-neutral-800">{s.summary}</p>
                   {s.visuals && (

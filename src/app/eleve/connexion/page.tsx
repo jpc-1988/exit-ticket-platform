@@ -24,9 +24,10 @@ export default async function StudentLoginPage({ searchParams }: { searchParams:
   const lang = await pickLanguage(searchParams);
   const t = studentDict(lang);
   return (
-    <main lang={lang} className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-4 py-10">
+    <main lang={lang} className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-5 py-10">
       <div>
-        <h1 className="text-2xl font-semibold">{t.studentSpace}</h1>
+        <p className="mb-6 text-[17px] font-semibold tracking-tight text-blue-800">Exit Ticket</p>
+        <h1 className="text-[28px] font-semibold">{t.studentSpace}</h1>
         <p className="mt-1 text-sm text-neutral-600">
           {t.teacherQuestion}{" "}
           <Link href="/connexion" className="underline">
@@ -34,7 +35,9 @@ export default async function StudentLoginPage({ searchParams }: { searchParams:
           </Link>
         </p>
       </div>
-      <StudentLoginForm lang={lang} />
+      <div className="rounded-2xl bg-white p-6">
+        <StudentLoginForm lang={lang} />
+      </div>
       <nav className="flex gap-3 text-xs text-neutral-500" aria-label="Langue / Language">
         {UI_LANGUAGES.map((l) => (
           <Link key={l} href={`/eleve/connexion?lang=${l}`} className={l === lang ? "font-semibold text-neutral-900" : "underline"}>

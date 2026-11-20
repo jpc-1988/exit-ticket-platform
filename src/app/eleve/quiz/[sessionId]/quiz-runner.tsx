@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Button, Notice } from "@/components/ui";
+import { Notice } from "@/components/ui";
+import { Choice, MainButton, SecondaryButton, Segments } from "@/components/student-ui";
 import { studentDict } from "@/lib/i18n/student";
 import { saveAnswer, submitQuiz } from "../../actions";
 
@@ -110,77 +111,70 @@ export function QuizRunner({
   if (items.length === 0) return <Notice tone="info">{t.noQuestions}</Notice>;
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex items-center justify-between gap-4 text-sm">
-        <span className="text-neutral-600">
-          {t.question(index + 1, items.length)}
-        </span>
-        <span dir="ltr" className={`font-mono text-lg ${remaining < 60_000 ? "text-red-700" : "text-neutral-800"}`} aria-live="polite">
+    <div className="flex flex-1 flex-col">
+      <div className="flex items-center gap-4">
+        <div className="flex-1">
+          <Segments
+            total={items.length}
+            current={index}
+            done={(k) => isAnswered(answers[items[k].id])}
+            label={t.question(index + 1, items.length)}
+            onPick={go}
+          />
+        </div>
+        <span
+          dir="ltr"
+          className={`text-base font-medium tabular-nums ${remaining < 60_000 ? "text-amber-700" : "text-neutral-600"}`}
+          aria-live={remaining < 60_000 ? "polite" : "off"}
+        >
           {minutes}:{String(seconds).padStart(2, "0")}
         </span>
-      </header>
-
-      <div className="flex gap-1" aria-hidden>
-        {items.map((i, k) => (
-          <button
-            key={i.id}
-            type="button"
-            onClick={() => go(k)}
-            className={`h-2 flex-1 rounded-full ${k === index ? "bg-neutral-900" : isAnswered(answers[i.id]) ? "bg-neutral-400" : "bg-neutral-200"}`}
-            tabIndex={-1}
-          />
-        ))}
       </div>
+      <p className="mt-3 text-sm text-neutral-500">{t.question(index + 1, items.length)}</p>
 
-      <section className="rounded-lg border border-neutral-200 p-5">
-        <h1 className="text-lg font-medium leading-snug">{item.prompt}</h1>
-        {item.type === "mcq" ? (
-          <ul className="mt-4 flex flex-col gap-2" role="radiogroup">
-            {item.options.map((o, k) => {
-              const selected = answers[item.id]?.choice === k;
-              return (
-                <li key={k}>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => choose(k)}
-                    className={`w-full rounded-md border px-4 py-3 text-left transition ${selected ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white hover:bg-neutral-50"}`}
-                  >
-                    {o}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <textarea
-            className="mt-4 w-full rounded-md border border-neutral-300 px-3 py-2 text-base"
-            rows={4}
-            maxLength={2000}
-            placeholder={t.shortAnswerPlaceholder}
-            value={answers[item.id]?.text ?? ""}
-            onChange={(e) => type(e.target.value)}
-          />
-        )}
-      </section>
+      <h1 className="mt-2 mb-6 text-[22px] leading-snug font-semibold sm:text-2xl">{item.prompt}</h1>
+      {item.type === "mcq" ? (
+        <div className="flex flex-col gap-3" role="radiogroup" aria-label={item.prompt}>
+          {item.options.map((o, k) => {
+            const selected = answers[item.id]?.choice === k;
+            return (
+              <Choice key={k} role="radio" aria-checked={selected} state={selected ? "selected" : "idle"} onClick={() => choose(k)}>
+                {o}
+              </Choice>
+            );
+          })}
+        </div>
+      ) : (
+        <textarea
+          className="w-full rounded-2xl border-[1.5px] border-neutral-200 bg-white px-4 py-3 text-[17px] leading-relaxed outline-none focus:border-blue-700 focus:ring-1 focus:ring-blue-700"
+          rows={5}
+          maxLength={2000}
+          placeholder={t.shortAnswerPlaceholder}
+          aria-label={item.prompt}
+          value={answers[item.id]?.text ?? ""}
+          onChange={(e) => type(e.target.value)}
+        />
+      )}
 
-      <p className="h-5 text-xs text-neutral-500" aria-live="polite">
+      <p className="mt-3 h-5 text-sm text-neutral-500" aria-live="polite">
         {saveState === "saving" && t.saving}
         {saveState === "saved" && t.saved}
       </p>
       {error && <Notice tone="error">{error}</Notice>}
 
-      <div className="flex items-center justify-between gap-4">
-        <Button variant="secondary" onClick={() => go(index - 1)} disabled={index === 0}>
-          {t.previous}
-        </Button>
+      <div className="flex-1" />
+      <div className="mt-6 flex gap-3">
+        {index > 0 && (
+          <SecondaryButton onClick={() => go(index - 1)} className="shrink-0">
+            {t.previous}
+          </SecondaryButton>
+        )}
         {index < items.length - 1 ? (
-          <Button onClick={() => go(index + 1)}>{t.next}</Button>
+          <MainButton onClick={() => go(index + 1)}>{t.next}</MainButton>
         ) : (
-          <Button onClick={() => void finish()} disabled={finishing}>
+          <MainButton onClick={() => void finish()} disabled={finishing}>
             {finishing ? t.sending : t.finish(answered, items.length)}
-          </Button>
+          </MainButton>
         )}
       </div>
     </div>

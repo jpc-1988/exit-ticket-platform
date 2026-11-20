@@ -20,7 +20,7 @@ export default async function LevelPage({ params }: { params: Promise<{ courseId
   const sections = [...course.sections].sort((a, b) => a.name.localeCompare(b.name, "fr"));
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <div>
         <Breadcrumb items={[{ href: "/enseignant", label: "Mes niveaux" }, { label: course.name }]} />
         <h1 className="text-2xl font-semibold">{course.name}</h1>
@@ -39,7 +39,7 @@ export default async function LevelPage({ params }: { params: Promise<{ courseId
                   >
                     <span className="font-medium">{s.name}</span>
                     <span className="text-sm text-neutral-500">
-                      code <span className="font-mono">{s.class_code}</span> · {n} élève{n > 1 ? "s" : ""} ·{" "}
+                      code <span className="tabular-nums tracking-wide">{s.class_code}</span> · {n} élève{n > 1 ? "s" : ""} ·{" "}
                       {languageName(s.language)}
                     </span>
                   </Link>
@@ -99,7 +99,7 @@ export default async function LevelPage({ params }: { params: Promise<{ courseId
         </form>
       </Card>
 
-      <details className="rounded-lg border border-neutral-200 bg-white p-5">
+      <details className="rounded-2xl bg-white p-5 sm:p-6">
         <summary className="cursor-pointer text-sm font-medium">Renommer le niveau</summary>
         <form action={renameCourse.bind(null, course.id)} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">

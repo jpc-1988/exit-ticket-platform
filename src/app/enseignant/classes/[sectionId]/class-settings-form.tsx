@@ -26,7 +26,7 @@ export const DIFFICULTIES = [
   { value: "exigeant", label: "Exigeant", hint: "comparer, justifier, transférer" },
 ] as const;
 
-const selectClass = "rounded-md border border-neutral-300 bg-white px-3 py-2 text-base font-normal";
+const selectClass = "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base font-normal";
 
 export function ClassSettingsForm({ sectionId, defaults }: { sectionId: string; defaults: ClassSettings }) {
   const [state, action, pending] = useActionState<SettingsState, FormData>(updateClassSettings.bind(null, sectionId), {});

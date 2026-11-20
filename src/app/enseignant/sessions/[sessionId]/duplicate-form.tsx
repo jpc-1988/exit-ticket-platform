@@ -19,7 +19,7 @@ export function DuplicateForm({ sessionId, sections }: { sessionId: string; sect
         Les élèves des deux classes peuvent se passer les questions ; régénérer un quiz évite ce risque.
       </p>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <select value={target} onChange={(e) => setTarget(e.target.value)} className="rounded-md border border-neutral-300 bg-white px-3 py-2" aria-label="Classe cible">
+        <select value={target} onChange={(e) => setTarget(e.target.value)} className="rounded-lg border border-neutral-300 bg-white px-3 py-2" aria-label="Classe cible">
           {sections.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}

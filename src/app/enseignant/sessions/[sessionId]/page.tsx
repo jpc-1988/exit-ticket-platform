@@ -181,7 +181,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
       <div>
         <Breadcrumb
           items={[
@@ -230,7 +230,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
           <ul className="flex flex-col gap-1 text-sm">
             {objectives.map((o) => (
               <li key={o.key}>
-                <span className="mr-2 font-mono text-neutral-400">{o.key}</span>
+                <span className="mr-2 tabular-nums tracking-wide text-neutral-400">{o.key}</span>
                 {o.label}
               </li>
             ))}
@@ -239,7 +239,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       )}
 
       {items.length > 0 && (
-        <details className="rounded-lg border border-neutral-200 bg-white p-5" open={session.status === "ready"}>
+        <details className="rounded-2xl bg-white p-5 sm:p-6" open={session.status === "ready"}>
           <summary className="cursor-pointer font-semibold">
             Questions et corrigé ({items.length})
             <span className="ml-3 text-xs font-normal text-neutral-500">
@@ -280,7 +280,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       )}
 
       {items.length > 0 && session.status !== "generating" && session.status !== "failed" && (
-        <details className="rounded-lg border border-neutral-200 bg-white p-5">
+        <details className="rounded-2xl bg-white p-5 sm:p-6">
           <summary className="cursor-pointer text-sm font-medium">Réutiliser ce quiz dans une autre classe</summary>
           <div className="mt-4">
             <DuplicateForm
