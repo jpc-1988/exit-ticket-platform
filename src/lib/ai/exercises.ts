@@ -174,7 +174,9 @@ export async function generateExerciseSet(
   // Targeted correction: the model returns only the passages to replace
   // (a few hundred tokens), instead of rewriting the whole set.
   for (let i = 0; i < PATCH_ROUNDS && !verdict.ok; i++) {
-    const { data, usage: u } = await generateObject({
+    let patch;
+    try {
+      patch = await generateObject({
       model: MODELS.design,
       system: sys,
       content: [
@@ -193,12 +195,18 @@ Fix ONLY these problems, staying faithful to the lesson material. Return the min
         },
       ],
       schema: patchSchema,
-      maxTokens: 4_000,
+      maxTokens: 8_000,
     });
-    usage.push(u);
+    } catch (e) {
+      // A correction cut off is dropped: the set stays as it is, flagged for the teacher.
+      if (!(e instanceof TruncatedError)) throw e;
+      usage.push(e.usage);
+      break;
+    }
+    usage.push(patch.usage);
     let patched: ExerciseContent;
     try {
-      patched = normalize(applyPatches(content, data.patches), mandatory);
+      patched = normalize(applyPatches(content, patch.data.patches), mandatory);
     } catch {
       break; // a correction that breaks the structure is discarded
     }
@@ -243,15 +251,31 @@ async function review(
   language: string,
   usage: Usage[],
 ) {
-  const { data, usage: u } = await generateObject({
+  const ask = (maxTokens: number) => generateObject({
     model: MODELS.fast,
-    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate. Be strict on answer keys and facts. Write each problem in French, for the teacher: where (tour, étape), what is wrong, what would be right.`,
+    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate. Be strict on answer keys and facts. Write each problem in French, for the teacher, in one or two sentences: where (tour, étape), what is wrong, what would be right. At most 6 problems, the most serious first.`,
     content: [...blocks, { type: "text", text: `Exercises to review:\n${JSON.stringify(content)}` }],
     schema: verdictSchema,
-    maxTokens: 3_000,
+    maxTokens,
   });
-  usage.push(u);
-  return data;
+  try {
+    const { data, usage: u } = await ask(6_000);
+    usage.push(u);
+    return data;
+  } catch (e) {
+    // A review cut off says nothing: one retry with more room, else the set is flagged, not lost.
+    if (!(e instanceof TruncatedError)) throw e;
+    usage.push(e.usage);
+    try {
+      const { data, usage: u } = await ask(12_000);
+      usage.push(u);
+      return data;
+    } catch (e2) {
+      if (!(e2 instanceof TruncatedError)) throw e2;
+      usage.push(e2.usage);
+      return { ok: false, problem: "La vérification automatique n'a pas pu aboutir (réponse trop longue) : relisez cet exercice." };
+    }
+  }
 }
 
 /** Keep only well-formed steps; enforce round count and re-check size. */

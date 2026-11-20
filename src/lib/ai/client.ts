@@ -46,7 +46,7 @@ export class TruncatedError extends Error {
     /** End of the cut-off answer, kept for diagnosis. */
     public tail = "",
   ) {
-    super("Réponse de l'IA tronquée (limite de longueur atteinte). Réessayez ; si cela se reproduit, réduisez le nombre de questions.");
+    super("Réponse de l'IA tronquée (limite de longueur atteinte). Réessayez.");
   }
 }
 
