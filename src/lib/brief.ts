@@ -26,7 +26,7 @@ const briefSchema = z.object({
   acquis: z
     .string()
     .describe(
-      "One short French sentence naming only what is solidly acquired (objectives at 80 % or more, errors made by almost no one), so the teacher can skip it. If nothing is, say « Rien de solide pour l'instant. » No advice here: advice goes in reprendre.",
+      "One short French sentence naming only what is solidly acquired (objectives at 80 % or more measured by at least 2 questions, errors made by almost no one), so the teacher can skip it. An objective measured by a single question is never « solid »: say « probablement acquis (une seule question) » if it is at 80 % or more. If nothing is, say « Rien de solide pour l'instant. » No advice here: advice goes in reprendre.",
     ),
 });
 
@@ -99,7 +99,10 @@ export async function writeBrief(admin: Client, sessionId: string, stage: BriefS
       `Quiz: ${n} students; average ${Math.round(avg)} %; ${tier("passed")} passed (≥80 %), ${tier("fragile")} fragile, ${tier("not_understood")} not understood (mandatory practice).`,
       "",
       "Objectives (class success rate):",
-      ...objectives.map((o) => `- ${o.label}: ${objRate(o.key) ?? "?"} %`),
+      ...objectives.map((o) => {
+        const n = items.filter((i) => i.objective_key === o.key && !i.excluded).length;
+        return `- ${o.label}: ${objRate(o.key) ?? "?"} % (${n} question${n > 1 ? "s" : ""})`;
+      }),
       "",
       "Most frequent errors (students who made it / questions that revealed it):",
       ...[...errCounts.entries()]

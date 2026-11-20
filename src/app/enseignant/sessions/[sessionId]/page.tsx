@@ -80,7 +80,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
     const reviewItems = items.filter((i) => reviewOf(i.review_of));
     const earlierIds = [...new Set(reviewItems.map((i) => reviewOf(i.review_of)!.session_id))];
     const { data: earlier } = earlierIds.length
-      ? await supabase.from("sessions").select("id, created_at, errors, items(objective_key, misconceptions), quiz_results(student_id, errors)").in("id", earlierIds)
+      ? await supabase.from("sessions").select("id, created_at, slide_from, slide_to, errors, items(objective_key, misconceptions), quiz_results(student_id, errors)").in("id", earlierIds)
       : { data: [] };
     const participants = new Set((subs ?? []).map((x) => x.student_id));
     const reviewReport = reviewItems.map((it) => {
@@ -95,7 +95,9 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         prompt: it.prompt,
         label: idx.label(ro.error_key),
         short: idx.short(ro.error_key),
-        from: src ? new Date(src.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "America/New_York" }) : "?",
+        from: src
+          ? `${new Date(src.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "America/New_York" })}, diapos ${src.slide_from}–${src.slide_to}`
+          : "?",
         had: had.length,
         fixed: had.filter((sid) => score(sid) >= 1).length,
         still: had.filter((sid) => score(sid) < 1).map(nameOf),
