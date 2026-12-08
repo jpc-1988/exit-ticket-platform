@@ -74,7 +74,13 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
           {role === "teacher" && !file.specialistFollows && <p className="mt-1 text-xs text-neutral-500">{s.notShared}</p>}
         </div>
 
-        <form action={setAccommodations.bind(null, studentId)} className="flex flex-col gap-3">
+        {/* React resets a form after its action to the values of the first render; the key
+            remounts it with the saved values instead. */}
+        <form
+          key={`${file.accommodations.extra_time_pct}-${file.accommodations.read_aloud}`}
+          action={setAccommodations.bind(null, studentId)}
+          className="flex flex-col gap-3"
+        >
           <p className="font-medium">{s.accommodations}</p>
           <label className="flex flex-wrap items-center gap-2 text-neutral-800">
             {s.extraTime}
