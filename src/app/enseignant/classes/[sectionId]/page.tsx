@@ -16,6 +16,7 @@ import { currentFeedback } from "@/lib/feedback";
 import { classHistory, reviewCandidates, type StudentHistory } from "@/lib/review";
 import { PrepareQuizForm, type QuizDraft } from "./prepare-quiz-form";
 import { RemoveQuizButton } from "./remove-quiz-button";
+import { classroomEnabled } from "@/lib/google/config";
 import { RosterImportForm } from "./roster-import-form";
 
 // Quiz generation (two model passes + checks) runs in this route's Server Action.
@@ -476,7 +477,18 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
             )}
             <div className="mt-4 border-t border-neutral-200 pt-4">
               <p className="mb-2 text-sm font-medium">{t.klass.addStudents}</p>
-              <RosterImportForm sectionId={section.id} lang={lang} />
+              <RosterImportForm
+                sectionId={section.id}
+                lang={lang}
+                classroom={
+                  classroomEnabled()
+                    ? {
+                        clientId: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "",
+                        existing: students.map((s) => [s.first_name, s.last_initial ?? ""] as [string, string]),
+                      }
+                    : undefined
+                }
+              />
             </div>
           </details>
 

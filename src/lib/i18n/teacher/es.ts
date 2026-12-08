@@ -380,6 +380,20 @@ export const es: TeacherDict = {
     add: "Añadir",
     empty: "Pegue al menos un nombre (un alumno por línea).",
     tooMany: "60 alumnos como máximo por importación.",
+    classroom: {
+      button: "Importar desde Google Classroom",
+      loading: "Leyendo sus clases de Classroom…",
+      choose: "Clase de Classroom",
+      pick: "Elegir una clase…",
+      fill: "Rellenar la lista",
+      none: "Ninguna clase activa en la que usted sea docente.",
+      filled: (n: number, skipped: number) =>
+        `${n} alumno${n > 1 ? "s" : ""} copiado${n > 1 ? "s" : ""} en la lista${skipped ? ` (${skipped} ya en la clase, omitido${skipped > 1 ? "s" : ""})` : ""}. Revísela y haga clic en «Añadir».`,
+      empty: "Esta clase no tiene alumnos.",
+      privacy: "Solo se conservan el nombre y la inicial del apellido; no se pide ninguna dirección de correo a Google. El acceso no se conserva.",
+      cancelled: "Importación cancelada.",
+      failed: "Google Classroom no respondió. Si el centro no ha autorizado la aplicación, pídalo al servicio informático.",
+    },
   },
   documents: {
     kinds: {
@@ -554,6 +568,25 @@ export const es: TeacherDict = {
         .join(", ") + ".",
     badRange: "Rango de diapositivas no válido.",
     maxCheck: (n: number) => `${n} diapositivas como máximo por verificación.`,
+    google: {
+      button: "Importar desde Google Slides",
+      signingIn: "Conectando con Google…",
+      picking: "Elija la presentación en la ventana de Google…",
+      pickerTitle: "Elegir una presentación de Google Slides",
+      importing: (name: string) => `Importando ${name}: exportación a PDF y notas del orador (hasta un minuto para una presentación grande)…`,
+      cancelled: "Importación cancelada.",
+      popup: "El navegador bloqueó la ventana de Google: permita las ventanas emergentes para este sitio y vuelva a intentarlo.",
+      scriptFailed: "No se pudo contactar con Google. Vuelva a intentarlo, o descargue el PDF (Archivo → Descargar → PDF) y súbalo.",
+      noNotes: "No se pudieron asociar las notas del orador a las páginas: solo se importaron las diapositivas.",
+      source: "Google Slides",
+      errors: {
+        notFound: "Presentación no encontrada en Google Drive.",
+        notSlides: "Este archivo no es una presentación de Google Slides. Para un PDF o un .pptx, use la subida de archivos.",
+        tooBig: "La presentación supera 300 MB en PDF. Comprima sus imágenes o súbala en varias partes.",
+        export: "Google no pudo exportar esta presentación a PDF. Descargue el PDF (Archivo → Descargar → PDF) y súbalo.",
+        denied: "Google denegó el acceso a este archivo. Vuelva a iniciar la importación y acepte el acceso solicitado.",
+      },
+    },
   },
   unit: {
     deck: "Presentación",
@@ -580,6 +613,10 @@ export const es: TeacherDict = {
     pasteTranscript: "Pegar la transcripción",
     transcriptPlaceholder: "Texto del vídeo, o una frase que lo resuma si es sobre todo visual.",
     megabytes: (n: string) => `${n} MB`,
+    deckHelpGoogle:
+      "Importe la presentación desde Google Slides: se exporta a PDF (lo que mira la IA, imágenes incluidas) con las notas del orador y los enlaces de vídeo. También puede subir un PDF; añada entonces el .pptx para las notas y los vídeos. El acceso a Google solo abarca el archivo elegido y no se conserva.",
+    videoNotRead:
+      "Los vídeos no se ven: solo se guardan su enlace y su título. Para que la IA pregunte sobre un vídeo, pegue su transcripción debajo de la diapositiva.",
   },
   session: {
     title: (unit: string, from: number, to: number) => `Quiz: ${unit}, diapositivas ${from} a ${to}`,

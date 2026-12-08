@@ -68,6 +68,14 @@ const fr: Transparency = {
       ],
     },
     {
+      title: "Imports depuis Google (facultatifs)",
+      points: [
+        "L'enseignant·e peut importer un diaporama depuis Google Slides au lieu de déposer un fichier. L'accès demandé à Google ne porte que sur le fichier choisi (autorisation « drive.file »), sert à cet import et n'est pas conservé. Le diaporama est copié en PDF, avec les notes de l'orateur et les liens des vidéos, comme un fichier déposé.",
+        "Les vidéos ne sont ni regardées ni transcrites. Pour une vidéo YouTube ou Vimeo, seul son lien est envoyé au site de la vidéo, pour en connaître le titre.",
+        "Si l'établissement l'autorise, l'enseignant·e peut reprendre la liste d'une classe Google Classroom. Seuls le prénom et l'initiale du nom sont repris, aucune adresse e-mail n'est demandée à Google, la liste passe par le navigateur de l'enseignant·e qui la vérifie avant l'ajout, et l'accès n'est pas conservé.",
+      ],
+    },
+    {
       title: "Combien de temps",
       points: [
         "Supprimer un élève ou une classe efface immédiatement toutes ses données, y compris son compte de connexion.",
@@ -136,6 +144,14 @@ const en: Transparency = {
       ],
     },
     {
+      title: "Imports from Google (optional)",
+      points: [
+        "Teachers can import a deck from Google Slides instead of uploading a file. The access asked of Google covers only the chosen file (the “drive.file” permission), is used for that import and is not kept. The deck is copied as a PDF, with speaker notes and video links, like an uploaded file.",
+        "Videos are neither watched nor transcribed. For a YouTube or Vimeo video, only its link is sent to the video site, to get its title.",
+        "If the school allows it, teachers can bring in a Google Classroom class list. Only first names and last initials are kept, no email address is requested from Google, the list goes through the teacher's browser for them to check before adding, and access is not kept.",
+      ],
+    },
+    {
       title: "How long",
       points: [
         "Deleting a student or a class immediately erases all of their data, including their login account.",
@@ -201,6 +217,14 @@ const es: Transparency = {
       points: [
         "La base de datos está alojada por Supabase en Estados Unidos (Ohio); la aplicación, por Vercel, en Estados Unidos.",
         "La IA la proporciona Anthropic (modelos Claude) y solo se llama desde el servidor. Según las condiciones de la API de Anthropic, los intercambios se eliminan de sus servidores en un plazo de 30 días y no se usan para entrenar sus modelos.",
+      ],
+    },
+    {
+      title: "Importaciones desde Google (opcionales)",
+      points: [
+        "El docente puede importar una presentación desde Google Slides en lugar de subir un archivo. El acceso solicitado a Google solo abarca el archivo elegido (el permiso «drive.file»), sirve para esa importación y no se conserva. La presentación se copia en PDF, con las notas del orador y los enlaces de los vídeos, como un archivo subido.",
+        "Los vídeos no se ven ni se transcriben. Para un vídeo de YouTube o Vimeo, solo se envía su enlace al sitio del vídeo, para conocer su título.",
+        "Si el centro lo autoriza, el docente puede traer la lista de una clase de Google Classroom. Solo se conservan el nombre y la inicial del apellido, no se pide ninguna dirección de correo a Google, la lista pasa por el navegador del docente, que la revisa antes de añadirla, y el acceso no se conserva.",
       ],
     },
     {

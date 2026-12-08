@@ -5,7 +5,8 @@ import { useRef, useState } from "react";
 import { Notice } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import { teacherDict } from "@/lib/i18n/teacher";
-import { registerDocument, registerPdfDeck, registerPptxDeck, type MaterialKind } from "./actions";
+import type { GoogleConfig } from "@/lib/google/config";
+import { importGoogleSlides, registerDocument, registerPdfDeck, registerPptxDeck, type MaterialKind } from "./actions";
 
 const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024; // Supabase free plan, per file
 
@@ -138,6 +139,66 @@ export function DeckUploader({ unitId, teacherId, label, lang }: { unitId: strin
           processing={t.processing}
           onFiles={(files) => run(files, handle)}
         />
+      </div>
+      {status && <Notice tone={status.tone}>{status.text}</Notice>}
+    </div>
+  );
+}
+
+/**
+ * Google Slides: the teacher picks a deck in the Google Picker (scope drive.file,
+ * which opens only that file); the server exports it to PDF and reads the notes.
+ */
+export function GoogleSlidesImport({ unitId, lang, config }: { unitId: string; lang: string; config: GoogleConfig }) {
+  const t = teacherDict(lang).upload;
+  const g = t.google;
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(null);
+
+  async function start() {
+    setBusy(true);
+    setStatus({ tone: "info", text: g.signingIn });
+    try {
+      const { googleAccessToken, pickPresentation, GoogleCancelled } = await import("@/lib/google/browser");
+      const { SCOPE_DRIVE_FILE } = await import("@/lib/google/config");
+      let token: string;
+      try {
+        token = await googleAccessToken(config.clientId, [SCOPE_DRIVE_FILE]);
+      } catch (e) {
+        if (e instanceof GoogleCancelled) return setStatus({ tone: "info", text: g.cancelled });
+        throw e;
+      }
+      setStatus({ tone: "info", text: g.picking });
+      const doc = await pickPresentation({ token, apiKey: config.apiKey, appId: config.appId, locale: lang, title: g.pickerTitle });
+      if (!doc) return setStatus(null);
+      setStatus({ tone: "info", text: g.importing(doc.name ?? "Google Slides") });
+      const result = await importGoogleSlides({ unitId, fileId: doc.id, accessToken: token });
+      setStatus(
+        result.ok
+          ? { tone: "success", text: `${doc.name ?? "Google Slides"} : ${result.summary}` }
+          : { tone: "error", text: result.error },
+      );
+      if (result.ok) router.refresh();
+    } catch (e) {
+      console.error(e);
+      setStatus({ tone: "error", text: e instanceof Error && e.message === "popup" ? g.popup : g.scriptFailed });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div>
+        <button
+          type="button"
+          onClick={start}
+          disabled={busy}
+          className="inline-flex items-center justify-center rounded-lg border border-neutral-300 bg-white px-4 py-2 font-medium hover:bg-neutral-50 disabled:pointer-events-none disabled:opacity-50"
+        >
+          {busy ? t.processing : g.button}
+        </button>
       </div>
       {status && <Notice tone={status.tone}>{status.text}</Notice>}
     </div>

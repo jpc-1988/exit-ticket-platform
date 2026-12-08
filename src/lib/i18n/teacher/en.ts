@@ -380,6 +380,20 @@ export const en: TeacherDict = {
     add: "Add",
     empty: "Paste at least one name (one student per line).",
     tooMany: "60 students at most per import.",
+    classroom: {
+      button: "Import from Google Classroom",
+      loading: "Reading your Classroom courses…",
+      choose: "Classroom course",
+      pick: "Choose a course…",
+      fill: "Fill the list",
+      none: "No active course where you are a teacher.",
+      filled: (n: number, skipped: number) =>
+        `${n} student${n > 1 ? "s" : ""} copied into the list${skipped ? ` (${skipped} already in the class, skipped)` : ""}. Check it, then click “Add”.`,
+      empty: "This course has no students.",
+      privacy: "Only first names and last initials are kept; no email address is requested from Google. Access is not kept.",
+      cancelled: "Import cancelled.",
+      failed: "Google Classroom did not respond. If the school has not allowed the app, ask IT.",
+    },
   },
   documents: {
     kinds: {
@@ -554,6 +568,25 @@ export const en: TeacherDict = {
         .join(", ") + ".",
     badRange: "Invalid slide range.",
     maxCheck: (n: number) => `${n} slides at most per check.`,
+    google: {
+      button: "Import from Google Slides",
+      signingIn: "Connecting to Google…",
+      picking: "Choose the deck in the Google window…",
+      pickerTitle: "Choose a Google Slides deck",
+      importing: (name: string) => `Importing ${name}: PDF export and speaker notes (up to a minute for a large deck)…`,
+      cancelled: "Import cancelled.",
+      popup: "The browser blocked Google's window: allow pop-ups for this site, then try again.",
+      scriptFailed: "Could not reach Google. Try again, or download the PDF (File → Download → PDF) and upload it.",
+      noNotes: "Speaker notes could not be matched to the pages: only the slides were imported.",
+      source: "Google Slides",
+      errors: {
+        notFound: "Deck not found in Google Drive.",
+        notSlides: "This file is not a Google Slides deck. For a PDF or .pptx, use the file upload.",
+        tooBig: "The deck is over 300 MB as a PDF. Compress its images, or upload it in several parts.",
+        export: "Google could not export this deck to PDF. Download the PDF (File → Download → PDF) and upload it.",
+        denied: "Google refused access to this file. Start the import again and accept the access requested.",
+      },
+    },
   },
   unit: {
     deck: "Slide deck",
@@ -580,6 +613,10 @@ export const en: TeacherDict = {
     pasteTranscript: "Paste the transcript",
     transcriptPlaceholder: "The video's text, or a sentence summing it up if it is mostly visual.",
     megabytes: (n: string) => `${n} MB`,
+    deckHelpGoogle:
+      "Import the deck from Google Slides: it is exported to PDF (what the AI looks at, images included) with speaker notes and video links. You can also upload a PDF; then add the .pptx for notes and videos. Google access covers only the file you choose and is not kept.",
+    videoNotRead:
+      "Videos are not watched: only their link and title are kept. For the AI to ask about a video, paste its transcript under the slide.",
   },
   session: {
     title: (unit: string, from: number, to: number) => `Quiz: ${unit}, slides ${from} to ${to}`,
