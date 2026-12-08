@@ -27,6 +27,9 @@ const schema = z.object({
   shortItems: z.coerce.number().int().min(0).max(5),
   difficulty: z.enum(["accessible", "standard", "exigeant"]),
   reviewCount: z.coerce.number().int().min(0).max(3).default(0),
+  // Question bank (checkboxes: present when ticked).
+  bankReuse: z.literal("on").optional(),
+  bankCrossClass: z.literal("on").optional(),
 });
 
 /**
@@ -74,6 +77,8 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
     review: reviewTargets.length
       ? { count: parsed.data.reviewCount, targets: reviewTargets.map((t) => ({ session_id: t.session_id, error_key: t.error_key, short: t.short })) }
       : null,
+    // Question bank (lib/bank-core.ts): reuse good questions of the unit's earlier quizzes.
+    bank: { reuse: parsed.data.bankReuse === "on", cross_class: parsed.data.bankCrossClass === "on" },
   };
 
   const { data: session, error: insertError } = await supabase

@@ -441,6 +441,8 @@ export type Database = {
       }
       items: {
         Row: {
+          bank_hidden: boolean
+          bank_source_id: string | null
           checker_note: string | null
           checker_passed: boolean | null
           correct_option: number | null
@@ -464,6 +466,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          bank_hidden?: boolean
+          bank_source_id?: string | null
           checker_note?: string | null
           checker_passed?: boolean | null
           correct_option?: number | null
@@ -486,6 +490,8 @@ export type Database = {
           type: Database["public"]["Enums"]["item_type"]
         }
         Update: {
+          bank_hidden?: boolean
+          bank_source_id?: string | null
           checker_note?: string | null
           checker_passed?: boolean | null
           correct_option?: number | null
@@ -508,6 +514,13 @@ export type Database = {
           type?: Database["public"]["Enums"]["item_type"]
         }
         Relationships: [
+          {
+            foreignKeyName: "items_bank_source_id_fkey"
+            columns: ["bank_source_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "items_session_id_fkey"
             columns: ["session_id"]
@@ -1389,7 +1402,24 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      item_answer_stats: {
+        Row: {
+          answered: number | null
+          choices: number[] | null
+          item_id: string | null
+          score_sum: number | null
+          session_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "items_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       close_year: { Args: { p_sections: string[] }; Returns: Json }
