@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumb, Button, Card } from "@/components/ui";
 import { meaningfulText, previewLine } from "@/lib/materials/text";
@@ -102,6 +103,11 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
           ]}
         />
       </Card>
+
+      <Link href={`/enseignant/unites/${unit.id}/banque`} className="rounded-2xl bg-white p-5 transition hover:bg-neutral-50 sm:p-6">
+        <span className="text-lg font-semibold text-blue-800">{all.bank.link}</span>
+        <span className="mt-1 block text-sm text-neutral-600">{all.bank.linkHint}</span>
+      </Link>
 
       {slides.length > 0 && (
         <Card title={t.understandingTitle}>

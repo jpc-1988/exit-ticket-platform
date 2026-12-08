@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import { Breadcrumb, Button, Card, Notice } from "@/components/ui";
 import { languageName } from "@/lib/i18n/languages";
 import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
@@ -40,6 +41,7 @@ type Generation = {
   review?: { requested: number; kept: number; problems: string[] } | null;
   dropped_items?: number;
   planned_items?: number;
+  bank?: { offered: number; reused: number; saved_usd: number | null } | null;
 };
 
 export default async function SessionPage({ params }: { params: Promise<{ sessionId: string }> }) {
@@ -233,6 +235,14 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
           {t.session.reviewKept(gen.review.kept, gen.review.requested)}
         </Notice>
       )}
+      {gen.bank?.reused ? (
+        <p className="text-sm text-neutral-600">
+          {t.bank.reusedNote(gen.bank.reused)}{" "}
+          <Link href={`/enseignant/unites/${session.unit?.id}/banque`} className="text-blue-700 underline-offset-2 hover:underline">
+            {t.bank.link}
+          </Link>
+        </p>
+      ) : null}
 
       {(session.status === "ready" || session.status === "open") && (
         <Card>
@@ -339,6 +349,7 @@ function AiCosts({ gen, t }: { gen: Generation; t: TeacherDict }) {
     gen.edits_cost_usd && c.edits(gen.edits_cost_usd.toFixed(3)),
     gen.finalize?.cost_usd !== undefined && c.grading(gen.finalize.cost_usd.toFixed(3)),
     gen.exercises_cost_usd && c.exercises(gen.exercises_cost_usd.toFixed(3)),
+    gen.bank?.reused && t.bank.cost(gen.bank.reused, gen.bank.saved_usd !== null ? gen.bank.saved_usd.toFixed(3) : null),
   ].filter(Boolean) as string[];
   if (!lines.length) return null;
   const total = (gen.cost_usd ?? 0) + (gen.edits_cost_usd ?? 0) + (gen.finalize?.cost_usd ?? 0) + (gen.exercises_cost_usd ?? 0);

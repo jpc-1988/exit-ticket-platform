@@ -22,6 +22,7 @@ const fr: Transparency = {
       title: "Ce que fait l'IA",
       points: [
         "Elle rédige le quiz de fin de cours à partir des diapositives de l'enseignant·e : objectifs, questions, et la liste des erreurs typiques que chaque mauvaise réponse révèle. Un second passage vérifie chaque question ; une question refusée est réécrite ou retirée. L'enseignant·e peut modifier ou supprimer n'importe quelle question.",
+        "Elle peut reprendre de bonnes questions des quiz précédents sur les mêmes diapositives (banque de questions). Elle voit alors ces questions et leur taux de réussite global, jamais une réponse ni un nom d'élève. Une classe ne retrouve jamais une question qu'elle a déjà eue dans l'année.",
         "À la demande de l'enseignant·e, elle résume ce qu'elle comprend de ses diapositives, pour qu'il ou elle puisse le vérifier.",
         "Elle corrige les réponses écrites courtes à partir d'un barème rédigé avec le quiz.",
         "Elle rédige des exercices ciblés pour les groupes d'élèves qui ont fait la même erreur, relus par un second passage.",
@@ -97,6 +98,7 @@ const en: Transparency = {
       title: "What the AI does",
       points: [
         "It writes the end-of-lesson quiz from the teacher's slides: objectives, questions, and the list of typical errors each wrong answer reveals. A second pass checks every question; a rejected question is rewritten or removed. The teacher can edit or delete any question.",
+        "It may reuse good questions from earlier quizzes on the same slides (question bank). It then sees those questions and their overall success rate, never a student's answer or name. A class never gets a question it already had that year.",
         "On request, it summarises what it understands of the teacher's slides, so the teacher can check it.",
         "It marks short written answers against a rubric written with the quiz.",
         "It writes targeted practice for groups of students who made the same error, reviewed by a second pass.",
@@ -172,6 +174,7 @@ const es: Transparency = {
       title: "Lo que hace la IA",
       points: [
         "Redacta el quiz de final de clase a partir de las diapositivas del docente: objetivos, preguntas y la lista de errores típicos que revela cada respuesta incorrecta. Una segunda pasada revisa cada pregunta; una pregunta rechazada se reescribe o se retira. El docente puede modificar o eliminar cualquier pregunta.",
+        "Puede reutilizar buenas preguntas de cuestionarios anteriores sobre las mismas diapositivas (banco de preguntas). Ve entonces esas preguntas y su porcentaje global de aciertos, nunca una respuesta ni el nombre de un alumno. Una clase nunca recibe una pregunta que ya tuvo ese año.",
         "A petición del docente, resume lo que entiende de sus diapositivas para que pueda comprobarlo.",
         "Corrige las respuestas escritas breves según una rúbrica redactada con el quiz.",
         "Redacta ejercicios específicos para los grupos de alumnos que cometieron el mismo error, revisados por una segunda pasada.",
