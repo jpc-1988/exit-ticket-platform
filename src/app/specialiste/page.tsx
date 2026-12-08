@@ -38,12 +38,12 @@ export default async function SpecialistHome() {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+      <div>
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <h1 className="text-3xl font-semibold tracking-tight">{t.home.hello(name)}</h1>
-          <p className="mt-2 max-w-2xl text-sm text-neutral-600">{sp.intro}</p>
+          <LanguageSwitch action={setTeacherLanguage} lang={lang} label={t.home.language} />
         </div>
-        <LanguageSwitch action={setTeacherLanguage} lang={lang} label={t.home.language} />
+        <p className="mt-3 max-w-2xl text-sm text-neutral-600">{sp.intro}</p>
       </div>
 
       <Card title={sp.title}>
@@ -70,7 +70,8 @@ export default async function SpecialistHome() {
                     {!shown.length && <li className="text-neutral-500">{sp.noNewSignal}</li>}
                   </ul>
                   <div className="sm:w-32 sm:text-right">
-                    <StatusBadge status={r.status} t={t} />
+                    {/* Never looked at yet: "to look at". */}
+                    <StatusBadge status={r.status ?? "new"} t={t} />
                   </div>
                 </li>
               );

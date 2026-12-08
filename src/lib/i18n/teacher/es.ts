@@ -72,6 +72,7 @@ export const es: TeacherDict = {
   },
   support: {
     title: "Seguimiento con la especialista",
+    titleSpecialist: "Seguimiento",
     status: "Estado",
     statuses: { new: "Por revisar", seen: "Visto", following: "En seguimiento", closed: "Cerrado" },
     noStatus: "Sin seguimiento",

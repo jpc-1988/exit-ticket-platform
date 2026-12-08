@@ -41,7 +41,8 @@ export async function signIn(_: FormState, formData: FormData): Promise<FormStat
     await supabase.auth.signOut();
     return { error: t.studentAccount };
   }
-  redirect("/enseignant"); // a specialist is sent on to /specialiste by the page
+  const { data: me } = await supabase.from("teachers").select("role").eq("id", data.user.id).maybeSingle();
+  redirect(me?.role === "specialist" ? "/specialiste" : "/enseignant");
 }
 
 export async function signUp(_: FormState, formData: FormData): Promise<FormState> {

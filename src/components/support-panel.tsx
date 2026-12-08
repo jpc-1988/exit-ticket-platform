@@ -44,7 +44,7 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
   const canRefer = role === "teacher" && file.specialistFollows;
 
   return (
-    <Card title={s.title}>
+    <Card title={role === "specialist" ? s.titleSpecialist : s.title}>
       <div className="flex flex-col gap-6 text-sm">
         <div>
           <p className="font-medium">{s.status}</p>
@@ -123,7 +123,7 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
             <ul className="flex flex-col divide-y divide-neutral-100">
               {file.notes.map((n) => (
                 <li key={n.id} className="py-2.5">
-                  <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-neutral-500">
+                  <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-neutral-500">
                     {n.kind === "referral" && <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800">{s.referralLabel}</span>}
                     <span>
                       {n.author}, {day(n.created_at)}
@@ -135,7 +135,7 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
                         </button>
                       </form>
                     )}
-                  </p>
+                  </div>
                   <p className="mt-1 whitespace-pre-line text-neutral-800">{n.body}</p>
                 </li>
               ))}

@@ -72,6 +72,7 @@ export const fr = {
   },
   support: {
     title: "Suivi avec la spécialiste",
+    titleSpecialist: "Suivi",
     status: "Statut",
     statuses: { new: "À voir", seen: "Vu", following: "Suivi en cours", closed: "Clos" },
     noStatus: "Pas de suivi",

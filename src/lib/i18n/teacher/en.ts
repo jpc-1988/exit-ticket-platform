@@ -72,6 +72,7 @@ export const en: TeacherDict = {
   },
   support: {
     title: "Follow-up with the specialist",
+    titleSpecialist: "Follow-up",
     status: "Status",
     statuses: { new: "To look at", seen: "Seen", following: "Following", closed: "Closed" },
     noStatus: "No follow-up",
