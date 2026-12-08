@@ -4,7 +4,7 @@ An AI tool for middle-school teachers that works for the teacher, never in place
 
 At the end of a lesson, students take a short quiz written from the teacher's own slides. The platform finds who has understood and which misconceptions remain, gives struggling students practice aimed at their specific error, and gives the teacher a brief on what to re-teach next lesson. Students never talk to an AI.
 
-Designed and built by Jean-Philippe Chemineau, Humanities teacher (grades 6–8) at Washington International School, Washington, DC. Piloted in his own classes since November 2026.
+Designed and built by Jean-Philippe Chemineau, Humanities teacher (grades 6–8) at Washington International School, Washington, DC. Not yet used with students: a classroom pilot is planned for January 2027.
 
 ## Why
 
@@ -70,4 +70,4 @@ Apply the SQL files in `supabase/migrations/` to your Supabase project in order.
 
 ## Status
 
-Beta, used by one teacher with real classes. Not yet open to other schools. Accounts are invite-only; a learning specialist can follow the classes a teacher shares with her; at year end the teacher deletes all student data and keeps only anonymous class statistics. How the AI and the data are used is explained on the public page `/transparence`. Each level has a results page (practice and re-checks, errors revisited later, quiz-by-quiz trend, participation, AI cost) and an AI-quality audit computed from students' answers. Planned next: a question bank, teacher feedback on AI output, Google imports and a demo class for colleagues.
+Beta, tested end to end with test accounts only; no real students yet (pilot planned for January 2027). Not yet open to other schools. Accounts are invite-only; a learning specialist can follow the classes a teacher shares with her; at year end the teacher deletes all student data and keeps only anonymous class statistics. How the AI and the data are used is explained on the public page `/transparence`. Each level has a results page (practice and re-checks, errors revisited later, quiz-by-quiz trend, participation, AI cost) and an AI-quality audit computed from students' answers. Student sign-in has a durable per-class rate limit; scoring, tiering, practice grouping and re-checks are covered by automated tests (`npm test`) run in CI. Planned next: Google imports, teacher feedback on AI output, a question bank and a demo class for colleagues.

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Breadcrumb, Button, DangerZone } from "@/components/ui";
 import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
-import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag, setSectionShare } from "../../actions";
+import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag, setSectionShare, unblockStudentLogin } from "../../actions";
 import { StatusBadge } from "@/components/support-panel";
 import { ClassSettingsForm } from "./class-settings-form";
 import { after } from "next/server";
@@ -35,6 +35,8 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     .eq("id", sectionId)
     .maybeSingle();
   if (!section || !section.course) notFound();
+
+  const { data: loginBlocked } = await createAdminClient().rpc("student_login_blocked", { p_class_code: section.class_code });
 
   const students = [...section.students].sort((a, b) =>
     `${a.first_name} ${a.last_initial}`.localeCompare(`${b.first_name} ${b.last_initial}`, locale),
@@ -196,6 +198,18 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
           </p>
         </div>
       </div>
+
+      {loginBlocked && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-red-50 p-5 text-red-900">
+          <div>
+            <p className="font-semibold">{t.klass.loginBlocked}</p>
+            <p className="text-sm">{t.klass.loginBlockedHint}</p>
+          </div>
+          <form action={unblockStudentLogin.bind(null, section.id)}>
+            <Button type="submit">{t.klass.unblockLogin}</Button>
+          </form>
+        </section>
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-6">

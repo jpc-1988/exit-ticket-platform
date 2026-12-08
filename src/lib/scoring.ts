@@ -6,15 +6,14 @@ import { estimateCostUsd } from "@/lib/ai/cost";
 import { MODELS } from "@/lib/ai/models";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { auditItems } from "@/lib/item-audit";
-import { errorIndex, rankKeys, type CatalogueError } from "@/lib/errors";
-import type { Enums, Json, TablesInsert } from "@/lib/supabase/database.types";
+import { errorIndex, type CatalogueError } from "@/lib/errors";
+import { itemsToExclude, scoreLookup, scoreQuiz } from "@/lib/scoring-core";
+import type { Json, TablesInsert } from "@/lib/supabase/database.types";
 
 type Admin = ReturnType<typeof createAdminClient>;
-type Tier = Enums<"tier">;
 type Rubric = { expected: string; full_credit: string; partial_credit: string };
 
-/** Minimum respondents before item analysis may exclude an item. */
-export const ITEM_ANALYSIS_MIN_N = 15;
+export { ITEM_ANALYSIS_MIN_N } from "@/lib/scoring-core";
 
 export type FinalizeSummary = {
   graded_short_answers: number;
@@ -100,37 +99,18 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
   }
 
   // ---- 2. score matrix (unanswered = 0)
-  const scoreOf = new Map<string, number>(); // `${item}|${student}`
-  for (const r of responses) scoreOf.set(`${r.item_id}|${r.student_id}`, Number(r.score ?? 0));
-  const score = (itemId: string, studentId: string) => scoreOf.get(`${itemId}|${studentId}`) ?? 0;
+  const score = scoreLookup(responses);
 
   // ---- 3. item analysis on today's items (spaced review is reported, not tiered)
   const todays = items.filter((i) => !i.is_spaced_review);
   const excluded: FinalizeSummary["excluded_items"] = [];
-  if (participants.length >= ITEM_ANALYSIS_MIN_N) {
-    const verdicts = todays
-      .filter((i) => !i.excluded)
-      .map((item) => ({ item, ...discrimination(item.id, todays.filter((i) => !i.excluded).map((i) => i.id), participants, score) }))
-      .filter((v) => v.d < 0 || (v.d < 0.1 && v.p < 0.3))
-      .sort((a, b) => a.d - b.d);
-    const maxExcluded = Math.floor(todays.length / 3);
-    for (const v of verdicts) {
-      if (excluded.length >= maxExcluded) break;
-      // Keep at least one item per objective.
-      const remaining = todays.filter(
-        (i) => i.objective_key === v.item.objective_key && !i.excluded && !excluded.some((e) => e.position === i.position),
-      );
-      if (remaining.length <= 1) continue;
-      const reason =
-        v.d < 0
-          ? tAi.ambiguous(v.d.toFixed(2))
-          : tAi.tooHard(Math.round(v.p * 100));
-      v.item.excluded = true;
-      v.item.exclusion_reason = reason;
-      excluded.push({ position: v.item.position, reason });
-      await admin.from("items").update({ excluded: true, exclusion_reason: reason }).eq("id", v.item.id);
-      await admin.from("flags").insert({ teacher_id: course.teacher_id, kind: "bad_item", session_id: sessionId, item_id: v.item.id, note: reason });
-    }
+  for (const v of itemsToExclude(todays.filter((i) => !i.excluded), participants, score)) {
+    const reason = v.kind === "ambiguous" ? tAi.ambiguous(v.d.toFixed(2)) : tAi.tooHard(Math.round(v.p * 100));
+    v.item.excluded = true;
+    v.item.exclusion_reason = reason;
+    excluded.push({ position: v.item.position, reason });
+    await admin.from("items").update({ excluded: true, exclusion_reason: reason }).eq("id", v.item.id);
+    await admin.from("flags").insert({ teacher_id: course.teacher_id, kind: "bad_item", session_id: sessionId, item_id: v.item.id, note: reason });
   }
 
   // ---- 3b. a wrong option chosen more often than the key: maybe a wrong key.
@@ -148,68 +128,22 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
     });
   }
 
-  // ---- 4. errors behind each wrong answer (catalogue keys)
-  const scored = todays.filter((i) => !i.excluded);
-  const errorsOf = (studentId: string, its: typeof scored) => {
-    const counts = new Map<string, number>();
-    for (const item of its) {
-      const r = responses.find((x) => x.item_id === item.id && x.student_id === studentId);
-      if (!r) continue;
-      let key: string | null = null;
-      if (item.type === "mcq") {
-        const choice = (r.answer as { choice?: number }).choice;
-        if (choice !== undefined && choice !== item.correct_option) key = errorsIdx.keyOf(item, choice);
-      } else if (Number(r.score ?? 0) < 1) {
-        key = r.error_key ?? null;
-      }
-      if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    return counts;
-  };
-  const classCounts = new Map<string, number>();
-  for (const sid of participants) {
-    for (const [k, n] of errorsOf(sid, scored)) classCounts.set(k, (classCounts.get(k) ?? 0) + n);
-  }
-  const tierFor = (pct: number): Tier =>
-    pct >= course.passed_threshold ? "passed" : pct >= course.fragile_threshold ? "fragile" : "not_understood";
-
-  // ---- 5. the level: whole quiz (2 items per objective are too few to classify a student)
-  const results: TablesInsert<"quiz_results">[] = participants.map((studentId) => {
-    const correct = scored.reduce((sum, i) => sum + score(i.id, studentId), 0);
-    const pct = scored.length ? (correct / scored.length) * 100 : 0;
-    return {
-      session_id: sessionId,
-      student_id: studentId,
-      score_pct: Math.round(pct * 100) / 100,
-      correct,
-      total: scored.length,
-      tier: tierFor(pct),
-      errors: rankKeys(errorsOf(studentId, scored), classCounts),
-    };
+  // ---- 4–6. errors, the level on the whole quiz (2 items per objective are too few
+  // to classify a student), per-objective scores for the class report only.
+  const { results: scoredResults, objectives } = scoreQuiz({
+    participants,
+    items: todays.filter((i) => !i.excluded),
+    responses,
+    thresholds: course,
+    errors: errorsIdx,
   });
+  const results: TablesInsert<"quiz_results">[] = scoredResults.map((r) => ({ session_id: sessionId, ...r }));
   if (results.length) {
     // tier_override is not in the payload, so a teacher's override survives a re-run.
     const { error: qrErr } = await admin.from("quiz_results").upsert(results, { onConflict: "session_id,student_id" });
     if (qrErr) throw new Error(qrErr.message);
   }
-
-  // ---- 6. per objective: for the class report only (not used to classify students)
-  const objectiveKeys = [...new Set(scored.map((i) => i.objective_key))];
-  const rows: TablesInsert<"objective_scores">[] = [];
-  for (const studentId of participants) {
-    for (const key of objectiveKeys) {
-      const objItems = scored.filter((i) => i.objective_key === key);
-      const pct = (objItems.reduce((s, i) => s + score(i.id, studentId), 0) / objItems.length) * 100;
-      rows.push({
-        session_id: sessionId,
-        student_id: studentId,
-        objective_key: key,
-        score_pct: Math.round(pct * 100) / 100,
-        tier: tierFor(pct),
-        misconception_group: rankKeys(errorsOf(studentId, objItems), classCounts)[0] ?? null,
-      });
-    }
-  }
+  const rows: TablesInsert<"objective_scores">[] = objectives.map((o) => ({ session_id: sessionId, ...o }));
   if (rows.length) {
     const { error: osErr } = await admin.from("objective_scores").upsert(rows, { onConflict: "session_id,student_id,objective_key" });
     if (osErr) throw new Error(osErr.message);
@@ -223,31 +157,9 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
   };
   await admin
     .from("sessions")
-    .update({ generation: { ...(session.generation as object), finalize: { ...summary, calls: usage } } as Json })
+    .update({ generation: { ...(session.generation as object), finalize: { ...summary, calls: usage } } as NonNullable<Json> })
     .eq("id", sessionId);
   return summary;
-}
-
-/**
- * Upper–lower discrimination index: share of the top 27 % (by score on the
- * other items) who got the item right, minus the share of the bottom 27 %.
- */
-function discrimination(
-  itemId: string,
-  itemIds: string[],
-  students: string[],
-  score: (item: string, student: string) => number,
-) {
-  const others = itemIds.filter((id) => id !== itemId);
-  const ranked = students
-    .map((s) => ({ s, rest: others.reduce((sum, id) => sum + score(id, s), 0) }))
-    .sort((a, b) => b.rest - a.rest);
-  const k = Math.max(1, Math.round(students.length * 0.27));
-  const mean = (group: typeof ranked) => group.reduce((sum, g) => sum + score(itemId, g.s), 0) / group.length;
-  return {
-    d: mean(ranked.slice(0, k)) - mean(ranked.slice(-k)),
-    p: students.reduce((sum, s) => sum + score(itemId, s), 0) / students.length,
-  };
 }
 
 const gradeSchema = z.object({

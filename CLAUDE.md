@@ -34,7 +34,7 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 ## Engineering
 - Next.js (App Router, TypeScript) + Supabase (Postgres, auth, RLS, storage, realtime).
 - Anthropic SDK calls happen **only server-side** (`import "server-only"`). Model choice lives in `src/lib/ai/models.ts`.
-- MCQ scoring, item analysis and tiering are deterministic code, never a model.
+- MCQ scoring, item analysis and tiering are deterministic code, never a model. Keep that logic in pure modules (`src/lib/scoring-core.ts`, `src/lib/exercises/plan.ts`, `src/lib/exercises/recheck.ts`, `src/lib/item-audit.ts`) with tests in `src/lib/__tests__/` (vitest, `npm test`). CI (`.github/workflows/ci.yml`) runs tsc, eslint and the tests on every push to main and every PR.
 - AI outputs are structured JSON validated with zod.
 - Every table has row-level security. A student can read only their own data.
 - Schema changes go in `supabase/migrations/` as SQL files.
@@ -44,6 +44,7 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 ## Auth and data access (see supabase/migrations/)
 - Teachers: Supabase Auth email + password. Routes under `/enseignant`.
 - Students: class code + personal login code → `src/lib/auth/student-sign-in.ts` creates/uses an auth user with a synthetic email `s-<student id>@students.invalid` and `app_metadata.role = "student"`. Routes under `/eleve`.
+- Student sign-in is rate-limited in the database (`private.student_login_failures`, RPC `student_login_attempt` / `_succeeded`, service role only): failed attempts per class code (15 / 15 min, 60 / 24 h) and per HMAC-hashed client IP (60 / 15 min), rows deleted after 24 h. A blocked attempt never checks the codes. The class page shows a block with « Débloquer la connexion » (`unblockStudentLogin`).
 - `src/proxy.ts` keeps each role in its own space.
 - Students have RLS read access to their own rows only, and **no** access to `items`, `exercise_sets` or `rechecks` (answer keys). Serve that content from the server with `createAdminClient()` after stripping answers.
 - `createAdminClient()` (secret key) is server-only and bypasses RLS: use it only for student sign-in, serving stripped content, and the AI pipeline.

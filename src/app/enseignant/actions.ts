@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { generateClassCode, generateInviteCode, generateLoginCode, parseRoster } from "@/lib/codes";
 import { isDeleteWord, TEACHER_LANGUAGES } from "@/lib/i18n/teacher";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireStaff, requireTeacher } from "@/lib/teacher";
 
 // All writes go through the RLS-bound client: a teacher can only touch their own tree.
@@ -205,6 +206,16 @@ export async function regenerateStudentCode(studentId: string, sectionId: string
     if (!error) break;
     if (error.code !== UNIQUE_VIOLATION) throw new Error(error.message);
   }
+  revalidatePath(`/enseignant/classes/${sectionId}`);
+}
+
+/** Lift the sign-in rate limit of one of the teacher's classes (ownership checked through RLS). */
+export async function unblockStudentLogin(sectionId: string) {
+  const { supabase } = await requireTeacher();
+  const { data: section } = await supabase.from("sections").select("class_code").eq("id", sectionId).maybeSingle();
+  if (!section) return;
+  const { error } = await createAdminClient().rpc("student_login_unblock", { p_class_code: section.class_code });
+  if (error) throw new Error(error.message);
   revalidatePath(`/enseignant/classes/${sectionId}`);
 }
 
