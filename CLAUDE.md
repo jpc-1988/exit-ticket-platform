@@ -66,3 +66,11 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 - Quality loop per set: write → Haiku review → targeted correction (the model returns only replacement passages, up to 2 rounds) → review. Still failing → published anyway (no review step) with a `bad_exercise` flag shown in the class's "À suivre". Reviewer notes are in French (teacher-facing).
 - Exercise feedback is pre-written and sent with the steps (practice, low stakes); re-check answer keys stay on the server.
 - The lesson context is sent with prompt caching (`cacheable()`), so several sets per quiz pay for the slides about once.
+
+## Staff roles and the learning specialist
+- Accounts are invite-only: `invites` codes, checked by the BEFORE INSERT trigger `private.check_invite()` on auth.users (student emails `s-<id>@students.invalid` pass). GoTrue sets `app_metadata` after the insert, so the staff role travels as `raw_app_meta_data.staff_role` and pages read it from `teachers.role` (`requireStaff` / `requireTeacher` / `requireSpecialist` in `src/lib/teacher.ts`), never from the JWT. The proxy only separates students from staff.
+- A specialist is linked to the teacher who invited her (`teacher_specialists`) and reads only the classes the teacher shares (`section_shares`, toggled in the class page side column), through RLS helpers `private.shared_*`. RLS helper functions must be granted EXECUTE to `authenticated`, or every policy calling them fails.
+- Students to follow (`src/lib/support.ts`) come from rules in code, never a model: two failed re-checks, an error that persists, three quizzes in a row under 50 %, ≥2 mandatory sets late, teacher referral. A closed case reappears at the next signal.
+- Follow-up (`support_status` set by the specialist, `support_notes` incl. teacher referrals, `accommodations`) is shared by the class teacher and the specialist (`private.cares_for`), never sent to the AI. Specialist page views go to `access_log`.
+- Accommodations in effect: extra time (`deadlineFor(..., extraPct)`, quiz page and `canAnswer`) and a read-aloud button (`ReadAloud`, browser speech synthesis) on quiz and practice screens. `plain_language` exists in the table but is not offered yet.
+- Each teacher has a monthly AI cap (`teachers.monthly_ai_budget_usd`, `src/lib/ai/budget.ts`), checked before every AI action.

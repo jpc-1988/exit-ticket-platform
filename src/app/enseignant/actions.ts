@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { generateClassCode, generateInviteCode, generateLoginCode, parseRoster } from "@/lib/codes";
 import { isDeleteWord, TEACHER_LANGUAGES } from "@/lib/i18n/teacher";
-import { requireTeacher } from "@/lib/teacher";
+import { requireStaff, requireTeacher } from "@/lib/teacher";
 
 // All writes go through the RLS-bound client: a teacher can only touch their own tree.
 
@@ -220,9 +220,11 @@ export async function resolveFlag(flagId: string, sectionId: string) {
 export async function setTeacherLanguage(formData: FormData) {
   const lang = String(formData.get("language") ?? "");
   if (!(TEACHER_LANGUAGES as readonly string[]).includes(lang)) return;
-  const { supabase, user } = await requireTeacher();
+  // Also used by the learning specialist on her home page.
+  const { supabase, user } = await requireStaff();
   await supabase.from("teachers").update({ language: lang }).eq("id", user.id);
   revalidatePath("/enseignant", "layout");
+  revalidatePath("/specialiste", "layout");
 }
 
 // ---------------------------------------------------------------- team: invites, specialists, sharing

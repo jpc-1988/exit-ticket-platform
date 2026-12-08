@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { Json } from "@/lib/supabase/database.types";
-import { deadlineFor, GRACE_SECONDS, requireStudent } from "@/lib/student";
+import { accommodationsFor, deadlineFor, GRACE_SECONDS, requireStudent } from "@/lib/student";
 
 export type JoinState = { error?: string };
 
@@ -110,7 +110,8 @@ async function canAnswer(admin: Admin, t: T, sessionId: string, studentId: strin
     .maybeSingle();
   if (!sub) return { ok: false, error: t.notStarted };
   if (sub.submitted_at) return { ok: false, error: t.alreadySubmitted, closed: true };
-  const limit = deadlineFor(sub.started_at, session.duration_seconds).getTime() + GRACE_SECONDS * 1000;
+  const { extraTimePct } = await accommodationsFor(admin, studentId);
+  const limit = deadlineFor(sub.started_at, session.duration_seconds, extraTimePct).getTime() + GRACE_SECONDS * 1000;
   if (Date.now() > limit) return { ok: false, error: t.timeUp, closed: true };
   return { ok: true };
 }

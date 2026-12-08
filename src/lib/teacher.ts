@@ -17,7 +17,7 @@ const profileOf = cache(async (userId: string) => {
   };
 });
 
-async function requireStaff() {
+export async function requireStaff() {
   const supabase = await createClient();
   const {
     data: { user },

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Notice } from "@/components/ui";
 import { Choice, MainButton, SecondaryButton, Segments } from "@/components/student-ui";
+import { ReadAloud } from "@/components/read-aloud";
 import { studentDict } from "@/lib/i18n/student";
 import { saveAnswer, submitQuiz } from "../../actions";
 
@@ -16,10 +17,12 @@ export function QuizRunner({
   deadline,
   items,
   saved,
+  readAloud = false,
 }: {
   lang: string;
   sessionId: string;
   deadline: string;
+  readAloud?: boolean;
   items: Item[];
   saved: Record<string, Answer>;
 }) {
@@ -133,6 +136,9 @@ export function QuizRunner({
       <p className="mt-3 text-sm text-neutral-500">{t.question(index + 1, items.length)}</p>
 
       <h1 className="mt-2 mb-6 text-[22px] leading-snug font-semibold sm:text-2xl">{item.prompt}</h1>
+      {readAloud && (
+        <ReadAloud key={item.id} text={[item.prompt, ...item.options.map((o, k) => `${k + 1}. ${o}`)].join("\n")} label={t.listen} stopLabel={t.stopListening} />
+      )}
       {item.type === "mcq" ? (
         <div className="flex flex-col gap-3" role="radiogroup" aria-label={item.prompt}>
           {item.options.map((o, k) => {

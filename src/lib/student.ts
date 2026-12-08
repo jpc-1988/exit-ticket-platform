@@ -30,6 +30,15 @@ export async function requireStudent() {
 /** Grace period after a student's personal deadline, for slow networks. */
 export const GRACE_SECONDS = 30;
 
-export function deadlineFor(startedAt: string, durationSeconds: number) {
-  return new Date(new Date(startedAt).getTime() + durationSeconds * 1000);
+/** Personal deadline; `extraPct` is the student's extra-time accommodation (0, 25, 50, 100). */
+export function deadlineFor(startedAt: string, durationSeconds: number, extraPct = 0) {
+  return new Date(new Date(startedAt).getTime() + Math.round(durationSeconds * (1 + extraPct / 100)) * 1000);
+}
+
+type Admin = ReturnType<typeof createAdminClient>;
+
+/** Accommodations set by the teacher or the learning specialist (none by default). */
+export async function accommodationsFor(admin: Admin, studentId: string) {
+  const { data } = await admin.from("accommodations").select("extra_time_pct, read_aloud").eq("student_id", studentId).maybeSingle();
+  return { extraTimePct: data?.extra_time_pct ?? 0, readAloud: data?.read_aloud ?? false };
 }

@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { Breadcrumb, Button, DangerZone } from "@/components/ui";
 import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
-import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag } from "../../actions";
+import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag, setSectionShare } from "../../actions";
+import { StatusBadge } from "@/components/support-panel";
 import { ClassSettingsForm } from "./class-settings-form";
 import { after } from "next/server";
 import { BriefCard } from "@/components/brief-card";
@@ -43,7 +44,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const studentIds = section.students.map((st) => st.id);
   const sessionIds = section.sessions.map((q) => q.id);
   const none = ["00000000-0000-0000-0000-000000000000"];
-  const [{ data: flags }, { data: pendingWork }, { data: badExercises }] = await Promise.all([
+  const [{ data: flags }, { data: pendingWork }, { data: badExercises }, { data: team }, { data: shares }, { data: support }] = await Promise.all([
     supabase
       .from("flags")
       .select("id, created_at, student_id, session_id, details")
@@ -64,7 +65,12 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       .eq("kind", "bad_exercise")
       .is("resolved_at", null)
       .in("session_id", sessionIds.length ? sessionIds : none),
+    supabase.from("teacher_specialists").select("specialist:teachers!teacher_specialists_specialist_id_fkey(id, display_name)").eq("teacher_id", user.id),
+    supabase.from("section_shares").select("specialist_id").eq("section_id", sectionId),
+    supabase.from("support_status").select("student_id, status").in("student_id", studentIds.length ? studentIds : none),
   ]);
+  const specialists = (team ?? []).flatMap((x) => (x.specialist ? [x.specialist] : []));
+  const followed = new Map((support ?? []).filter((x) => x.status !== "closed").map((x) => [x.student_id, x.status as "new" | "seen" | "following"]));
   const studentName = (id: string | null) => {
     const st = section.students.find((x) => x.id === id);
     return st ? `${st.first_name}${st.last_initial ? ` ${st.last_initial}.` : ""}` : "?";
@@ -349,7 +355,10 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
                         <span className="font-medium">
                           {s.first_name} {s.last_initial && `${s.last_initial}.`}
                         </span>
-                        <Trend h={history.get(s.id)} t={t} />
+                        <span className="flex items-center gap-2">
+                          {followed.has(s.id) && <StatusBadge status={followed.get(s.id)!} t={t} />}
+                          <Trend h={history.get(s.id)} t={t} />
+                        </span>
                       </Link>
                     </li>
                   ))}
@@ -359,6 +368,31 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
               <p className="mt-1 text-sm text-neutral-600">{t.klass.noStudents}</p>
             )}
           </section>
+
+          {specialists.length > 0 && (
+            <section className="rounded-2xl bg-white p-5">
+              <h2 className="text-lg font-semibold">{t.klass.specialist}</h2>
+              <p className="text-sm text-neutral-600">{t.klass.specialistHint}</p>
+              <ul className="mt-3 flex flex-col gap-2 text-sm">
+                {specialists.map((sp) => {
+                  const on = (shares ?? []).some((x) => x.specialist_id === sp.id);
+                  return (
+                    <li key={sp.id} className="flex items-center justify-between gap-3">
+                      <span>
+                        <span className="font-medium">{sp.display_name || t.team.unnamed}</span>
+                        {on && <span className="ml-2 text-neutral-600">{t.klass.follows}</span>}
+                      </span>
+                      <form action={setSectionShare.bind(null, section.id, sp.id, !on)}>
+                        <Button variant={on ? "link" : "secondary"} type="submit">
+                          {on ? t.klass.unshare : t.klass.share}
+                        </Button>
+                      </form>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
           <details className="rounded-2xl bg-white p-5" open={students.length === 0}>
             <summary className="cursor-pointer font-semibold">{t.klass.codesAndList}</summary>

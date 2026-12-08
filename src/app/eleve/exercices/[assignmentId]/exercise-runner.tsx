@@ -7,6 +7,7 @@ import { Notice } from "@/components/ui";
 import { Choice, Feedback, MainButton, Segments, withoutLead, type ChoiceState } from "@/components/student-ui";
 import type { ExerciseStep } from "@/lib/ai/exercises";
 import { studentDict } from "@/lib/i18n/student";
+import { ReadAloud } from "@/components/read-aloud";
 import { finishOptional, saveProgress, submitRecheck, type RecheckResult } from "../actions";
 
 export type QuizReviewItem = { prompt: string; answer: string; explanation: string };
@@ -38,7 +39,9 @@ export function ExerciseRunner({
   recheck,
   review,
   saved,
+  readAloud = false,
 }: {
+  readAloud?: boolean;
   lang: string;
   assignmentId: string;
   round: number;
@@ -149,6 +152,7 @@ export function ExerciseRunner({
           onChange={(patch) => update(phase, patch)}
           onNext={() => next(phase)}
           busy={busy}
+          readAloud={readAloud}
         />
       )}
 
@@ -214,7 +218,9 @@ function Step({
   onChange,
   onNext,
   busy,
+  readAloud,
 }: {
+  readAloud: boolean;
   t: ReturnType<typeof studentDict>;
   step: ExerciseStep;
   answer: StepAnswer;
@@ -229,6 +235,7 @@ function Step({
   if (step.type === "explain") {
     return (
       <section className="mt-4 flex flex-1 flex-col">
+        {readAloud && <ReadAloud text={step.prompt} label={t.listen} stopLabel={t.stopListening} />}
         <p className="text-[17px] leading-relaxed whitespace-pre-line">{step.prompt}</p>
         <div className="flex-1" />
         <MainButton className="mt-8" onClick={onNext} disabled={busy}>{t.continue}</MainButton>
@@ -247,6 +254,9 @@ function Step({
   return (
     <section className="mt-2 flex flex-1 flex-col">
       <h1 className="mb-6 text-[22px] leading-snug font-semibold whitespace-pre-line sm:text-2xl">{step.prompt}</h1>
+      {readAloud && (
+        <ReadAloud text={[step.prompt, ...(step.options ?? []).map((o, k) => `${k + 1}. ${o}`)].join("\n")} label={t.listen} stopLabel={t.stopListening} />
+      )}
 
       {step.type === "mcq" && (
         <div className="flex flex-col gap-3" role="radiogroup" aria-label={step.prompt}>

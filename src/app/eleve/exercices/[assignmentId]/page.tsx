@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import type { ExerciseContent } from "@/lib/ai/exercises";
 import { errorIndex } from "@/lib/errors";
 import { isRtl } from "@/lib/i18n/languages";
-import { requireStudent } from "@/lib/student";
+import { accommodationsFor, requireStudent } from "@/lib/student";
 import { StudentFrame } from "@/components/student-ui";
 import { ExerciseRunner, type QuizReviewItem } from "./exercise-runner";
 
@@ -81,6 +81,7 @@ export default async function ExercisePage({ params }: { params: Promise<{ assig
   // Practice steps carry their feedback (shown right after each step).
   // Re-check answer keys never leave the server.
   const recheck = (round.recheck ?? []).map((q) => ({ prompt: q.prompt, options: q.options }));
+  const help = await accommodationsFor(admin, student.id);
   const saved = ((a.answers ?? {}) as Record<string, unknown>)[`round${a.round}`];
 
   return (
@@ -97,6 +98,7 @@ export default async function ExercisePage({ params }: { params: Promise<{ assig
         recheck={recheck}
         review={review}
         saved={Array.isArray(saved) ? (saved as unknown[]) : []}
+        readAloud={help.readAloud}
       />
     </StudentFrame>
   );

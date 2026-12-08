@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Button, Card, Field } from "@/components/ui";
-import { TEACHER_LANGUAGE_NAMES, TEACHER_LANGUAGES } from "@/lib/i18n/teacher";
+import { LanguageSwitch } from "@/components/language-switch";
 import { requireTeacher } from "@/lib/teacher";
 import { headers } from "next/headers";
 import { monthlyBudget } from "@/lib/ai/budget";
@@ -35,23 +35,7 @@ export default async function TeacherHome() {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-3xl font-semibold tracking-tight">{t.home.hello(teacher?.display_name ?? "")}</h1>
-        <form action={setTeacherLanguage} className="flex flex-col items-end gap-1">
-          <span className="text-sm text-neutral-600">{t.home.language}</span>
-          <div className="flex gap-1 rounded-xl bg-white p-1">
-            {TEACHER_LANGUAGES.map((l) => (
-              <button
-                key={l}
-                type="submit"
-                name="language"
-                value={l}
-                aria-pressed={l === lang}
-                className={`rounded-lg px-3 py-1.5 text-sm ${l === lang ? "bg-blue-700 font-medium text-white" : "text-neutral-700 hover:bg-neutral-100"}`}
-              >
-                {TEACHER_LANGUAGE_NAMES[l]}
-              </button>
-            ))}
-          </div>
-        </form>
+        <LanguageSwitch action={setTeacherLanguage} lang={lang} label={t.home.language} />
       </div>
 
       <Card title={t.home.levels}>

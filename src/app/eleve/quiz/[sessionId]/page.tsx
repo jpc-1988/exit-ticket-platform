@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isRtl } from "@/lib/i18n/languages";
-import { deadlineFor, requireStudent } from "@/lib/student";
+import { accommodationsFor, deadlineFor, requireStudent } from "@/lib/student";
 import { QuizRunner } from "./quiz-runner";
 import { StudentFrame } from "@/components/student-ui";
 
@@ -69,6 +69,7 @@ export default async function StudentQuizPage({ params }: { params: Promise<{ se
     .eq("student_id", student.id)
     .in("item_id", (items ?? []).map((i) => i.id));
 
+  const help = await accommodationsFor(admin, student.id);
   const saved: Record<string, { choice?: number; text?: string }> = {};
   for (const r of responses ?? []) saved[r.item_id] = r.answer as { choice?: number; text?: string };
 
@@ -77,7 +78,8 @@ export default async function StudentQuizPage({ params }: { params: Promise<{ se
       <QuizRunner
         lang={lang}
         sessionId={session.id}
-        deadline={deadlineFor(sub!.started_at, session.duration_seconds).toISOString()}
+        deadline={deadlineFor(sub!.started_at, session.duration_seconds, help.extraTimePct).toISOString()}
+        readAloud={help.readAloud}
         items={(items ?? []).map((i) => ({
           id: i.id,
           type: i.type,

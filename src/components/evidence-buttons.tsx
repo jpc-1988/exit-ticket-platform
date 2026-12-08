@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Notice } from "@/components/ui";
-import { writeSummary } from "./actions";
+import { writeSummary } from "@/app/enseignant/sessions/[sessionId]/eleves/[studentId]/actions";
 import { teacherDict } from "@/lib/i18n/teacher";
 
 export function PrintButton({ label }: { label: string }) {

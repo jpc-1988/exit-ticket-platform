@@ -5,6 +5,8 @@ import { uiLanguage, type UiLanguage } from "./languages";
 const fr = {
   hello: (name: string) => `Bonjour, ${name} !`,
   signOut: "Se déconnecter",
+  listen: "Écouter",
+  stopListening: "Arrêter",
   quizOpen: "Un quiz est ouvert.",
   enterCodeOnBoard: "Entre le code affiché au tableau.",
   doneToday: "C'est fini pour aujourd'hui.",
@@ -93,6 +95,8 @@ type Dict = typeof fr;
 const en: Dict = {
   hello: (name) => `Hello, ${name}!`,
   signOut: "Sign out",
+  listen: "Listen",
+  stopListening: "Stop",
   quizOpen: "A quiz is open.",
   enterCodeOnBoard: "Enter the code shown on the board.",
   doneToday: "You're done for today.",
@@ -179,6 +183,8 @@ const en: Dict = {
 const es: Dict = {
   hello: (name) => `¡Hola, ${name}!`,
   signOut: "Cerrar sesión",
+  listen: "Escuchar",
+  stopListening: "Detener",
   quizOpen: "Hay un cuestionario abierto.",
   enterCodeOnBoard: "Escribe el código que aparece en la pizarra.",
   doneToday: "Ya terminaste por hoy.",
