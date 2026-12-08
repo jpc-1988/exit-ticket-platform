@@ -5,6 +5,7 @@ import { generateObject, type Usage } from "@/lib/ai/client";
 import { estimateCostUsd } from "@/lib/ai/cost";
 import { MODELS } from "@/lib/ai/models";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { auditItems } from "@/lib/item-audit";
 import { errorIndex, rankKeys, type CatalogueError } from "@/lib/errors";
 import type { Enums, Json, TablesInsert } from "@/lib/supabase/database.types";
 
@@ -130,6 +131,21 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
       await admin.from("items").update({ excluded: true, exclusion_reason: reason }).eq("id", v.item.id);
       await admin.from("flags").insert({ teacher_id: course.teacher_id, kind: "bad_item", session_id: sessionId, item_id: v.item.id, note: reason });
     }
+  }
+
+  // ---- 3b. a wrong option chosen more often than the key: maybe a wrong key.
+  // Flagged for the teacher (« À suivre »), never changed automatically.
+  const { data: known } = await admin.from("flags").select("item_id").eq("kind", "bad_item").eq("session_id", sessionId);
+  for (const a of auditItems(todays.filter((i) => i.type === "mcq" && !i.excluded), responses)) {
+    if (!a.flags.includes("key") || (known ?? []).some((k) => k.item_id === a.item_id)) continue;
+    const top = a.options.filter((o) => !o.correct).sort((x, y) => y.count - x.count)[0];
+    await admin.from("flags").insert({
+      teacher_id: course.teacher_id,
+      kind: "bad_item",
+      session_id: sessionId,
+      item_id: a.item_id,
+      note: tAi.keySuspect(a.position, top.text, Math.round((top.count / a.n) * 100)),
+    });
   }
 
   // ---- 4. errors behind each wrong answer (catalogue keys)

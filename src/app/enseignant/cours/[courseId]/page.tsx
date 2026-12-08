@@ -23,7 +23,12 @@ export default async function LevelPage({ params }: { params: Promise<{ courseId
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <div>
         <Breadcrumb items={[{ href: "/enseignant", label: t.nav.myLevels }, { label: course.name }]} />
-        <h1 className="text-2xl font-semibold">{course.name}</h1>
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <h1 className="text-2xl font-semibold">{course.name}</h1>
+          <Link href={`/enseignant/cours/${course.id}/bilan`} className="text-sm font-medium text-blue-800 underline-offset-2 hover:underline">
+            {t.klass.reportLink}
+          </Link>
+        </div>
       </div>
 
       <Card title={t.level.classes}>

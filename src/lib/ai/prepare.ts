@@ -564,6 +564,7 @@ async function finish(r: Run): Promise<Outcome> {
       ms: Date.now() - Date.parse(prep.started_at),
       has_pdf: r.ctx.hasPdf,
       dropped_items: dropped,
+      rewritten_items: kept.filter((s) => s.rewrites > 0).length,
       dropped_detail: droppedDetail.length ? droppedDetail : undefined,
       planned_items: r.opts.count,
       review: prep.review ? { requested: prep.review.count, kept: review.length, problems: prep.review.problems } : null,

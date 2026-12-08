@@ -70,4 +70,4 @@ Apply the SQL files in `supabase/migrations/` to your Supabase project in order.
 
 ## Status
 
-Beta, used by one teacher with real classes. Not yet open to other schools. Accounts are invite-only; a learning specialist can follow the classes a teacher shares with her; at year end the teacher deletes all student data and keeps only anonymous class statistics. How the AI and the data are used is explained on the public page `/transparence`. Planned next: an impact page, a quality audit and a demo class for colleagues.
+Beta, used by one teacher with real classes. Not yet open to other schools. Accounts are invite-only; a learning specialist can follow the classes a teacher shares with her; at year end the teacher deletes all student data and keeps only anonymous class statistics. How the AI and the data are used is explained on the public page `/transparence`. Each level has a results page (practice and re-checks, errors revisited later, quiz-by-quiz trend, participation, AI cost) and an AI-quality audit computed from students' answers. Planned next: a question bank, teacher feedback on AI output, Google imports and a demo class for colleagues.

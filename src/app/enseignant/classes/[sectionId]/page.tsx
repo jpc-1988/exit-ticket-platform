@@ -44,7 +44,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const studentIds = section.students.map((st) => st.id);
   const sessionIds = section.sessions.map((q) => q.id);
   const none = ["00000000-0000-0000-0000-000000000000"];
-  const [{ data: flags }, { data: pendingWork }, { data: badExercises }, { data: team }, { data: shares }, { data: support }] = await Promise.all([
+  const [{ data: flags }, { data: pendingWork }, { data: badExercises }, { data: team }, { data: shares }, { data: support }, { data: badItems }] = await Promise.all([
     supabase
       .from("flags")
       .select("id, created_at, student_id, session_id, details")
@@ -68,6 +68,14 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     supabase.from("teacher_specialists").select("specialist:teachers!teacher_specialists_specialist_id_fkey(id, display_name)").eq("teacher_id", user.id),
     supabase.from("section_shares").select("specialist_id").eq("section_id", sectionId),
     supabase.from("support_status").select("student_id, status").in("student_id", studentIds.length ? studentIds : none),
+    // Questions to check: a likely wrong key, or a question left out of the score after item analysis.
+    supabase
+      .from("flags")
+      .select("id, session_id, note")
+      .eq("kind", "bad_item")
+      .is("resolved_at", null)
+      .in("session_id", sessionIds.length ? sessionIds : none)
+      .order("created_at", { ascending: false }),
   ]);
   const specialists = (team ?? []).flatMap((x) => (x.specialist ? [x.specialist] : []));
   const followed = new Map((support ?? []).filter((x) => x.status !== "closed").map((x) => [x.student_id, x.status as "new" | "seen" | "following"]));
@@ -162,7 +170,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
 
   const lastDate = lastClosed ? new Date(lastClosed.created_at).toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "America/New_York" }) : null;
   const nextFrom = defaultUnit && section.current_unit_id === defaultUnit.id ? section.last_slide_covered + 1 : 1;
-  const hasFollowUp = toSee.length > 0 || notDone.length > 0 || (badExercises ?? []).length > 0;
+  const hasFollowUp = toSee.length > 0 || notDone.length > 0 || (badExercises ?? []).length > 0 || (badItems ?? []).length > 0;
   const NOT_DONE_SHOWN = 5;
 
   return (
@@ -269,6 +277,26 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
                   )}
                 </FollowGroup>
               )}
+              {(badItems ?? []).length > 0 && (
+                <FollowGroup title={t.klass.flaggedItems} count={(badItems ?? []).length}>
+                  {(badItems ?? []).map((f) => (
+                    <Row
+                      key={f.id}
+                      who={null}
+                      what={
+                        <Link href={`/enseignant/sessions/${f.session_id}`} className="text-neutral-800 underline-offset-2 hover:underline">
+                          {f.note}
+                        </Link>
+                      }
+                      end={
+                        <form action={resolveFlag.bind(null, f.id, section.id)}>
+                          <Button variant="link" type="submit">{t.klass.handled}</Button>
+                        </form>
+                      }
+                    />
+                  ))}
+                </FollowGroup>
+              )}
               {(badExercises ?? []).length > 0 && (
                 <FollowGroup title={t.klass.flaggedSets} count={(badExercises ?? []).length}>
                   {(badExercises ?? []).map((f) => (
@@ -368,6 +396,13 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
               <p className="mt-1 text-sm text-neutral-600">{t.klass.noStudents}</p>
             )}
           </section>
+
+          <Link
+            href={`/enseignant/cours/${section.course.id}/bilan?classe=${section.id}`}
+            className="rounded-2xl bg-white p-5 font-semibold text-blue-800 hover:bg-blue-50"
+          >
+            {t.klass.reportLink}
+          </Link>
 
           {specialists.length > 0 && (
             <section className="rounded-2xl bg-white p-5">
