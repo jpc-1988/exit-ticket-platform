@@ -157,7 +157,7 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
   };
   await admin
     .from("sessions")
-    .update({ generation: { ...(session.generation as object), finalize: { ...summary, calls: usage } } as Json })
+    .update({ generation: { ...(session.generation as object), finalize: { ...summary, calls: usage } } as NonNullable<Json> })
     .eq("id", sessionId);
   return summary;
 }

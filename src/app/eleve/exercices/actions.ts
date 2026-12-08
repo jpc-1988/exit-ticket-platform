@@ -79,7 +79,7 @@ export async function submitRecheck(assignmentId: string, choices: number[]): Pr
         assignment_id: a.id,
         student_id: student.id,
         round: a.round,
-        items: recheck as Json,
+        items: recheck as NonNullable<Json>,
         answers: parsed.data as Json,
         score_pct,
         passed,
