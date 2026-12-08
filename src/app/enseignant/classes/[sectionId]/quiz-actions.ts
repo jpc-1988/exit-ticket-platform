@@ -86,8 +86,8 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
       voice_note: note?.trim() || null,
       status: "generating",
       duration_seconds: settings.minutes * 60,
-      settings: settings as Json,
-      generation: { prep: initialPrep(reviewTargets.length ? { count: parsed.data.reviewCount, targets: reviewTargets } : null) } as unknown as Json,
+      settings: settings as NonNullable<Json>,
+      generation: { prep: initialPrep(reviewTargets.length ? { count: parsed.data.reviewCount, targets: reviewTargets } : null) } as unknown as NonNullable<Json>,
     })
     .select("id")
     .single();

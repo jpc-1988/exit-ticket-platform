@@ -3,6 +3,8 @@ import type { Brief } from "@/lib/brief";
 import { teacherDict } from "@/lib/i18n/teacher";
 import { AutoRefreshWait } from "./auto-refresh-wait";
 import { BriefRewriteButton } from "./brief-rewrite-button";
+import { FeedbackControl } from "./feedback-control";
+import { briefTarget, feedbackKey, type CurrentFeedback } from "@/lib/feedback";
 
 /**
  * « Pour le prochain cours »: what to re-teach (AI, from aggregates), what
@@ -15,8 +17,11 @@ export function BriefCard({
   toSee,
   title,
   quizLink,
+  feedback,
   lang,
 }: {
+  /** The teacher's verdicts on the brief's points; no controls when absent. */
+  feedback?: Record<string, CurrentFeedback>;
   sessionId: string;
   brief: Brief | null;
   writing: boolean;
@@ -55,15 +60,27 @@ export function BriefCard({
                       <span className="font-semibold text-blue-800">{t.activity(r.slides)}</span>{" "}
                       {r.activity}
                     </p>
+                    {feedback && (
+                      <div className="mt-2">
+                        <FeedbackControl sessionId={sessionId} kind="brief" targetId={briefTarget(brief.written_at, i)} current={feedback[feedbackKey("brief", briefTarget(brief.written_at, i))]} lang={lang} />
+                      </div>
+                    )}
                   </div>
                 </li>
               ))}
             </ol>
           )}
-          <p className="text-[15px]">
-            <span className="font-semibold">{t.acquired}</span>
-            {brief.acquis}
-          </p>
+          <div>
+            <p className="text-[15px]">
+              <span className="font-semibold">{t.acquired}</span>
+              {brief.acquis}
+            </p>
+            {feedback && (
+              <div className="mt-2">
+                <FeedbackControl sessionId={sessionId} kind="brief" targetId={briefTarget(brief.written_at, "acquis")} current={feedback[feedbackKey("brief", briefTarget(brief.written_at, "acquis"))]} lang={lang} />
+              </div>
+            )}
+          </div>
           {toSee.length > 0 && (
             <div>
               <h3 className="font-semibold">{t.studentsToSee}</h3>

@@ -82,7 +82,7 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
             misconceptions: entry.errorKeys.map((k) => errorsIdx.label(k)),
             mandatory: entry.tier === "not_understood",
             minutes: MINUTES[entry.tier],
-            content: res.content as Json,
+            content: res.content as NonNullable<Json>,
             checker_passed: res.checkerPassed,
             checker_note: res.checkerNote ?? null,
           })
@@ -120,7 +120,7 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
     .update({
       exercises_status: remaining ? (failed.length ? "failed" : "generating") : "done",
       exercises_error: failed.length ? failed.join("\n") : null,
-      generation: { ...gen, exercises_cost_usd: Number(((gen.exercises_cost_usd ?? 0) + estimateCostUsd(usage)).toFixed(4)) } as Json,
+      generation: { ...gen, exercises_cost_usd: Number(((gen.exercises_cost_usd ?? 0) + estimateCostUsd(usage)).toFixed(4)) } as NonNullable<Json>,
     })
     .eq("id", sessionId);
 

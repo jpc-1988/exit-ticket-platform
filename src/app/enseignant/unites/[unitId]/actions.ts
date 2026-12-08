@@ -136,7 +136,7 @@ async function recordPdfDeck(
         extracted_text: slides
           .map((s) => `[${s.number}] ${s.text}${s.notes ? `\nNotes : ${s.notes}` : ""}`)
           .join("\n\n"),
-        metadata: meta as Json,
+        metadata: meta as NonNullable<Json>,
       })
       .select("id")
       .single();
@@ -277,7 +277,7 @@ export async function registerPptxDeck(input: z.infer<typeof pptxDeckSchema>): P
         extracted_text: slides
           .map((s) => `[${s.number}] ${s.text}${s.notes ? `\nNotes : ${s.notes}` : ""}`)
           .join("\n\n"),
-        metadata: meta as Json,
+        metadata: meta as NonNullable<Json>,
       })
       .select("id")
       .single();
@@ -334,7 +334,7 @@ export async function registerDocument(input: z.infer<typeof documentSchema>): P
         title: fileName,
         storage_path: path,
         extracted_text: text,
-        metadata: meta as Json,
+        metadata: meta as NonNullable<Json>,
       })
       .select("id")
       .single();

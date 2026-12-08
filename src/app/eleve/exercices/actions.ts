@@ -7,9 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { ExerciseContent } from "@/lib/ai/exercises";
 import type { Json } from "@/lib/supabase/database.types";
 import { requireStudent } from "@/lib/student";
-
-/** A student passes a re-check with at least 2 of 3 right. */
-const RECHECK_PASS = 2;
+import { scoreRecheck, type RecheckOutcome } from "@/lib/exercises/recheck";
 
 async function ownAssignment(assignmentId: string) {
   const ctx = await requireStudent();
@@ -55,7 +53,7 @@ export async function finishOptional(assignmentId: string): Promise<{ ok: boolea
 }
 
 export type RecheckResult =
-  | { ok: true; outcome: "passed" | "next_round" | "failed"; correct: number; review: { correct_option: number; explanation: string }[] }
+  | { ok: true; outcome: RecheckOutcome; correct: number; review: { correct_option: number; explanation: string }[] }
   | { ok: false; error: string };
 
 /**
@@ -74,31 +72,26 @@ export async function submitRecheck(assignmentId: string, choices: number[]): Pr
     const round = content.rounds[a.round - 1];
     const recheck = round?.recheck ?? [];
     if (recheck.length < 3) return { ok: false, error: t.quizNotFound };
-    const correct = recheck.reduce((n, q, i) => n + (parsed.data[i] === q.correct_option ? 1 : 0), 0);
-    const passed = correct >= RECHECK_PASS;
+    const { correct, passed, score_pct, outcome } = scoreRecheck(parsed.data, recheck, a.round, content.rounds.length);
 
     await admin.from("rechecks").upsert(
       {
         assignment_id: a.id,
         student_id: student.id,
         round: a.round,
-        items: recheck as Json,
+        items: recheck as NonNullable<Json>,
         answers: parsed.data as Json,
-        score_pct: Math.round((correct / recheck.length) * 10000) / 100,
+        score_pct,
         passed,
       },
       { onConflict: "assignment_id,round" },
     );
 
-    let outcome: "passed" | "next_round" | "failed";
-    if (passed) {
-      outcome = "passed";
+    if (outcome === "passed") {
       await admin.from("assignments").update({ status: "completed", completed_at: new Date().toISOString() }).eq("id", a.id);
-    } else if (a.round === 1 && content.rounds.length > 1) {
-      outcome = "next_round";
+    } else if (outcome === "next_round") {
       await admin.from("assignments").update({ round: 2 }).eq("id", a.id);
     } else {
-      outcome = "failed";
       await admin.from("assignments").update({ status: "completed", completed_at: new Date().toISOString() }).eq("id", a.id);
       const teacherId = a.set.session?.section?.course?.teacher_id;
       if (teacherId) {

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Breadcrumb, Button, DangerZone } from "@/components/ui";
 import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
-import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag, setSectionShare } from "../../actions";
+import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag, setSectionShare, unblockStudentLogin } from "../../actions";
 import { StatusBadge } from "@/components/support-panel";
 import { ClassSettingsForm } from "./class-settings-form";
 import { after } from "next/server";
@@ -12,6 +12,7 @@ import { Sparkline } from "@/components/sparkline";
 import { briefDue, writeBrief, type Brief } from "@/lib/brief";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { studentsToSee } from "@/lib/to-see";
+import { currentFeedback } from "@/lib/feedback";
 import { classHistory, reviewCandidates, type StudentHistory } from "@/lib/review";
 import { PrepareQuizForm, type QuizDraft } from "./prepare-quiz-form";
 import { RemoveQuizButton } from "./remove-quiz-button";
@@ -36,6 +37,8 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     .eq("id", sectionId)
     .maybeSingle();
   if (!section || !section.course) notFound();
+
+  const { data: loginBlocked } = await createAdminClient().rpc("student_login_blocked", { p_class_code: section.class_code });
 
   const students = [...section.students].sort((a, b) =>
     `${a.first_name} ${a.last_initial}`.localeCompare(`${b.first_name} ${b.last_initial}`, locale),
@@ -120,6 +123,9 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   if (lastClosed && briefWanted) after(() => writeBrief(createAdminClient(), lastClosed.id, briefWanted, { teacherLanguage: lang }).catch((e) => console.error(e)));
   // On this page the students to see are in « À suivre » just below; only review results are added here.
   const lastToSee = lastClosed ? (await studentsToSee(supabase, lastClosed.id, nowMs, lang)).filter((s) => s.afterReview) : [];
+  const { data: lastFeedback } = lastClosed
+    ? await supabase.from("ai_feedback").select("session_id, target_kind, target_id, verdict, reasons, comment, snapshot, created_at").eq("session_id", lastClosed.id).eq("target_kind", "brief")
+    : { data: [] };
 
   const reviewOpts = (await reviewCandidates(supabase, section.id)).map((c) => ({
     id: `${c.session_id}|${encodeURIComponent(c.error_key)}`,
@@ -197,6 +203,18 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
           </p>
         </div>
       </div>
+
+      {loginBlocked && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-red-50 p-5 text-red-900">
+          <div>
+            <p className="font-semibold">{t.klass.loginBlocked}</p>
+            <p className="text-sm">{t.klass.loginBlockedHint}</p>
+          </div>
+          <form action={unblockStudentLogin.bind(null, section.id)}>
+            <Button type="submit">{t.klass.unblockLogin}</Button>
+          </form>
+        </section>
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -331,6 +349,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
               brief={lastClosed.brief as Brief | null}
               writing={Boolean(briefWanted) || Boolean(lastClosed.brief_claimed_at && !lastClosed.brief)}
               toSee={lastToSee}
+              feedback={currentFeedback(lastFeedback ?? [])}
               quizLink={{ href: `/enseignant/sessions/${lastClosed.id}`, label: t.brief.quizOf(lastDate ?? "") }}
               lang={lang}
             />

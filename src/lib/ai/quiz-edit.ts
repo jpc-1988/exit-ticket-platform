@@ -37,7 +37,7 @@ export function toRow(it: GeneratedItem) {
     options: it.type === "mcq" ? ((it.options ?? []) as Json) : null,
     correct_option: it.type === "mcq" ? (it.correct_option ?? 0) : null,
     rubric: it.type === "short" ? ((it.rubric ?? null) as Json) : null,
-    misconceptions: (it.type === "mcq" ? (it.misconceptions ?? []) : []) as Json,
+    misconceptions: (it.type === "mcq" ? (it.misconceptions ?? []) : []) as NonNullable<Json>,
     source_slides: it.source_slides,
     is_spaced_review: it.is_spaced_review,
     explanation: it.explanation,

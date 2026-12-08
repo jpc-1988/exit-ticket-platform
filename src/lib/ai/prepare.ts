@@ -213,7 +213,7 @@ export async function runPreparation(admin: Client, sessionId: string): Promise<
       opts,
       prep,
       save: async () => {
-        await admin.from("sessions").update({ generation: { prep } as unknown as Json }).eq("id", sessionId);
+        await admin.from("sessions").update({ generation: { prep } as unknown as NonNullable<Json> }).eq("id", sessionId);
       },
     };
 
@@ -265,7 +265,7 @@ function note(prep: PrepState, what: string, e: unknown) {
 async function fail(r: Run, message: string) {
   await r.admin
     .from("sessions")
-    .update({ status: "failed", error: message, generation: { prep: r.prep } as unknown as Json })
+    .update({ status: "failed", error: message, generation: { prep: r.prep } as unknown as NonNullable<Json> })
     .eq("id", r.sessionId);
   return "failed" as const;
 }
@@ -533,7 +533,7 @@ async function finish(r: Run): Promise<Outcome> {
         options: it.type === "mcq" ? (it.options as Json) : null,
         correct_option: it.type === "mcq" ? (it.correct_option ?? null) : null,
         rubric: it.type === "short" ? ((it.rubric ?? null) as Json) : null,
-        misconceptions: (it.misconceptions ?? []) as Json,
+        misconceptions: (it.misconceptions ?? []) as NonNullable<Json>,
         source_slides: it.source_slides,
         is_spaced_review: false,
         explanation: it.explanation,
@@ -550,7 +550,7 @@ async function finish(r: Run): Promise<Outcome> {
         options: it.options as Json,
         correct_option: it.correct_option ?? null,
         rubric: null,
-        misconceptions: (it.misconceptions ?? []) as Json,
+        misconceptions: (it.misconceptions ?? []) as NonNullable<Json>,
         source_slides: [],
         is_spaced_review: true,
         review_of: { session_id: it.target.session_id, error_key: it.target.error_key } as Json,
@@ -580,9 +580,9 @@ async function finish(r: Run): Promise<Outcome> {
         .update({
           status: "ready",
           join_code: String(randomInt(100000, 1000000)),
-          objectives: prep.objectives as Json,
-          errors: errors as Json,
-          generation: generation as unknown as Json,
+          objectives: prep.objectives as NonNullable<Json>,
+          errors: errors as NonNullable<Json>,
+          generation: generation as unknown as NonNullable<Json>,
           error: null,
         })
         .eq("id", sessionId)

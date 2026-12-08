@@ -216,7 +216,7 @@ export async function duplicateSession(sessionId: string, targetSectionId: strin
         objectives: source.objectives,
         errors: source.errors,
         settings: source.settings,
-        generation: { duplicated_from: source.id } as Json,
+        generation: { duplicated_from: source.id } as NonNullable<Json>,
         status: "ready",
         join_code: String(randomInt(100000, 1000000)),
       })
@@ -285,7 +285,7 @@ export async function restartPreparation(sessionId: string) {
   if (!prep) return;
   await supabase
     .from("sessions")
-    .update({ status: "generating", error: null, prep_claimed_at: null, generation: { prep: resumePrep(prep) } as unknown as Json })
+    .update({ status: "generating", error: null, prep_claimed_at: null, generation: { prep: resumePrep(prep) } as unknown as NonNullable<Json> })
     .eq("id", sessionId);
   revalidatePath(`/enseignant/sessions/${sessionId}`);
 }
