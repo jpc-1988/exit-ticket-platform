@@ -74,3 +74,9 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 - Follow-up (`support_status` set by the specialist, `support_notes` incl. teacher referrals, `accommodations`) is shared by the class teacher and the specialist (`private.cares_for`), never sent to the AI. Specialist page views go to `access_log`.
 - Accommodations in effect: extra time (`deadlineFor(..., extraPct)`, quiz page and `canAnswer`) and a read-aloud button (`ReadAloud`, browser speech synthesis) on quiz and practice screens. `plain_language` exists in the table but is not offered yet.
 - Each teacher has a monthly AI cap (`teachers.monthly_ai_budget_usd`, `src/lib/ai/budget.ts`), checked before every AI action.
+
+## Transparency and end of year
+- `/transparence` is public (fr/en/es, `src/lib/i18n/transparency.ts`): what the AI does and never does, data kept, who sees what, where it goes, retention. Keep it true to the code when behaviour changes.
+- « Clôturer l'année » (`/enseignant/fin-annee`, reminder banner on the home page June–August): `public.close_year(sections)` in one transaction stores anonymous per-quiz statistics in `sessions.archive_stats` (`private.quiz_stats`: counts, averages, tiers, error frequencies, per-item and practice totals, no student id), closes open quizzes, deletes the classes' students (everything about them cascades) and logs `year_closures`. Quizzes, units and classes stay.
+- An archived quiz shows its kept statistics; no brief is written and no practice is offered for it (`briefDue` returns null when `archive_stats` is set).
+- Deleting a student row (any path) deletes their auth user (trigger `students_delete_auth_user`).

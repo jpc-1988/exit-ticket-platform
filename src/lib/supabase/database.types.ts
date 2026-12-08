@@ -967,6 +967,7 @@ export type Database = {
           brief_claimed_at: string | null
           prep_claimed_at: string | null
           brief_stage: string | null
+          archive_stats: Json | null
           created_at: string
           duration_seconds: number
           id: string
@@ -994,6 +995,7 @@ export type Database = {
           brief_claimed_at?: string | null
           prep_claimed_at?: string | null
           brief_stage?: string | null
+          archive_stats?: Json | null
           created_at?: string
           duration_seconds?: number
           id?: string
@@ -1021,6 +1023,7 @@ export type Database = {
           brief_claimed_at?: string | null
           prep_claimed_at?: string | null
           brief_stage?: string | null
+          archive_stats?: Json | null
           created_at?: string
           duration_seconds?: number
           id?: string
@@ -1247,12 +1250,19 @@ export type Database = {
           },
         ]
       }
+      year_closures: {
+        Row: { closed_at: string; id: string; sections: number; sessions: number; students: number; teacher_id: string }
+        Insert: { closed_at?: string; id?: string; sections: number; sessions: number; students: number; teacher_id: string }
+        Update: { closed_at?: string; id?: string; sections?: number; sessions?: number; students?: number; teacher_id?: string }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
       invite_role: { Args: { c: string }; Returns: string }
+      close_year: { Args: { p_sections: string[] }; Returns: Json }
     }
     Enums: {
       assignment_status: "assigned" | "in_progress" | "completed"

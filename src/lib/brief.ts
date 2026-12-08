@@ -42,8 +42,13 @@ const CLAIM_MINUTES = 3;
  * Which brief this closed quiz should have now: from the quiz at close,
  * from quiz + exercises once their due date has passed. null = up to date.
  */
-export function briefDue(s: { status: string; due_at: string | null; brief_stage: string | null; brief_claimed_at: string | null; exercises_status?: string | null }, nowMs: number): BriefStage | null {
+export function briefDue(
+  s: { status: string; due_at: string | null; brief_stage: string | null; brief_claimed_at: string | null; exercises_status?: string | null; archive_stats?: unknown },
+  nowMs: number,
+): BriefStage | null {
   if (s.status !== "closed") return null;
+  // Year closed: the students and their answers are gone, there is nothing to write from.
+  if (s.archive_stats) return null;
   if (s.brief_claimed_at && Date.parse(s.brief_claimed_at) > nowMs - CLAIM_MINUTES * 60_000) return null;
   const want: BriefStage = s.due_at && Date.parse(s.due_at) < nowMs ? "exercises" : "quiz";
   if (s.brief_stage === want || s.brief_stage === "exercises") return null;

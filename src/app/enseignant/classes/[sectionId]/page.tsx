@@ -101,7 +101,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   // Brief of the latest closed quiz, for the next class with this group.
   const { data: lastClosed } = await supabase
     .from("sessions")
-    .select("id, status, created_at, due_at, brief, brief_stage, brief_claimed_at")
+    .select("id, status, created_at, due_at, brief, brief_stage, brief_claimed_at, archive_stats")
     .eq("section_id", section.id)
     .eq("status", "closed")
     .order("created_at", { ascending: false })
@@ -296,7 +296,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
             </section>
           )}
 
-          {lastClosed && (
+          {lastClosed && !lastClosed.archive_stats && (
             <BriefCard
               sessionId={lastClosed.id}
               brief={lastClosed.brief as Brief | null}

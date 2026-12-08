@@ -49,7 +49,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const { data: session } = await supabase
     .from("sessions")
     .select(
-      "id, status, slide_from, slide_to, voice_note, join_code, objectives, errors, error, generation, brief, brief_stage, brief_claimed_at, settings, duration_seconds, due_at, exercises_status, exercises_error, section:sections(id, name, course:courses(id, name, sections(id, name))), unit:units(id, title), items(*)",
+      "id, status, slide_from, slide_to, voice_note, join_code, objectives, errors, error, generation, brief, brief_stage, brief_claimed_at, archive_stats, settings, duration_seconds, due_at, exercises_status, exercises_error, section:sections(id, name, course:courses(id, name, sections(id, name))), unit:units(id, title), items(*)",
     )
     .eq("id", sessionId)
     .maybeSingle();
@@ -64,7 +64,9 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   let results: React.ReactNode = null;
   let briefCard: React.ReactNode = null;
   let exercises: React.ReactNode = null;
-  if (session.status === "closed") {
+  if (session.status === "closed" && session.archive_stats) {
+    results = <ArchivedStats stats={session.archive_stats as ArchiveStats} errors={session.errors} items={items} t={t} lang={lang} />;
+  } else if (session.status === "closed") {
     const [{ data: quizResults }, { data: scores }, { data: responses }, { data: students }, { data: absences }, { data: subs }] = await Promise.all([
       supabase.from("quiz_results").select("*").eq("session_id", session.id),
       supabase.from("objective_scores").select("*").eq("session_id", session.id),
@@ -202,6 +204,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         {session.voice_note && <p className="mt-1 text-sm text-neutral-600">{t.session.note} {session.voice_note}</p>}
       </div>
 
+      {session.archive_stats !== null && <Notice tone="info">{t.yearEnd.archived}</Notice>}
       {session.status === "failed" && !hasPrep && <Notice tone="error">{t.session.failed(session.error ?? "")}</Notice>}
       {(session.status === "generating" || (session.status === "failed" && hasPrep)) && (
         <Card title={t.prep.title}>
@@ -348,4 +351,61 @@ function settingsSummary(settings: unknown, durationSeconds: number, t: TeacherD
     st.document_ids?.length && t.session.documentsLine(st.document_ids.length),
   ];
   return parts.filter(Boolean).join(", ");
+}
+
+type ArchiveStats = {
+  participants: number;
+  absent: number;
+  avg_pct: number | null;
+  tiers: Partial<Record<"passed" | "fragile" | "not_understood", number>>;
+  errors: Record<string, number>;
+  practice?: { mandatory_assigned: number; mandatory_completed: number; failed_twice: number };
+};
+
+/** What a quiz keeps once the year is closed: class counts and averages, no student. */
+function ArchivedStats({ stats, errors, items, t, lang }: { stats: ArchiveStats; errors: unknown; items: { objective_key: string; misconceptions: unknown }[]; t: TeacherDict; lang: string }) {
+  const a = t.archive;
+  const idx = errorIndex(errors as never, items as never);
+  const top = Object.entries(stats.errors ?? {}).sort((x, y) => y[1] - x[1]).slice(0, 5);
+  const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n).toLocaleString(localeOf(lang))} %`);
+  return (
+    <Card title={a.title}>
+      <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-5">
+        <div>
+          <dt className="text-neutral-500">{a.participants}</dt>
+          <dd className="text-lg font-semibold">{stats.participants}</dd>
+        </div>
+        <div>
+          <dt className="text-neutral-500">{a.average}</dt>
+          <dd className="text-lg font-semibold">{pct(stats.avg_pct)}</dd>
+        </div>
+        {(["passed", "fragile", "not_understood"] as const).map((k) => (
+          <div key={k}>
+            <dt className="text-neutral-500">{t.tiers[k]}</dt>
+            <dd className="text-lg font-semibold">{stats.tiers?.[k] ?? 0}</dd>
+          </div>
+        ))}
+        {stats.practice && stats.practice.mandatory_assigned > 0 && (
+          <div>
+            <dt className="text-neutral-500">{a.practiceDone}</dt>
+            <dd className="text-lg font-semibold">
+              {stats.practice.mandatory_completed}/{stats.practice.mandatory_assigned}
+            </dd>
+          </div>
+        )}
+      </dl>
+      {top.length > 0 && (
+        <div className="mt-5 text-sm">
+          <p className="font-medium">{a.errors}</p>
+          <ul className="mt-1 flex flex-col gap-1 text-neutral-800">
+            {top.map(([key, n]) => (
+              <li key={key}>
+                {idx.short(key)} <span className="text-neutral-500">({a.students(n)})</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Card>
+  );
 }

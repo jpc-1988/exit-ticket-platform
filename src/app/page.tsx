@@ -23,6 +23,9 @@ export default function Home() {
           Je suis enseignant·e
         </Link>
       </div>
+      <Link href="/transparence" className="text-center text-sm text-neutral-600 underline underline-offset-2 hover:text-neutral-900">
+        Comment l&apos;IA et les données sont utilisées
+      </Link>
     </main>
   );
 }

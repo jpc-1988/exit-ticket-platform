@@ -24,6 +24,10 @@ export default async function TeacherHome() {
     supabase.from("teacher_specialists").select("specialist:teachers!teacher_specialists_specialist_id_fkey(id, display_name)").eq("teacher_id", user.id),
     monthlyBudget(supabase, user.id),
   ]);
+  const { count: studentCount } = await supabase.from("students").select("id", { count: "exact", head: true });
+  // From June to August, remind the teacher to delete student data once lessons are over.
+  const month = Number(new Intl.DateTimeFormat("en-US", { month: "numeric", timeZone: "America/New_York" }).format(requestTime()));
+  const yearEndDue = (studentCount ?? 0) > 0 && month >= 6 && month <= 8;
   const h = await headers();
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? ""}`;
   const money = (n: number) => n.toLocaleString(localeOf(lang), { style: "currency", currency: "USD", maximumFractionDigits: 2 });
@@ -37,6 +41,15 @@ export default async function TeacherHome() {
         <h1 className="text-3xl font-semibold tracking-tight">{t.home.hello(teacher?.display_name ?? "")}</h1>
         <LanguageSwitch action={setTeacherLanguage} lang={lang} label={t.home.language} />
       </div>
+
+      {yearEndDue && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-5 py-4 text-sm text-amber-900">
+          <span>{t.yearEnd.banner}</span>
+          <Link href="/enseignant/fin-annee" className="font-medium underline underline-offset-2">
+            {t.yearEnd.bannerLink}
+          </Link>
+        </div>
+      )}
 
       <Card title={t.home.levels}>
         {courses && courses.length > 0 ? (
@@ -132,6 +145,15 @@ export default async function TeacherHome() {
           <Button type="submit">{t.home.create}</Button>
         </form>
       </Card>
+
+      <div className="flex flex-col gap-1.5 text-sm text-neutral-600 sm:flex-row sm:justify-between">
+        <Link href="/transparence" className="underline underline-offset-2 hover:text-neutral-900">
+          {t.yearEnd.transparency}
+        </Link>
+        <Link href="/enseignant/fin-annee" className="underline underline-offset-2 hover:text-neutral-900">
+          {t.yearEnd.homeLink}
+        </Link>
+      </div>
     </div>
   );
 }

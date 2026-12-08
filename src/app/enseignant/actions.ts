@@ -255,3 +255,22 @@ export async function setSectionShare(sectionId: string, specialistId: string, s
   else await supabase.from("section_shares").delete().eq("section_id", sectionId).eq("specialist_id", specialistId);
   revalidatePath(`/enseignant/classes/${sectionId}`);
 }
+
+// ---------------------------------------------------------------- end of the school year
+
+/**
+ * Delete every student of the ticked classes with all their data (one
+ * transaction in public.close_year, which also keeps anonymous statistics
+ * per quiz). Only the classes' owner can do it.
+ */
+export async function closeYear(formData: FormData) {
+  if (!isDeleteWord(formData.get("confirm"))) redirect("/enseignant/fin-annee?error=confirm");
+  const sections = formData.getAll("section").map(String).filter((x) => z.uuid().safeParse(x).success);
+  if (!sections.length) redirect("/enseignant/fin-annee?error=none");
+  const { supabase } = await requireTeacher();
+  const { data, error } = await supabase.rpc("close_year", { p_sections: sections });
+  if (error) throw new Error(error.message);
+  revalidatePath("/enseignant", "layout");
+  revalidatePath("/specialiste", "layout");
+  redirect(`/enseignant/fin-annee?done=${(data as { students?: number } | null)?.students ?? 0}`);
+}
