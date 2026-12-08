@@ -1263,6 +1263,10 @@ export type Database = {
     Functions: {
       invite_role: { Args: { c: string }; Returns: string }
       close_year: { Args: { p_sections: string[] }; Returns: Json }
+      student_login_attempt: { Args: { p_class_code: string; p_ip_hash: string | null }; Returns: number | null }
+      student_login_succeeded: { Args: { p_attempt: number }; Returns: undefined }
+      student_login_blocked: { Args: { p_class_code: string }; Returns: boolean }
+      student_login_unblock: { Args: { p_class_code: string }; Returns: undefined }
     }
     Enums: {
       assignment_status: "assigned" | "in_progress" | "completed"

@@ -1,5 +1,6 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { signInStudent } from "@/lib/auth/student-sign-in";
@@ -22,16 +23,21 @@ export async function studentSignIn(
 
   let result;
   try {
-    result = await signInStudent(parsed.data.classCode, parsed.data.loginCode);
+    result = await signInStudent(parsed.data.classCode, parsed.data.loginCode, clientIp(await headers()));
   } catch (e) {
     console.error(e);
     return { error: t.signInUnavailable };
   }
 
   if (!result.ok) {
-    // Slow down guessing. A durable per-class rate limit comes later.
+    // The durable limit is in the database; the delay only slows a single client down.
     await new Promise((r) => setTimeout(r, 800));
-    return { error: t.wrongCodes };
+    return { error: "blocked" in result ? t.tooManyAttempts : t.wrongCodes };
   }
   redirect("/eleve");
+}
+
+/** Vercel sets x-forwarded-for; its first entry is the client. */
+function clientIp(h: Headers) {
+  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null;
 }

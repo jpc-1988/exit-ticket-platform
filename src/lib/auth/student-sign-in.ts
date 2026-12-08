@@ -1,4 +1,5 @@
 import "server-only";
+import { createHmac } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -11,14 +12,33 @@ import { createClient } from "@/lib/supabase/server";
  *    and app_metadata.role = "student".
  * 3. Mint a one-time token server-side and redeem it into the cookie session.
  *    Nothing is emailed.
+ *
+ * Every attempt first goes through a durable rate limit in the database
+ * (failed attempts per class code and per client IP, see migration
+ * 20261208050000). A blocked attempt does not even check the codes.
  */
-export async function signInStudent(classCode: string, loginCode: string) {
+export async function signInStudent(classCode: string, loginCode: string, clientIp: string | null) {
   const admin = createAdminClient();
+  const code = normalizeClassCode(classCode);
 
+  const { data: attempt, error: throttleErr } = await admin.rpc("student_login_attempt", {
+    p_class_code: code,
+    p_ip_hash: clientIp ? hashIp(clientIp) : null,
+  });
+  if (throttleErr) throw new Error(`Student login throttle failed: ${throttleErr.message}`);
+  if (attempt === null) return { ok: false as const, blocked: true as const };
+
+  const result = await checkAndSignIn(admin, code, loginCode);
+  // A successful sign-in is not a failure: remove it from the count.
+  if (result.ok) await admin.rpc("student_login_succeeded", { p_attempt: attempt });
+  return result;
+}
+
+async function checkAndSignIn(admin: ReturnType<typeof createAdminClient>, classCode: string, loginCode: string) {
   const { data: section } = await admin
     .from("sections")
     .select("id")
-    .eq("class_code", normalizeClassCode(classCode))
+    .eq("class_code", classCode)
     .maybeSingle();
   if (!section) return { ok: false as const };
 
@@ -70,6 +90,14 @@ export function normalizeClassCode(code: string) {
 
 export function normalizeLoginCode(code: string) {
   return code.trim().toLowerCase();
+}
+
+/**
+ * Client IPs are stored only as a keyed hash (and deleted after 24 h): enough
+ * to count attempts from one address, not to recover it.
+ */
+function hashIp(ip: string) {
+  return createHmac("sha256", process.env.SUPABASE_SECRET_KEY ?? "").update(ip).digest("hex").slice(0, 32);
 }
 
 /** Synthetic, non-deliverable address. Contains only the pseudonymous id. */

@@ -46,6 +46,7 @@ const fr: Transparency = {
         "Ses réponses aux quiz et aux exercices, ses résultats et les vérifications qui suivent les exercices.",
         "Si nécessaire, des notes de suivi et des aménagements (temps supplémentaire, lecture à voix haute) saisis par l'enseignant·e ou la spécialiste. Ces informations ne sont jamais envoyées à l'IA.",
         "Pour les adultes : nom et adresse e-mail. Les comptes se créent uniquement sur invitation.",
+        "Pour empêcher qu'on devine un code de connexion, chaque essai de connexion élève erroné est compté pendant 24 heures, avec le code de classe et une empreinte chiffrée de l'adresse IP (pas l'adresse elle-même), puis effacé.",
       ],
     },
     {
@@ -111,6 +112,7 @@ const en: Transparency = {
         "Their answers to quizzes and practice, their results and the checks that follow practice.",
         "Where needed, follow-up notes and accommodations (extra time, read-aloud) entered by the teacher or the specialist. This information is never sent to the AI.",
         "For adults: name and email address. Accounts are created by invitation only.",
+        "To stop anyone guessing a login code, each failed student sign-in is counted for 24 hours, with the class code and a keyed hash of the IP address (not the address itself), then erased.",
       ],
     },
     {
@@ -176,6 +178,7 @@ const es: Transparency = {
         "Sus respuestas a quiz y ejercicios, sus resultados y las comprobaciones que siguen a los ejercicios.",
         "Si hace falta, notas de seguimiento y adaptaciones (tiempo adicional, lectura en voz alta) introducidas por el docente o la especialista. Esta información nunca se envía a la IA.",
         "De los adultos: nombre y correo electrónico. Las cuentas se crean solo por invitación.",
+        "Para impedir que alguien adivine un código de acceso, cada intento fallido de acceso de un alumno se cuenta durante 24 horas, con el código de clase y una huella cifrada de la dirección IP (no la dirección misma), y luego se borra.",
       ],
     },
     {
