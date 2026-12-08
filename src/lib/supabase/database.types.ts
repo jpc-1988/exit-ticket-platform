@@ -98,6 +98,66 @@ export type Database = {
           },
         ]
       }
+      ai_feedback: {
+        Row: {
+          comment: string | null
+          created_at: string
+          edit: Json | null
+          id: string
+          reasons: string[]
+          session_id: string
+          snapshot: string
+          target_id: string
+          target_kind: string
+          teacher_id: string
+          updated_at: string
+          verdict: string
+        }
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          edit?: Json | null
+          id?: string
+          reasons?: string[]
+          session_id: string
+          snapshot?: string
+          target_id: string
+          target_kind: string
+          teacher_id?: string
+          updated_at?: string
+          verdict: string
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          edit?: Json | null
+          id?: string
+          reasons?: string[]
+          session_id?: string
+          snapshot?: string
+          target_id?: string
+          target_kind?: string
+          teacher_id?: string
+          updated_at?: string
+          verdict?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_feedback_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_feedback_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "teachers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assignments: {
         Row: {
           answers: Json | null
@@ -398,6 +458,8 @@ export type Database = {
           rubric: Json | null
           session_id: string
           source_slides: number[]
+          teacher_excluded: boolean
+          teacher_written: boolean
           type: Database["public"]["Enums"]["item_type"]
         }
         ComputedFields: never
@@ -419,6 +481,8 @@ export type Database = {
           rubric?: Json | null
           session_id: string
           source_slides?: number[]
+          teacher_excluded?: boolean
+          teacher_written?: boolean
           type: Database["public"]["Enums"]["item_type"]
         }
         Update: {
@@ -439,6 +503,8 @@ export type Database = {
           rubric?: Json | null
           session_id?: string
           source_slides?: number[]
+          teacher_excluded?: boolean
+          teacher_written?: boolean
           type?: Database["public"]["Enums"]["item_type"]
         }
         Relationships: [

@@ -12,6 +12,7 @@ import { Sparkline } from "@/components/sparkline";
 import { briefDue, writeBrief, type Brief } from "@/lib/brief";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { studentsToSee } from "@/lib/to-see";
+import { currentFeedback } from "@/lib/feedback";
 import { classHistory, reviewCandidates, type StudentHistory } from "@/lib/review";
 import { PrepareQuizForm, type QuizDraft } from "./prepare-quiz-form";
 import { RemoveQuizButton } from "./remove-quiz-button";
@@ -121,6 +122,9 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   if (lastClosed && briefWanted) after(() => writeBrief(createAdminClient(), lastClosed.id, briefWanted, { teacherLanguage: lang }).catch((e) => console.error(e)));
   // On this page the students to see are in « À suivre » just below; only review results are added here.
   const lastToSee = lastClosed ? (await studentsToSee(supabase, lastClosed.id, nowMs, lang)).filter((s) => s.afterReview) : [];
+  const { data: lastFeedback } = lastClosed
+    ? await supabase.from("ai_feedback").select("session_id, target_kind, target_id, verdict, reasons, comment, snapshot, created_at").eq("session_id", lastClosed.id).eq("target_kind", "brief")
+    : { data: [] };
 
   const reviewOpts = (await reviewCandidates(supabase, section.id)).map((c) => ({
     id: `${c.session_id}|${encodeURIComponent(c.error_key)}`,
@@ -344,6 +348,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
               brief={lastClosed.brief as Brief | null}
               writing={Boolean(briefWanted) || Boolean(lastClosed.brief_claimed_at && !lastClosed.brief)}
               toSee={lastToSee}
+              feedback={currentFeedback(lastFeedback ?? [])}
               quizLink={{ href: `/enseignant/sessions/${lastClosed.id}`, label: t.brief.quizOf(lastDate ?? "") }}
               lang={lang}
             />

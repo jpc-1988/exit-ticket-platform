@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Card } from "@/components/ui";
 import { localeOf } from "@/lib/i18n/teacher";
 import { qualityAudit, type ItemFlag } from "@/lib/impact";
+import { FEEDBACK_KINDS, summariseFeedback } from "@/lib/feedback";
 import { loadReportScope, ReportHeader } from "../report-header";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,15 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
   const flaggedSets = sets.filter((s) => s.flagged || s.signal);
   const sectionName = (id: string) => sections.find((s) => s.id === id)?.name ?? "";
   const multi = sectionIds.length > 1;
+  const quizOf = new Map(quizzes.map((q) => [q.session_id, q]));
+  const { data: feedbackRows } = quizzes.length
+    ? await supabase
+        .from("ai_feedback")
+        .select("session_id, target_kind, target_id, verdict, reasons, comment, edit, snapshot, created_at")
+        .in("session_id", quizzes.map((q) => q.session_id))
+    : { data: [] };
+  const fb = summariseFeedback(feedbackRows ?? []);
+  const tf = all.feedback;
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
@@ -39,6 +49,69 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
         <Tile label={t.keys} value={items.filter((i) => i.flags.includes("key")).length} alert />
         <Tile label={t.setsFlagged} value={flaggedSets.length} />
       </dl>
+
+      <Card title={tf.title}>
+        <p className="text-sm text-neutral-500">{tf.hint}</p>
+        {fb.wrong.length || fb.editedItems || FEEDBACK_KINDS.some((k) => fb.byKind[k].good) ? (
+          <div className="mt-3 flex flex-col gap-4 text-sm">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+              {FEEDBACK_KINDS.map((k) => (
+                <div key={k}>
+                  <dt className="text-neutral-500">{tf.kinds[k]}</dt>
+                  <dd className="tabular-nums">{tf.counts(fb.byKind[k].good, fb.byKind[k].wrong)}</dd>
+                </div>
+              ))}
+            </dl>
+            {fb.editedItems > 0 && (
+              <p>
+                {tf.edited(fb.editedItems)}
+                <span className="block text-xs text-neutral-500">{tf.editKinds(fb.edits.manual, fb.edits.regenerated, fb.edits.request, fb.edits.deleted)}</span>
+              </p>
+            )}
+            {fb.reasons.length > 0 && (
+              <p>
+                <span className="font-medium">{tf.reasonsTitle} </span>
+                {fb.reasons.map((r) => `${tf.reasons[r.reason]} (${r.n})`).join(", ")}
+              </p>
+            )}
+            {fb.wrong.length > 0 && (
+              <div>
+                <h3 className="font-medium">{tf.listTitle}</h3>
+                <ul className="mt-1 flex flex-col divide-y divide-neutral-100">
+                  {fb.wrong.map((w) => {
+                    const q = quizOf.get(w.session_id);
+                    const [first, ...rest] = w.snapshot.split("\n");
+                    return (
+                      <li key={`${w.session_id}:${w.target_kind}:${w.target_id}`} className="py-3">
+                        <p className="text-neutral-500">
+                          <Link href={`/enseignant/sessions/${w.session_id}`} className="underline-offset-2 hover:underline">
+                            {q && multi && `${sectionName(q.section_id)}, `}
+                            {q ? `${q.title}, ${day(q.date)}` : all.audit.open}
+                          </Link>
+                          {" · "}
+                          {tf.kinds[w.target_kind as keyof typeof tf.kinds]}
+                        </p>
+                        <p className="mt-1 font-medium text-neutral-900">{first}</p>
+                        {rest.length > 0 && <p className="mt-0.5 whitespace-pre-line text-xs text-neutral-600">{rest.join("\n")}</p>}
+                        <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                          {w.reasons.map((r) => (
+                            <li key={r} className="rounded bg-amber-50 px-2 py-0.5 text-xs text-amber-900">
+                              {tf.reasons[r as keyof typeof tf.reasons] ?? r}
+                            </li>
+                          ))}
+                        </ul>
+                        {w.comment && <p className="mt-1 italic text-neutral-700">{w.comment}</p>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-neutral-600">{tf.none}</p>
+        )}
+      </Card>
 
       <Card title={t.itemsTitle}>
         <p className="text-sm text-neutral-500">{t.itemsHint}</p>

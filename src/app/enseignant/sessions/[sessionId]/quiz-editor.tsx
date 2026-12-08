@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Notice } from "@/components/ui";
+import { FeedbackControl } from "@/components/feedback-control";
+import { feedbackKey, type CurrentFeedback } from "@/lib/feedback";
 import { teacherDict, type TeacherDict } from "@/lib/i18n/teacher";
 import type { Proposal } from "@/lib/ai/quiz-edit";
 import {
@@ -36,6 +38,7 @@ export type EditorItem = {
   checker_passed: boolean | null;
   checker_note: string | null;
   excluded?: boolean;
+  teacher_written?: boolean;
 };
 
 type Draft = Omit<EditorItem, "id" | "position" | "checker_passed" | "checker_note">;
@@ -47,12 +50,15 @@ export function QuizEditor({
   objectives,
   items,
   editable,
+  feedback,
   lang,
 }: {
   sessionId: string;
   objectives: Objective[];
   items: EditorItem[];
   editable: boolean;
+  /** The teacher's verdicts on AI-written questions; no controls when absent. */
+  feedback?: Record<string, CurrentFeedback>;
   lang: string;
 }) {
   const all = teacherDict(lang);
@@ -165,6 +171,11 @@ export function QuizEditor({
               <>
                 <Badges item={it} t={all} />
                 <ItemView item={it} position={it.position} t={all} />
+                {feedback && !it.teacher_written && (
+                  <div className="mt-3">
+                    <FeedbackControl sessionId={sessionId} kind="item" targetId={it.id} current={feedback[feedbackKey("item", it.id)]} lang={lang} />
+                  </div>
+                )}
                 {editable && (
                   <ItemActions
                     t={all}
