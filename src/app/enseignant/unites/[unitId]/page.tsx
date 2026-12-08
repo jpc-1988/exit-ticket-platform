@@ -5,7 +5,8 @@ import type { TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
 import { deleteMaterial, saveSlideTranscript } from "./actions";
 import { UnderstandingCheck } from "./understanding-check";
-import { DeckUploader, DocumentUploader } from "./uploader";
+import { googleConfig } from "@/lib/google/config";
+import { DeckUploader, DocumentUploader, GoogleSlidesImport } from "./uploader";
 
 // Reading a 100-page deck (10 chunks) can take a while.
 export const maxDuration = 300;
@@ -35,6 +36,11 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
   const hasPptx = decks.some((d) => fmt(d.metadata) === "pptx");
   const videoSlides = slides.filter((s) => s.video_urls.length > 0);
   const missingTranscripts = videoSlides.filter((s) => !s.video_transcript).length;
+  const google = googleConfig();
+  const titles: Record<string, string> = Object.assign(
+    {},
+    ...decks.map((d) => (d.metadata as { video_titles?: Record<string, string> } | null)?.video_titles ?? {}),
+  );
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
@@ -50,7 +56,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
       </div>
 
       <Card title={t.deckTitle}>
-        <p className="mb-4 text-sm text-neutral-600">{t.deckHelp}</p>
+        <p className="mb-4 text-sm text-neutral-600">{google ? t.deckHelpGoogle : t.deckHelp}</p>
         {decks.length > 0 && (
           <ul className="mb-4 divide-y divide-neutral-100 text-sm">
             {decks.map((d) => (
@@ -63,12 +69,16 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
             {t.noPdf}
           </p>
         )}
-        <DeckUploader
-          unitId={unit.id}
-          teacherId={user.id}
-          label={decks.length ? t.replaceDeck : t.uploadDeck}
-          lang={lang}
-        />
+<div className="flex flex-col gap-3">
+          <DeckUploader
+            unitId={unit.id}
+            teacherId={user.id}
+            label={decks.length ? t.replaceDeck : t.uploadDeck}
+            lang={lang}
+          />
+          {google && <GoogleSlidesImport unitId={unit.id} lang={lang} config={google} />}
+          <p className="text-xs text-neutral-500">{t.videoNotRead}</p>
+        </div>
       </Card>
 
       <Card title={t.documents}>
@@ -138,7 +148,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
                     )}
                     {s.video_urls.map((url) => (
                       <a key={url} href={url} target="_blank" rel="noreferrer" className="mt-1 block truncate text-xs text-blue-700 underline">
-                        🎬 {url}
+                        🎬 {titles[url] ?? url}
                       </a>
                     ))}
                     {(s.video_urls.length > 0 || s.video_transcript) && (
@@ -189,7 +199,7 @@ function MaterialRow({ id, unitId, title, detail, removeLabel }: { id: string; u
   );
 }
 
-type Meta = { format?: string; page_count?: number; size?: number } | null;
+type Meta = { format?: string; source?: string; page_count?: number; size?: number } | null;
 
 function fmt(metadata: unknown) {
   return (metadata as Meta)?.format;
@@ -197,6 +207,6 @@ function fmt(metadata: unknown) {
 
 function deckDetail(metadata: unknown, t: TeacherDict) {
   const m = metadata as Meta;
-  const parts = [m?.format?.toUpperCase(), m?.page_count && t.common.slides(m.page_count), m?.size && t.unit.megabytes((m.size / 1024 / 1024).toFixed(1))];
+  const parts = [m?.source === "google" ? t.upload.google.source : m?.format?.toUpperCase(), m?.page_count && t.common.slides(m.page_count), m?.size && t.unit.megabytes((m.size / 1024 / 1024).toFixed(1))];
   return parts.filter(Boolean).join(", ");
 }

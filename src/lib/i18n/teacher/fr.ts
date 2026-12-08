@@ -338,6 +338,20 @@ export const fr = {
     add: "Ajouter",
     empty: "Collez au moins un nom (un élève par ligne).",
     tooMany: "60 élèves maximum par import.",
+    classroom: {
+      button: "Importer depuis Google Classroom",
+      loading: "Lecture de vos cours Classroom…",
+      choose: "Cours Classroom",
+      pick: "Choisir un cours…",
+      fill: "Remplir la liste",
+      none: "Aucun cours actif où vous êtes enseignant·e.",
+      filled: (n: number, skipped: number) =>
+        `${n} élève${n > 1 ? "s" : ""} copié${n > 1 ? "s" : ""} dans la liste${skipped ? ` (${skipped} déjà dans la classe, ignoré${skipped > 1 ? "s" : ""})` : ""}. Vérifiez-la, puis cliquez sur « Ajouter ».`,
+      empty: "Ce cours n'a aucun élève.",
+      privacy: "Seuls le prénom et l'initiale du nom sont repris ; aucune adresse e-mail n'est demandée à Google. L'accès n'est pas conservé.",
+      cancelled: "Import annulé.",
+      failed: "Google Classroom n'a pas répondu. Si l'établissement n'a pas autorisé l'application, demandez-le au service informatique.",
+    },
   },
   documents: {
     kinds: {
@@ -509,6 +523,25 @@ export const fr = {
         .join(", ") + ".",
     badRange: "Plage de diapositives invalide.",
     maxCheck: (n: number) => `${n} diapositives maximum par vérification.`,
+    google: {
+      button: "Importer depuis Google Slides",
+      signingIn: "Connexion à Google…",
+      picking: "Choisissez le diaporama dans la fenêtre Google…",
+      pickerTitle: "Choisir un diaporama Google Slides",
+      importing: (name: string) => `Import de ${name} : export en PDF et lecture des notes (jusqu'à une minute pour un gros diaporama)…`,
+      cancelled: "Import annulé.",
+      popup: "Le navigateur a bloqué la fenêtre Google : autorisez les fenêtres pop-up pour ce site, puis réessayez.",
+      scriptFailed: "Impossible de joindre Google. Réessayez, ou téléchargez le PDF (Fichier → Télécharger → PDF) et déposez-le.",
+      noNotes: "Les notes de l'orateur n'ont pas pu être associées aux pages : seules les diapositives ont été importées.",
+      source: "Google Slides",
+      errors: {
+        notFound: "Diaporama introuvable dans Google Drive.",
+        notSlides: "Ce fichier n'est pas un diaporama Google Slides. Pour un PDF ou un .pptx, utilisez le dépôt de fichier.",
+        tooBig: "Le diaporama dépasse 300 Mo en PDF. Compressez ses images, ou déposez-le en plusieurs parties.",
+        export: "Google n'a pas pu exporter ce diaporama en PDF. Téléchargez le PDF (Fichier → Télécharger → PDF) et déposez-le.",
+        denied: "Google a refusé l'accès à ce fichier. Relancez l'import et acceptez l'accès demandé.",
+      },
+    },
   },
   unit: {
     deck: "Diaporama",
@@ -536,6 +569,10 @@ export const fr = {
     pasteTranscript: "Coller la transcription",
     transcriptPlaceholder: "Texte de la vidéo, ou une phrase qui la résume si elle est surtout visuelle.",
     megabytes: (n: string) => `${n} Mo`,
+    deckHelpGoogle:
+      "Importez le diaporama depuis Google Slides : il est exporté en PDF (c'est lui que l'IA regarde, images comprises) avec les notes de l'orateur et les liens vidéo. Vous pouvez aussi déposer un PDF ; ajoutez alors le .pptx pour les notes et les vidéos. L'accès Google ne porte que sur le fichier choisi et n'est pas conservé.",
+    videoNotRead:
+      "Les vidéos ne sont pas lues : seuls leur lien et leur titre sont gardés. Pour que l'IA pose des questions sur une vidéo, collez sa transcription sous la diapositive.",
   },
   session: {
     title: (unit: string, from: number, to: number) => `Quiz : ${unit}, diapos ${from} à ${to}`,

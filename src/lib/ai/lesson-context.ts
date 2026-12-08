@@ -89,6 +89,14 @@ export async function buildLessonContext(
     });
   }
 
+  // ---- Video titles stored with the decks (oEmbed or the slide's alt text)
+  const titles: Record<string, string> = Object.assign(
+    {},
+    ...unit.materials
+      .filter((m) => m.kind === "slides")
+      .map((m) => (m.metadata as { video_titles?: Record<string, string> } | null)?.video_titles ?? {}),
+  );
+
   // ---- Text brief
   const lines: string[] = [];
   lines.push(`# Cours : ${unit.course.name}${unit.course.grade_level ? ` (grade ${unit.course.grade_level})` : ""}`);
@@ -103,6 +111,8 @@ export async function buildLessonContext(
     lines.push(text ? text : "(pas de texte : voir l'image)");
     if (s.notes) lines.push(`Notes de l'enseignant : ${s.notes}`);
     if (s.video_urls.length) {
+      const named = s.video_urls.map((u) => titles[u]).filter(Boolean);
+      if (named.length) lines.push(`Titre de la vidéo : ${named.map((n) => `« ${n} »`).join(", ")}`);
       lines.push(
         s.video_transcript
           ? `Transcription de la vidéo projetée :\n${s.video_transcript.slice(0, 15_000)}`
