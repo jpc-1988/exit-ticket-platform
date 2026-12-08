@@ -7,8 +7,21 @@ import type { Json } from "@/lib/supabase/database.types";
  */
 
 /** Below these numbers of answers, a question is not judged. */
-const MIN_N = 8;
+export const MIN_N = 8;
 const MIN_N_UNUSED = 10;
+/** Success rates at which a question is too easy / too hard to tell students apart. */
+export const EASY = 0.95;
+export const HARD = 0.2;
+
+/**
+ * One wrong answer drawing many students, more than the key. Wrong answers spread evenly
+ * over a low key is guessing on a hard question, not a wrong key.
+ */
+export function doubtfulKey(counts: number[], correct: number | null, n: number) {
+  if (n < MIN_N || correct === null) return false;
+  const key = counts[correct] ?? 0;
+  return counts.some((c, k) => k !== correct && c > key && c / n >= 0.4);
+}
 export type ItemFlag = "key" | "easy" | "hard" | "excluded" | "unverified";
 export type ItemAudit = {
   session_id: string;
@@ -42,14 +55,9 @@ export function auditItems(
     const sum = kept ? kept.score_sum : mine.reduce((x, r) => x + Number(r.score ?? 0), 0);
     const p = n ? sum / n : null;
     const flags: ItemFlag[] = [];
-    if (item.type === "mcq" && !kept && n >= MIN_N) {
-      const key = options.find((o) => o.correct)?.count ?? 0;
-      // One wrong answer drawing many students, more than the key. Wrong answers spread evenly
-      // over a low key is guessing on a hard question, not a wrong key.
-      if (options.some((o) => !o.correct && o.count > key && o.count / n >= 0.4)) flags.push("key");
-    }
-    if (p !== null && n >= MIN_N && p >= 0.95) flags.push("easy");
-    if (p !== null && n >= MIN_N && p <= 0.2) flags.push("hard");
+    if (item.type === "mcq" && !kept && doubtfulKey(options.map((o) => o.count), item.correct_option, n)) flags.push("key");
+    if (p !== null && n >= MIN_N && p >= EASY) flags.push("easy");
+    if (p !== null && n >= MIN_N && p <= HARD) flags.push("hard");
     if (item.excluded) flags.push("excluded");
     if (item.checker_passed === false) flags.push("unverified");
     return {

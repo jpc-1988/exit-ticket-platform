@@ -1,0 +1,115 @@
+import { notFound } from "next/navigation";
+import { Breadcrumb, Card } from "@/components/ui";
+import { loadBank } from "@/lib/bank";
+import { MIN_ANSWERS, type BankGroup } from "@/lib/bank-core";
+import type { TeacherDict } from "@/lib/i18n/teacher";
+import { requireTeacher } from "@/lib/teacher";
+import { HideButton } from "./hide-button";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * The unit's question bank: every question of its quizzes (all classes, all
+ * years), with its answers and why it can or cannot be reused. Rules in code
+ * (lib/bank-core.ts); the teacher reviews nothing, and can hide a question.
+ */
+export default async function BankPage({ params }: { params: Promise<{ unitId: string }> }) {
+  const { unitId } = await params;
+  const { supabase, user, t: all, lang } = await requireTeacher();
+  const t = all.bank;
+  const { data: unit } = await supabase.from("units").select("id, title, course:courses(id, name)").eq("id", unitId).maybeSingle();
+  if (!unit || !unit.course) notFound();
+
+  const groups = (await loadBank(supabase, unitId, user.id)).sort(
+    (a, b) => firstSlide(a) - firstSlide(b) || a.item.prompt.localeCompare(b.item.prompt),
+  );
+  const visible = groups.filter((g) => !g.quality.includes("hidden"));
+  const hidden = groups.filter((g) => g.quality.includes("hidden"));
+  const reusable = visible.filter((g) => !g.quality.length).length;
+
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+      <div>
+        <Breadcrumb
+          items={[
+            { href: "/enseignant", label: all.nav.myLevels },
+            { href: `/enseignant/cours/${unit.course.id}`, label: unit.course.name },
+            { href: `/enseignant/unites/${unit.id}`, label: unit.title },
+            { label: t.link },
+          ]}
+        />
+        <h1 className="text-2xl font-semibold">{t.title(unit.title)}</h1>
+        <p className="mt-2 text-sm text-neutral-600">{t.intro}</p>
+      </div>
+
+      <Card title={groups.length ? t.counts(groups.length, reusable, hidden.length) : undefined}>
+        {visible.length ? (
+          <ul className="flex flex-col divide-y divide-neutral-100">
+            {visible.map((g) => (
+              <Row key={g.key} g={g} unitId={unit.id} lang={lang} all={all} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-neutral-600">{t.empty}</p>
+        )}
+      </Card>
+
+      {hidden.length > 0 && (
+        <details className="rounded-2xl bg-white p-5 sm:p-6">
+          <summary className="cursor-pointer font-semibold">{t.hiddenTitle(hidden.length)}</summary>
+          <ul className="mt-3 flex flex-col divide-y divide-neutral-100">
+            {hidden.map((g) => (
+              <Row key={g.key} g={g} unitId={unit.id} lang={lang} all={all} />
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+const firstSlide = (g: BankGroup) => (g.item.source_slides.length ? Math.min(...g.item.source_slides) : g.session.slide_from);
+
+function Row({ g, unitId, lang, all }: { g: BankGroup; unitId: string; lang: string; all: TeacherDict }) {
+  const t = all.bank;
+  const it = g.item;
+  const slides = it.source_slides.length ? all.common.slideList([...it.source_slides].sort((a, b) => a - b)) : all.common.slideRange(g.session.slide_from, g.session.slide_to);
+  const reasons = g.quality.filter((q) => q !== "hidden");
+  return (
+    <li className="flex items-start justify-between gap-4 py-3 text-sm">
+      <div className="min-w-0">
+        <p className="font-medium text-neutral-900">{it.prompt}</p>
+        {it.type === "mcq" ? (
+          <ol className="mt-1 flex flex-col gap-0.5 text-neutral-600">
+            {(it.options ?? []).map((o, k) => (
+              <li key={k} className={k === it.correct_option ? "text-green-800" : undefined}>
+                {k === it.correct_option ? "✓ " : "· "}
+                {o}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="mt-1 text-neutral-600">
+            <span className="text-neutral-500">{t.short}. {t.expected} </span>
+            {(it.rubric as { expected?: string } | null)?.expected}
+          </p>
+        )}
+        <p className="mt-1.5 text-xs text-neutral-500">
+          {[slides, g.pCorrect !== null && g.answered ? t.success(Math.round(g.pCorrect * 100), g.answered) : null, t.uses(g.uses)].filter(Boolean).join(" · ")}
+        </p>
+        <ul className="mt-1.5 flex flex-wrap gap-1.5">
+          {reasons.length ? (
+            reasons.map((r) => (
+              <li key={r} className="rounded bg-amber-50 px-2 py-0.5 text-xs text-amber-900">
+                {r === "few_answers" ? t.reasons.few_answers(g.answered, MIN_ANSWERS) : t.reasons[r]}
+              </li>
+            ))
+          ) : (
+            <li className="rounded bg-green-50 px-2 py-0.5 text-xs text-green-900">{t.reusable}</li>
+          )}
+        </ul>
+      </div>
+      <HideButton unitId={unitId} groupKey={g.key} hidden={g.quality.includes("hidden")} lang={lang} />
+    </li>
+  );
+}
