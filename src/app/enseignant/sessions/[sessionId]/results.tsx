@@ -3,6 +3,9 @@ import { errorIndex } from "@/lib/errors";
 import type { PracticeStatus } from "@/lib/exercises/status";
 import type { Enums, Json, Tables } from "@/lib/supabase/database.types";
 import { teacherDict, type TeacherDict } from "@/lib/i18n/teacher";
+import { FeedbackControl } from "@/components/feedback-control";
+import { feedbackKey, type CurrentFeedback } from "@/lib/feedback";
+import { RemoveFromScore } from "./remove-from-score";
 import { RerunScoringButton } from "./rerun-button";
 import { StudentTable, type StudentRow } from "./student-table";
 
@@ -27,9 +30,12 @@ export function Results({
   error,
   practice,
   review,
+  feedback,
   lang,
 }: {
   lang: string;
+  /** The teacher's verdicts on this quiz's AI output, by feedbackKey. */
+  feedback: Record<string, CurrentFeedback>;
   sessionId: string;
   objectives: Objective[];
   errorsCatalogue: Json;
@@ -121,15 +127,19 @@ export function Results({
                 .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
                 .map(([k, n]) => {
                   const obj = idx.objective(k);
+                  const known = idx.catalogue.some((e) => e.key === k);
                   return (
-                    <li key={k}>
-                      <span className="font-medium">{all.common.students(n)}</span>{" "}
-                      : {idx.label(k)}
-                      {obj && (
-                        <span className="ml-2 tabular-nums tracking-wide text-xs text-neutral-400" title={objectiveLabel(obj)}>
-                          {obj}
-                        </span>
-                      )}
+                    <li key={k} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                      <span>
+                        <span className="font-medium">{all.common.students(n)}</span>{" "}
+                        : {idx.label(k)}
+                        {obj && (
+                          <span className="ml-2 tabular-nums tracking-wide text-xs text-neutral-400" title={objectiveLabel(obj)}>
+                            {obj}
+                          </span>
+                        )}
+                      </span>
+                      {known && <FeedbackControl sessionId={sessionId} kind="error_label" targetId={k} current={feedback[feedbackKey("error_label", k)]} lang={lang} />}
                     </li>
                   );
                 })}
@@ -216,6 +226,12 @@ export function Results({
                 </div>
                 {it.type === "mcq" ? <McqError item={it} responses={rs} idx={idx} t={all} /> : <ShortError responses={rs} idx={idx} t={all} />}
                 {it.excluded && <p className="mt-1 text-xs text-amber-800">{t.excluded(it.exclusion_reason ?? "")}</p>}
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2">
+                  {it.teacher_written ? <span /> : <FeedbackControl sessionId={sessionId} kind="item" targetId={it.id} current={feedback[feedbackKey("item", it.id)]} lang={lang} />}
+                  {!it.is_spaced_review && (!it.excluded || it.teacher_excluded) && (
+                    <RemoveFromScore sessionId={sessionId} itemId={it.id} removed={it.teacher_excluded} lang={lang} />
+                  )}
+                </div>
               </li>
             );
           })}

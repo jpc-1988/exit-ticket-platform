@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, Notice } from "@/components/ui";
+import { FeedbackControl } from "@/components/feedback-control";
+import { feedbackKey, type CurrentFeedback } from "@/lib/feedback";
 import { localeOf, teacherDict } from "@/lib/i18n/teacher";
 import type { ExerciseContent } from "@/lib/ai/exercises";
 import { TONE_CLASS, type PracticeStatus } from "@/lib/exercises/status";
@@ -35,9 +37,12 @@ export function ExercisesPanel({
   error,
   dueAt,
   sets: allSets,
+  feedback,
   lang,
 }: {
   lang: string;
+  /** The teacher's verdicts on the sets, by feedbackKey. */
+  feedback: Record<string, CurrentFeedback>;
   sessionId: string;
   status: string | null;
   error: string | null;
@@ -144,6 +149,9 @@ export function ExercisesPanel({
                 : t.target(s.misconceptions.join(" ; "))}
             </p>
             {s.checker_passed === false && <p className="mt-1 text-xs text-amber-800">{t.flagged(s.checker_note ?? "")}</p>}
+            <div className="mt-2">
+              <FeedbackControl sessionId={sessionId} kind="exercise_set" targetId={s.id} current={feedback[feedbackKey("exercise_set", s.id)]} lang={lang} />
+            </div>
             <ul className="mt-2 flex flex-wrap gap-2">
               {s.students.map((st) => (
                 <li key={st.id}>

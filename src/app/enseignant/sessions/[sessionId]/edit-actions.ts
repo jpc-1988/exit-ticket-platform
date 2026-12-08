@@ -8,9 +8,10 @@ import { estimateCostUsd } from "@/lib/ai/cost";
 import { buildLessonContext } from "@/lib/ai/lesson-context";
 import { check, isWellFormed, itemSchema, shuffleOptions, type GeneratedItem, type QuizError, type QuizOptions } from "@/lib/ai/quiz";
 import { proposalSchema, proposeChanges, regenerateItem, toGenerated, toRow, type Proposal } from "@/lib/ai/quiz-edit";
-import type { Json } from "@/lib/supabase/database.types";
+import type { Json, Tables } from "@/lib/supabase/database.types";
 import type { TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
+import { logItemEdit } from "@/lib/feedback-log";
 
 type Objective = { key: string; label: string };
 export type EditResult = { ok: true; message?: string } | { ok: false; error: string };
@@ -70,6 +71,26 @@ async function wrap(sessionId: string, fn: () => Promise<EditResult>): Promise<E
   }
 }
 
+/** Whether a save changed what students will see or what the teacher reads about the question. */
+function contentChanged(before: Tables<"items">, row: ReturnType<typeof toRow>) {
+  const pick = (x: Pick<Tables<"items">, "type" | "objective_key" | "prompt" | "options" | "correct_option" | "rubric" | "explanation" | "misconceptions">) =>
+    canonical([x.type, x.objective_key, x.prompt, x.options, x.correct_option, x.rubric, x.explanation ?? "", x.misconceptions]);
+  return pick(before) !== pick(row);
+}
+
+/** JSON with sorted keys: jsonb does not keep the key order it was given. */
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (v && typeof v === "object") {
+    return `{${Object.keys(v)
+      .sort()
+      .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+      .map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
 /** Renumber positions 1..n after an insertion or deletion. */
 async function renumber(supabase: Awaited<ReturnType<typeof editableSession>>["supabase"], sessionId: string) {
   const { data } = await supabase.from("items").select("id, position").eq("session_id", sessionId).order("position");
@@ -121,12 +142,15 @@ export async function saveItem(sessionId: string, itemId: string | null, input: 
     // A teacher edit is not verified until the checker runs again.
     const row = { ...toRow(parsed.data), checker_passed: null, checker_note: null, excluded: false, exclusion_reason: null };
     if (itemId) {
+      const before = items.find((i) => i.id === itemId);
       const { error } = await supabase.from("items").update(row).eq("id", itemId).eq("session_id", sessionId);
       if (error) throw new Error(error.message);
+      // Implicit feedback: the teacher changed what the AI wrote.
+      if (before && contentChanged(before, row)) await logItemEdit(supabase, sessionId, before, "manual");
     } else {
       const { error } = await supabase
         .from("items")
-        .insert({ ...row, session_id: sessionId, position: (items.at(-1)?.position ?? 0) + 1 });
+        .insert({ ...row, teacher_written: true, session_id: sessionId, position: (items.at(-1)?.position ?? 0) + 1 });
       if (error) throw new Error(error.message);
     }
     return { ok: true };
@@ -139,6 +163,8 @@ export async function deleteItem(sessionId: string, itemId: string): Promise<Edi
     if (items.length <= 1) return { ok: false, error: t.editor.keepOne };
     const { error } = await supabase.from("items").delete().eq("id", itemId).eq("session_id", sessionId);
     if (error) throw new Error(error.message);
+    const before = items.find((i) => i.id === itemId);
+    if (before) await logItemEdit(supabase, sessionId, before, "deleted");
     await renumber(supabase, sessionId);
     return { ok: true };
   });
@@ -194,6 +220,7 @@ export async function regenerateOne(sessionId: string, itemId: string, instructi
       .from("items")
       .update({ ...toRow(shuffleOptions(item)), checker_passed: verdict.ok, checker_note: verdict.ok ? null : (verdict.problem ?? null) })
       .eq("id", itemId);
+    await logItemEdit(supabase, sessionId, items[index], "regenerated", instruction);
     await logUsage(supabase, session, usage);
     return { ok: true, message: verdict.ok ? t.editor.regenerated : t.editor.regeneratedFlagged };
   });
@@ -229,6 +256,7 @@ export async function applyProposal(sessionId: string, input: unknown): Promise<
       const target = c.position ? items[c.position - 1] : undefined;
       if (c.action === "remove" && target) {
         await supabase.from("items").delete().eq("id", target.id);
+        await logItemEdit(supabase, sessionId, target, "deleted");
         continue;
       }
       if (!c.item || validate(c.item, objectives, t)) continue;
@@ -236,6 +264,7 @@ export async function applyProposal(sessionId: string, input: unknown): Promise<
       if (c.action === "update" && target) {
         await supabase.from("items").update(row).eq("id", target.id);
         touched.push(target.id);
+        await logItemEdit(supabase, sessionId, target, "request");
       } else if (c.action === "add") {
         const { data } = await supabase.from("items").insert({ ...row, session_id: sessionId, position: next++ }).select("id").single();
         if (data) touched.push(data.id);

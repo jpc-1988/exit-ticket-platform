@@ -21,6 +21,7 @@ import { BriefCard } from "@/components/brief-card";
 import { briefDue, writeBrief, type Brief } from "@/lib/brief";
 import { studentsToSee } from "@/lib/to-see";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { currentFeedback } from "@/lib/feedback";
 
 // Closing a quiz grades short answers and computes tiers in this route's Server Action.
 export const maxDuration = 300;
@@ -60,6 +61,14 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   const gen = (session.generation as Generation) ?? {};
   const unverified = items.filter((i) => !i.checker_passed).length;
   const hasPrep = Boolean((session.generation as { prep?: unknown } | null)?.prep);
+
+  // The teacher's verdicts on this quiz's AI output (edits are a log, not verdicts).
+  const { data: feedbackRows } = await supabase
+    .from("ai_feedback")
+    .select("session_id, target_kind, target_id, verdict, reasons, comment, snapshot, created_at")
+    .eq("session_id", sessionId)
+    .neq("verdict", "edited");
+  const feedback = currentFeedback(feedbackRows ?? []);
 
   let results: React.ReactNode = null;
   let briefCard: React.ReactNode = null;
@@ -151,6 +160,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         brief={session.brief as Brief | null}
         writing={Boolean(due) || Boolean(session.brief_claimed_at && !session.brief)}
         toSee={await studentsToSee(supabase, session.id, nowMs, lang)}
+        feedback={feedback}
         lang={lang}
       />
     );
@@ -162,6 +172,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
           error={session.exercises_error}
           dueAt={session.due_at}
           sets={panelSets}
+          feedback={feedback}
           lang={lang}
         />
       </Card>
@@ -182,6 +193,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         error={session.error}
         practice={Object.fromEntries(practiceOf)}
         review={reviewReport}
+        feedback={feedback}
         lang={lang}
       />
     );
@@ -263,6 +275,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
               sessionId={session.id}
               objectives={objectives}
               editable={session.status === "ready"}
+              feedback={session.status === "closed" ? undefined : feedback}
               lang={lang}
               items={items.map((it) => ({
                 id: it.id,
@@ -280,6 +293,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
                 checker_passed: it.checker_passed,
                 checker_note: it.checker_note,
                 excluded: it.excluded,
+                teacher_written: it.teacher_written,
               }))}
             />
           </div>
