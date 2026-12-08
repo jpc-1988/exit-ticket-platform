@@ -62,7 +62,7 @@ export async function saveAnswer(sessionId: string, itemId: string, answer: unkn
     {
       item_id: itemId,
       student_id: student.id,
-      answer: parsed.data as Json,
+      answer: parsed.data as NonNullable<Json>,
       score,
       graded_by: item.type === "mcq" ? "code" : null,
     },

@@ -21,11 +21,14 @@ export async function signInStudent(classCode: string, loginCode: string, client
   const admin = createAdminClient();
   const code = normalizeClassCode(classCode);
 
-  const { data: attempt, error: throttleErr } = await admin.rpc("student_login_attempt", {
+  // The generated types cannot express SQL nulls in RPC args/returns: a null
+  // IP hash skips the per-IP limit, a null result means "blocked".
+  const { data, error: throttleErr } = await admin.rpc("student_login_attempt", {
     p_class_code: code,
-    p_ip_hash: clientIp ? hashIp(clientIp) : null,
+    p_ip_hash: (clientIp ? hashIp(clientIp) : null) as string,
   });
   if (throttleErr) throw new Error(`Student login throttle failed: ${throttleErr.message}`);
+  const attempt = data as number | null;
   if (attempt === null) return { ok: false as const, blocked: true as const };
 
   const result = await checkAndSignIn(admin, code, loginCode);

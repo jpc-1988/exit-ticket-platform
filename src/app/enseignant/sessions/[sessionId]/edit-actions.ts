@@ -108,7 +108,7 @@ async function logUsage(
   const gen = (session.generation ?? {}) as { edits_cost_usd?: number };
   await supabase
     .from("sessions")
-    .update({ generation: { ...gen, edits_cost_usd: Number(((gen.edits_cost_usd ?? 0) + estimateCostUsd(usage)).toFixed(4)) } as Json })
+    .update({ generation: { ...gen, edits_cost_usd: Number(((gen.edits_cost_usd ?? 0) + estimateCostUsd(usage)).toFixed(4)) } as NonNullable<Json> })
     .eq("id", session.id);
 }
 
