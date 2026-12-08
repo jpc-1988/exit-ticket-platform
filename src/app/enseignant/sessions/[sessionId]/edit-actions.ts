@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { assertBudget } from "@/lib/ai/budget";
 import type { Usage } from "@/lib/ai/client";
 import { estimateCostUsd } from "@/lib/ai/cost";
 import { buildLessonContext } from "@/lib/ai/lesson-context";
@@ -18,6 +19,12 @@ export type EditResult = { ok: true; message?: string } | { ok: false; error: st
  * Load a quiz the teacher owns, only while it can still be edited: once
  * launched, students are answering it and changes would corrupt results.
  */
+/** AI actions stop once the teacher's monthly budget is used up. */
+async function checkBudget() {
+  const { supabase, user, t } = await requireTeacher();
+  await assertBudget(supabase, user.id, t.common.budgetExhausted);
+}
+
 async function editableSession(sessionId: string) {
   const { supabase, t, lang } = await requireTeacher();
   const { data: session } = await supabase
@@ -155,6 +162,7 @@ export async function moveItem(sessionId: string, itemId: string, direction: -1 
 /** Run the checker on every item not verified since its last change. */
 export async function verifyItems(sessionId: string): Promise<EditResult> {
   return wrap(sessionId, async () => {
+    await checkBudget();
     const { supabase, session, items, opts, context, t } = await editableSession(sessionId);
     const pending = items.filter((i) => i.checker_passed === null);
     if (!pending.length) return { ok: true, message: t.editor.nothingToCheck };
@@ -172,6 +180,7 @@ export async function verifyItems(sessionId: string): Promise<EditResult> {
 
 export async function regenerateOne(sessionId: string, itemId: string, instruction?: string): Promise<EditResult> {
   return wrap(sessionId, async () => {
+    await checkBudget();
     const { supabase, session, items, objectives, errors, opts, context, t } = await editableSession(sessionId);
     const index = items.findIndex((i) => i.id === itemId);
     if (index < 0) return { ok: false, error: t.editor.notFound };
@@ -195,6 +204,7 @@ export type ProposalResult = { ok: true; proposal: Proposal } | { ok: false; err
 export async function askForChanges(sessionId: string, instruction: string): Promise<ProposalResult> {
   if (!instruction.trim()) return { ok: false, error: (await requireTeacher()).t.editor.writeInstruction };
   try {
+    await checkBudget();
     const { supabase, session, items, objectives, errors, opts, context } = await editableSession(sessionId);
     const { proposal, usage } = await proposeChanges(await context(), opts, objectives, errors, items.map(toGenerated), instruction.slice(0, 2000));
     await logUsage(supabase, session, [usage]);
@@ -208,6 +218,7 @@ export async function askForChanges(sessionId: string, instruction: string): Pro
 /** Apply a proposal the teacher accepted, then verify the changed items. */
 export async function applyProposal(sessionId: string, input: unknown): Promise<EditResult> {
   return wrap(sessionId, async () => {
+    await checkBudget();
     const { supabase, session, items, objectives, opts, context, t } = await editableSession(sessionId);
     const parsed = proposalSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: t.editor.badProposal };

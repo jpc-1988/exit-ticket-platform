@@ -354,7 +354,10 @@ export type DescribeResult =
 /** Describe one slide range (≤ 25 slides). The whole-unit check calls this batch by batch. */
 export async function describeRange(unitId: string, from: number, to: number): Promise<DescribeResult> {
   const { MAX_UNDERSTANDING_SLIDES, describeSlides } = await import("@/lib/ai/understanding");
-  const { supabase, t, lang } = await requireTeacher();
+  const { supabase, t, lang, user } = await requireTeacher();
+  const { monthlyBudget } = await import("@/lib/ai/budget");
+  const budget = await monthlyBudget(supabase, user.id);
+  if (budget.exhausted) return { ok: false, error: t.common.budgetExhausted(budget.limit.toFixed(0)) };
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from) {
     return { ok: false, error: t.upload.badRange };
   }

@@ -15,6 +15,7 @@ const signInSchema = z.object({
 });
 
 const signUpSchema = z.object({
+  invite: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{8}$/, "invite"),
   displayName: z.string().trim().min(1).max(80),
   email: z.email(),
   password: z.string().min(10, "password"),
@@ -40,7 +41,7 @@ export async function signIn(_: FormState, formData: FormData): Promise<FormStat
     await supabase.auth.signOut();
     return { error: t.studentAccount };
   }
-  redirect("/enseignant");
+  redirect("/enseignant"); // a specialist is sent on to /specialiste by the page
 }
 
 export async function signUp(_: FormState, formData: FormData): Promise<FormState> {
@@ -49,25 +50,29 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
   const t = all.auth;
   const parsed = signUpSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message === "password" ? t.passwordTooShort : all.common.invalidForm };
+    const msg = parsed.error.issues[0]?.message;
+    return { error: msg === "password" ? t.passwordTooShort : msg === "invite" ? t.inviteInvalid : all.common.invalidForm };
   }
 
   const origin = (await headers()).get("origin") ?? "";
   const supabase = await createClient();
+  // Accounts are by invitation only (also enforced in the database).
+  const { data: role } = await supabase.rpc("invite_role", { c: parsed.data.invite });
+  if (!role) return { error: t.inviteInvalid };
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
-      data: { display_name: parsed.data.displayName },
+      data: { display_name: parsed.data.displayName, invite_code: parsed.data.invite },
       emailRedirectTo: `${origin}/auth/confirm`,
     },
   });
-  if (error) return { error: t.signUpFailed(error.message) };
+  if (error) return { error: /invite_required|Database error saving new user/i.test(error.message) ? t.inviteInvalid : t.signUpFailed(error.message) };
 
   // Email confirmation disabled in the project → already signed in.
   if (data.session) {
     if (data.user) await supabase.from("teachers").update({ language: lang }).eq("id", data.user.id);
-    redirect("/enseignant");
+    redirect(role === "specialist" ? "/specialiste" : "/enseignant");
   }
   return { message: t.accountCreated };
 }

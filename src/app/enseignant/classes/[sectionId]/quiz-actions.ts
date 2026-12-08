@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { MAX_SLIDES_PER_LESSON } from "@/lib/ai/lesson-context";
+import { monthlyBudget } from "@/lib/ai/budget";
 import { initialPrep, runPreparation } from "@/lib/ai/prepare";
 import { reviewCandidates } from "@/lib/review";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -35,9 +36,11 @@ const schema = z.object({
  * No teacher review step (see CLAUDE.md).
  */
 export async function prepareQuiz(sectionId: string, _: PrepareState, formData: FormData): Promise<PrepareState> {
-  const { supabase, t, lang } = await requireTeacher();
+  const { supabase, t, lang, user } = await requireTeacher();
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: t.common.invalidForm };
+  const budget = await monthlyBudget(supabase, user.id);
+  if (budget.exhausted) return { error: t.common.budgetExhausted(budget.limit.toFixed(0)) };
   const { unitId, from, to, note } = parsed.data;
   const documentIds = formData.getAll("documentIds").map(String).filter((id) => z.uuid().safeParse(id).success);
   if (!isLanguage(parsed.data.language)) return { error: t.common.unsupportedLanguage };

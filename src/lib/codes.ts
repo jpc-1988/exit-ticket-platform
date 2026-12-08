@@ -47,3 +47,8 @@ export function parseRoster(text: string) {
       return { firstName, lastInitial };
     });
 }
+
+/** 8-character invite code for a new staff account, e.g. "K7M2QXP4". */
+export function generateInviteCode() {
+  return Array.from({ length: 8 }, () => CLASS_ALPHABET[randomInt(CLASS_ALPHABET.length)]).join("");
+}

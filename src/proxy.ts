@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 /**
  * Refreshes the Supabase session on every request and keeps each role in its
- * own space: teachers under /enseignant, students under /eleve.
+ * own space: staff (teachers, learning specialist) under /enseignant and
+ * /specialiste, students under /eleve.
  */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -32,7 +33,10 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const path = request.nextUrl.pathname;
-  const role = user?.app_metadata?.role === "student" ? "student" : user ? "teacher" : null;
+  // Students vs staff only: whether a staff member is a teacher or the learning
+  // specialist is read from the database by each page (requireTeacher / requireSpecialist).
+  const role = user?.app_metadata?.role === "student" ? "student" : user ? "staff" : null;
+  const home = { student: "/eleve", staff: "/enseignant" } as const;
 
   const redirect = (to: string) => {
     const url = request.nextUrl.clone();
@@ -43,14 +47,15 @@ export async function proxy(request: NextRequest) {
     return res;
   };
 
-  if (path.startsWith("/enseignant") && role !== "teacher") {
-    return redirect(role === "student" ? "/eleve" : "/connexion");
+  const staffOnly = path.startsWith("/enseignant") || path.startsWith("/specialiste") || path.startsWith("/projection");
+  if (staffOnly && role !== "staff") {
+    return redirect(role ? home[role] : "/connexion");
   }
   if (path.startsWith("/eleve") && path !== "/eleve/connexion" && role !== "student") {
-    return redirect(role === "teacher" ? "/enseignant" : "/eleve/connexion");
+    return redirect(role ? home[role] : "/eleve/connexion");
   }
   if (path === "/connexion" && role) {
-    return redirect(role === "student" ? "/eleve" : "/enseignant");
+    return redirect(home[role]);
   }
   if (path === "/eleve/connexion" && role === "student") {
     return redirect("/eleve");

@@ -5,7 +5,7 @@ import { TEACHER_LANGUAGE_NAMES, TEACHER_LANGUAGES, teacherDict, teacherLang } f
 import { TeacherAuthForm } from "./teacher-auth-form";
 
 /** Before sign-in: ?lang=, else the browser language. */
-async function pickLanguage(searchParams: Promise<{ lang?: string }>) {
+async function pickLanguage(searchParams: Promise<{ lang?: string; invite?: string }>) {
   const { lang } = await searchParams;
   if (lang) return teacherLang(lang);
   const accept = (await headers()).get("accept-language") ?? "";
@@ -17,8 +17,9 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   return { title: `${t.auth.teacherSpace} · Exit Ticket` };
 }
 
-export default async function TeacherLoginPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
+export default async function TeacherLoginPage({ searchParams }: { searchParams: Promise<{ lang?: string; invite?: string }> }) {
   const lang = await pickLanguage(searchParams);
+  const invite = ((await searchParams).invite ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
   const t = teacherDict(lang);
   return (
     <main lang={lang} className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-5 py-10">
@@ -33,7 +34,7 @@ export default async function TeacherLoginPage({ searchParams }: { searchParams:
         </p>
       </div>
       <div className="rounded-2xl bg-white p-6">
-        <TeacherAuthForm lang={lang} />
+        <TeacherAuthForm lang={lang} invite={invite} />
       </div>
       <nav className="flex gap-3 text-xs text-neutral-500" aria-label="Langue / Language / Idioma">
         {TEACHER_LANGUAGES.map((l) => (

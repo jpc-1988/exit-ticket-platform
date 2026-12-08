@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { generateClassCode, generateLoginCode, parseRoster } from "@/lib/codes";
+import { generateClassCode, generateInviteCode, generateLoginCode, parseRoster } from "@/lib/codes";
 import { isDeleteWord, TEACHER_LANGUAGES } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
 
@@ -223,4 +223,33 @@ export async function setTeacherLanguage(formData: FormData) {
   const { supabase, user } = await requireTeacher();
   await supabase.from("teachers").update({ language: lang }).eq("id", user.id);
   revalidatePath("/enseignant", "layout");
+}
+
+// ---------------------------------------------------------------- team: invites, specialists, sharing
+
+/** Create an invite code for a colleague (teacher) or the learning specialist. */
+export async function createInvite(formData: FormData) {
+  const role = formData.get("role") === "specialist" ? "specialist" : "teacher";
+  const note = String(formData.get("note") ?? "").trim().slice(0, 120);
+  const { supabase, user } = await requireTeacher();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { error } = await supabase.from("invites").insert({ code: generateInviteCode(), role, note, created_by: user.id });
+    if (!error) break;
+    if (error.code !== "23505") throw new Error(error.message);
+  }
+  revalidatePath("/enseignant");
+}
+
+export async function deleteInvite(code: string) {
+  const { supabase } = await requireTeacher();
+  await supabase.from("invites").delete().eq("code", code).is("used_by", null);
+  revalidatePath("/enseignant");
+}
+
+/** Share (or stop sharing) a class with a learning specialist the teacher works with. */
+export async function setSectionShare(sectionId: string, specialistId: string, shared: boolean) {
+  const { supabase } = await requireTeacher();
+  if (shared) await supabase.from("section_shares").upsert({ section_id: sectionId, specialist_id: specialistId });
+  else await supabase.from("section_shares").delete().eq("section_id", sectionId).eq("specialist_id", specialistId);
+  revalidatePath(`/enseignant/classes/${sectionId}`);
 }
