@@ -99,16 +99,19 @@ export function DangerZone({
   description,
   action,
   lang,
+  bare = false,
 }: {
   label: string;
   description: string;
   action: (formData: FormData) => void | Promise<void>;
   lang: string;
+  /** Inside a grouped panel: no panel of its own. */
+  bare?: boolean;
 }) {
   const t = teacherDict(lang);
   const word = DELETE_WORDS[teacherLang(lang)];
   return (
-    <details className="rounded-2xl bg-white p-5 print:hidden">
+    <details className={`${bare ? "py-4" : "rounded-2xl bg-white p-5"} print:hidden`}>
       <summary className="cursor-pointer text-sm font-medium text-red-800">{label}</summary>
       <form action={action} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="flex-1">
