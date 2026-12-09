@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Wordmark } from "@/components/wordmark";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { ANTHROPIC_SOURCES, REPO_URL, TRANSPARENCY } from "@/lib/i18n/transparency";
@@ -18,9 +19,7 @@ export default async function TransparencyPage({ searchParams }: { searchParams:
   return (
     <main lang={lang} className="mx-auto w-full max-w-2xl px-5 py-10 sm:py-14">
       <div className="flex flex-wrap items-center justify-between gap-4 text-sm">
-        <Link href="/" className="font-semibold tracking-tight">
-          Exit Ticket
-        </Link>
+        <Wordmark href="/" />
         <nav className="flex gap-1 rounded-xl bg-white p-1" aria-label="Langue / Language">
           {TEACHER_LANGUAGES.map((l) => (
             <Link

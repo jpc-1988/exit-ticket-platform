@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function StudentQuizPage({ params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = await params;
-  const { student, admin, lang, t } = await requireStudent();
+  const { student, admin, lang, t, sectionName } = await requireStudent();
 
   const { data: session } = await admin
     .from("sessions")
@@ -43,12 +43,12 @@ export default async function StudentQuizPage({ params }: { params: Promise<{ se
   const finished = !sub || Boolean(sub.submitted_at) || session.status !== "open";
   if (finished) {
     return (
-      <Shell lang={lang}>
+      <Shell lang={lang} bar={{ title: sectionName }}>
         <div className="my-auto flex flex-col items-center gap-3 py-16 text-center">
-          <span aria-hidden className="grid h-14 w-14 place-items-center rounded-full bg-green-100 text-2xl text-green-800">✓</span>
-          <p className="text-2xl font-semibold">{t.doneToday}</p>
+          <span aria-hidden className="grid h-14 w-14 place-items-center bg-green-700 text-2xl text-white">✓</span>
+          <p className="text-2xl font-bold">{t.doneToday}</p>
           <p className="text-neutral-600">{sub ? t.answersSaved : t.quizClosed}</p>
-          <Link href="/eleve" className="mt-4 font-medium text-blue-800 underline underline-offset-2">
+          <Link href="/eleve" className="mt-4 font-medium text-blue-700 underline underline-offset-2">
             {t.backHome}
           </Link>
         </div>
@@ -80,6 +80,7 @@ export default async function StudentQuizPage({ params }: { params: Promise<{ se
         sessionId={session.id}
         deadline={deadlineFor(sub!.started_at, session.duration_seconds, help.extraTimePct).toISOString()}
         readAloud={help.readAloud}
+        sectionName={sectionName}
         items={(items ?? []).map((i) => ({
           id: i.id,
           type: i.type,
@@ -93,10 +94,10 @@ export default async function StudentQuizPage({ params }: { params: Promise<{ se
 }
 
 /** Interface in the class language; question text may be in the quiz's own language. */
-function Shell({ lang, contentLang, children }: { lang: string; contentLang?: string; children: React.ReactNode }) {
+function Shell({ lang, contentLang, bar, children }: { lang: string; contentLang?: string; bar?: { title: string }; children: React.ReactNode }) {
   const l = contentLang ?? lang;
   return (
-    <StudentFrame lang={l} dir={isRtl(l) ? "rtl" : undefined}>
+    <StudentFrame lang={l} dir={isRtl(l) ? "rtl" : undefined} bar={bar}>
       {children}
     </StudentFrame>
   );
