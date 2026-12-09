@@ -29,7 +29,7 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 - Passed → nothing (spaced review in later quizzes). Not understood → mandatory ~15 min + re-check; flag teacher after 2 failed rounds. Fragile → no generated practice: if they share a mandatory group's error they get that set's round 1 as optional practice (`assignments.optional`, no re-check, no due date); otherwise spaced review only.
 - Absent students are never counted as failing.
 - Targeted spaced review is a per-quiz option (« Révision ciblée »): 1–3 extra questions on the class's frequent errors from its last 2 closed quizzes (`lib/review.ts` candidates, `lib/ai/review.ts` writer). Items are `is_spaced_review` with `review_of {session_id, error_key}`, added on top of today's items (the form suggests extra time), never counted in the level. They settle earlier errors as fixed / persistent in the student history (`classHistory`).
-- Brief for the next class (`lib/brief.ts`, Sonnet, aggregates + slide text, no names): written in `after()` at close (stage "quiz") and again once the exercises' due date has passed (stage "exercises"), claimed via `sessions.brief_claimed_at`. Students to see are computed by code (`lib/to-see.ts`).
+- Brief for the next class (`lib/brief.ts`, Sonnet, aggregates + slide text, no names): written in `after()` at close (stage "quiz") and again once the exercises' due date has passed (stage "exercises"), claimed via `sessions.brief_claimed_at` (a claim also fails when that stage, or a later one, is already written, so two page loads never write it twice). Students to see are computed by code (`lib/to-see.ts`).
 
 ## Engineering
 - Next.js (App Router, TypeScript) + Supabase (Postgres, auth, RLS, storage, realtime).
@@ -49,6 +49,11 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 - Students have RLS read access to their own rows only, and **no** access to `items`, `exercise_sets` or `rechecks` (answer keys). Serve that content from the server with `createAdminClient()` after stripping answers.
 - `createAdminClient()` (secret key) is server-only and bypasses RLS: use it only for student sign-in, serving stripped content, and the AI pipeline.
 - After every migration: run the Supabase security advisor and regenerate `src/lib/supabase/database.types.ts`.
+
+## Staging and tests (`docs/staging.md`)
+- Never test on production (`hsvkgjntrvxfjiywursp`). Claude tests on the local Supabase stack (`supabase start`, Docker) with `supabase/seed.sql` and `scripts/anthropic-mock.mjs` in place of the Anthropic API (no cost); Vercel previews use the hosted staging project `exit-ticket-staging` (`gjtcghevgnamrzonjese`): its URL, publishable key and secret key are set for Preview only in Vercel, production's for Production only; previews have no Anthropic key, so AI actions fail there.
+- A new migration goes to the local stack first, then staging, then production.
+- The seed refuses to run where any other staff account exists. Its teacher's password is random and never goes in a chat or a commit.
 
 ## Quiz preparation (`src/lib/ai/prepare.ts`)
 - Resumable steps, state in `sessions.generation.prep`, saved after each step: plan (objectives, error catalogue, one slot per item: focus + answer idea) → items written in parallel (2 per call, each writer sees the whole plan, review questions alongside) → checker in parallel (each call sees the whole quiz for independence) → refused items rewritten in parallel → re-check → finish (items, join code, `ready`).
