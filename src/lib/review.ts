@@ -20,7 +20,20 @@ export type ReviewCandidate = {
   count: number;
   /** The questions of that quiz that revealed it: what was asked, right answer, the wrong answer. */
   evidence: { prompt: string; correct: string; wrong: string }[];
+  /** Already re-tested by a review question of a later quiz: answers right / answers. */
+  retested: { right: number; total: number } | null;
 };
+
+/**
+ * Errors not re-tested yet first (most students first), then those a later
+ * quiz already re-tested. Without this the form pre-ticked, quiz after quiz,
+ * an error the class had already fixed (8A stress test: 15/18 right, asked again).
+ */
+export function orderCandidates<C extends { count: number; session_date: string; retested: { right: number; total: number } | null }>(list: C[]): C[] {
+  return [...list].sort(
+    (a, b) => Number(Boolean(a.retested)) - Number(Boolean(b.retested)) || b.count - a.count || b.session_date.localeCompare(a.session_date),
+  );
+}
 
 /** Quizzes looked back on for review. */
 const LOOKBACK = 2;
@@ -32,11 +45,26 @@ const LOOKBACK = 2;
 export async function reviewCandidates(db: Client, sectionId: string, limit = 8): Promise<ReviewCandidate[]> {
   const { data: sessions } = await db
     .from("sessions")
-    .select("id, created_at, errors, items(id, type, prompt, options, correct_option, rubric, misconceptions, objective_key, is_spaced_review, excluded), quiz_results(errors)")
+    .select("id, created_at, errors, items(id, type, prompt, options, correct_option, rubric, misconceptions, objective_key, is_spaced_review, excluded, review_of), quiz_results(errors)")
     .eq("section_id", sectionId)
     .eq("status", "closed")
     .order("created_at", { ascending: false })
     .limit(LOOKBACK);
+  // Review questions of these quizzes, and their answers: which earlier errors were already re-tested.
+  const reviewItems = (sessions ?? []).flatMap((s) => s.items.flatMap((i) => (reviewOf(i.review_of) ? [{ id: i.id, of: reviewOf(i.review_of)! }] : [])));
+  const { data: reviewAnswers } = reviewItems.length
+    ? await db.from("responses").select("item_id, score").in("item_id", reviewItems.map((i) => i.id))
+    : { data: [] as { item_id: string; score: number | null }[] };
+  const retested = new Map<string, { right: number; total: number }>();
+  for (const it of reviewItems) {
+    const k = `${it.of.session_id}|${it.of.error_key}`;
+    const r = retested.get(k) ?? { right: 0, total: 0 };
+    for (const a of (reviewAnswers ?? []).filter((x) => x.item_id === it.id)) {
+      r.total++;
+      if (Number(a.score) >= 1) r.right++;
+    }
+    retested.set(k, r);
+  }
   const out: ReviewCandidate[] = [];
   for (const s of sessions ?? []) {
     const items = s.items.filter((i) => !i.is_spaced_review && !i.excluded);
@@ -54,10 +82,19 @@ export async function reviewCandidates(db: Client, sectionId: string, limit = 8)
             .map(({ o }) => ({ prompt: i.prompt, correct: options[i.correct_option ?? 0] ?? "", wrong: o }));
         })
         .slice(0, 3);
-      out.push({ session_id: s.id, session_date: s.created_at, error_key: key, label: idx.label(key), short: idx.short(key), count, evidence });
+      out.push({
+        session_id: s.id,
+        session_date: s.created_at,
+        error_key: key,
+        label: idx.label(key),
+        short: idx.short(key),
+        count,
+        evidence,
+        retested: retested.get(`${s.id}|${key}`) ?? null,
+      });
     }
   }
-  return out.sort((a, b) => b.count - a.count || b.session_date.localeCompare(a.session_date)).slice(0, limit);
+  return orderCandidates(out).slice(0, limit);
 }
 
 export const reviewOf = (j: Json | null): ReviewOf | null => {

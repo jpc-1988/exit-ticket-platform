@@ -11,6 +11,7 @@ import type { Database, Json } from "@/lib/supabase/database.types";
 import { cacheable, generateObject, TruncatedError, type Usage } from "./client";
 import { estimateCostUsd } from "./cost";
 import { buildLessonContext, type LessonContext } from "./lesson-context";
+import { openQuestionToKeep } from "@/lib/quiz-keep";
 import { MODELS } from "./models";
 import {
   check,
@@ -78,7 +79,7 @@ type Slot = z.infer<typeof slotSchema> & {
   /** Successful rewrites after a refusal (two rounds at most). */
   rewrites: number;
   /** `form`: refused only because the key could be guessed from its form (rule 7), not for a fact or a key. */
-  verdict?: { ok: boolean; problem?: string; unverified?: boolean; form?: boolean };
+  verdict?: { ok: boolean; problem?: string; unverified?: boolean; form?: boolean; independence?: boolean };
   /** Taken from the bank (the earlier question's id); cleared if the checker made us rewrite it. */
   reused?: string;
 };
@@ -553,7 +554,12 @@ async function verify(r: Run): Promise<Outcome> {
             if (tries >= MAX_CHECK) prep.slots[v.index].verdict = { ok: false, problem: "Vérification automatique impossible.", unverified: true };
             continue;
           }
-          prep.slots[v.index].verdict = { ok: v.ok, problem: v.problem, ...(!v.ok && v.rule === 7 ? { form: true } : {}) };
+          prep.slots[v.index].verdict = {
+            ok: v.ok,
+            problem: v.problem,
+            ...(!v.ok && v.rule === 7 ? { form: true } : {}),
+            ...(!v.ok && v.rule === 6 ? { independence: true } : {}),
+          };
         }
       } catch (e) {
         note(prep, `vérification questions ${only.map((i) => i + 1).join(", ")} (essai ${tries})`, e);
@@ -611,7 +617,11 @@ async function finish(r: Run): Promise<Outcome> {
     // than a missing question, an objective left untested or no open question.
     const passCount = prep.slots.filter((s) => s.verdict?.ok).length;
     const minItems = Math.min(4, prep.slots.length);
-    const kept = prep.slots.filter((s) => s.verdict?.ok || s.verdict?.form || passCount < minItems);
+    const firstPass = prep.slots.filter((s) => s.verdict?.ok || s.verdict?.form || passCount < minItems);
+    // Rule 6 fails the later of two items, and open questions come last: in the 8A stress test it
+    // dropped a quiz's only open question. The class keeps it, flagged, when independence is the only complaint.
+    const rescued = openQuestionToKeep(prep.slots, firstPass);
+    const kept = prep.slots.filter((s) => firstPass.includes(s) || s === rescued);
     const dropped = prep.slots.length - kept.length;
     const droppedDetail = prep.slots
       .filter((s) => !kept.includes(s))

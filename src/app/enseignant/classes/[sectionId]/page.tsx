@@ -164,6 +164,7 @@ export default async function SectionPage({
     short: c.short,
     label: c.label,
     count: c.count,
+    retested: c.retested,
     date: new Date(c.session_date).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "America/New_York" }),
   }));
 

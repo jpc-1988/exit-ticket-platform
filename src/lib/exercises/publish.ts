@@ -110,9 +110,10 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
         if (insErr) throw new Error(insErr.message);
         existing.set(key(entry), set.id);
         if (reviewFirst) held.add(set.id);
-        // Still faulty after the targeted corrections: published (no review step), but the teacher is told.
+        // Still faulty after the targeted corrections: published (no review step). The teacher is told
+        // only when it could teach something wrong; form leftovers stay on the Quality page.
         const teacherId = session.section?.course?.teacher_id;
-        if (!res.checkerPassed && teacherId) {
+        if (res.flagTeacher && teacherId) {
           await admin.from("flags").insert({
             teacher_id: teacherId,
             kind: "bad_exercise",

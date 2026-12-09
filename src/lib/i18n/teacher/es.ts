@@ -454,6 +454,7 @@ export const es: TeacherDict = {
       "Preguntas nuevas que comprueban si los errores frecuentes de los últimos quiz están corregidos. Se añaden a las preguntas del día y no cuentan en el nivel del alumno.",
     reviewAdd: "Añadir preguntas de repaso",
     reviewOptionMeta: (n: number, date: string) => `${plural(n, "alumno", "alumnos")}, quiz del ${date}`,
+    reviewRetested: (right: number, total: number) => `ya repasado: ${right}/${total} correctas`,
     reviewOnePerError: "Una pregunta por error marcado: desmarque uno para elegir otro.",
     reviewTickOne: "Marque al menos un error.",
     reviewNeedsTime: (n: number, need: number, minutes: number) =>

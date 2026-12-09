@@ -455,6 +455,7 @@ export const fr = {
       "Des questions nouvelles qui vérifient si les erreurs fréquentes des derniers quiz sont corrigées. Elles s'ajoutent aux questions du jour et ne comptent pas dans le niveau de l'élève.",
     reviewAdd: "Ajouter des questions de révision",
     reviewOptionMeta: (n: number, date: string) => `${n} élève${n > 1 ? "s" : ""}, quiz du ${date}`,
+    reviewRetested: (right: number, total: number) => `déjà revue : ${right}/${total} justes`,
     reviewOnePerError: "Une question par erreur cochée : décochez-en une pour en choisir une autre.",
     reviewTickOne: "Cochez au moins une erreur.",
     reviewNeedsTime: (n: number, need: number, minutes: number) =>
