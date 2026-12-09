@@ -5,6 +5,7 @@ import { teacherDict } from "@/lib/i18n/teacher";
 import { classHistory } from "@/lib/review";
 import { auditItems, type ItemAudit } from "@/lib/item-audit";
 import type { Database } from "@/lib/supabase/database.types";
+import { addArchivedPractice, setSignal, type ArchivedPractice, type ArchivedSet } from "@/lib/impact-core";
 
 export { auditItems, type ItemAudit, type ItemFlag } from "@/lib/item-audit";
 
@@ -22,7 +23,8 @@ type Archive = {
   avg_pct: number | null;
   tiers: Partial<Record<"passed" | "fragile" | "not_understood", number>>;
   items?: Record<string, { answered: number; score_sum: number }>;
-  practice?: { mandatory_assigned: number; mandatory_completed: number; recheck1_passed: number; recheck2_passed: number; failed_twice: number };
+  practice?: ArchivedPractice;
+  sets?: Record<string, ArchivedSet>;
 };
 
 export type Rate = { n: number; of: number };
@@ -106,18 +108,7 @@ export async function impactReport(db: Client, sectionIds: string[], nowMs: numb
   for (const s of closed) {
     const a = s.archive_stats as Archive | null;
     if (a?.practice) {
-      const p = a.practice;
-      practice.sent += p.mandatory_assigned;
-      practice.r1.n += p.recheck1_passed;
-      practice.r2.n += p.recheck2_passed;
-      practice.failedTwice += p.failed_twice;
-      // Archived counts keep passes, not attempts: tried = passed at round 1 + went on to round 2.
-      practice.r1.of += p.recheck1_passed + p.recheck2_passed + p.failed_twice;
-      practice.r2.of += p.recheck2_passed + p.failed_twice;
-      practice.passedAfterPractice.n += p.recheck1_passed + p.recheck2_passed;
-      practice.passedAfterPractice.of += p.recheck1_passed + p.recheck2_passed + p.failed_twice;
-      mandatoryDone.n += p.mandatory_completed;
-      mandatoryDone.of += p.mandatory_assigned;
+      addArchivedPractice(a.practice, practice, mandatoryDone, onTime);
       continue;
     }
     for (const set of s.exercise_sets.filter((x) => x.mandatory)) {
@@ -258,7 +249,9 @@ export async function qualityAudit(db: Client, sectionIds: string[], lang: strin
     s.exercise_sets.map((x) => {
       const assigned = x.assignments.filter((a) => (x.mandatory ? !a.optional : true));
       const r1 = assigned.flatMap((a) => a.rechecks.filter((r) => r.round === 1 && r.passed !== null));
-      const passed = r1.filter((r) => r.passed).length;
+      // Once the year is closed the assignments are gone; read the archived counts.
+      const kept = (s.archive_stats as Archive | null)?.sets?.[x.id];
+      const rate = kept ? { n: kept.r1_passed, of: kept.r1_attempted } : { n: r1.filter((r) => r.passed).length, of: r1.length };
       const content = x.content as { rounds?: { title?: string }[] } | null;
       return {
         set_id: x.id,
@@ -267,9 +260,9 @@ export async function qualityAudit(db: Client, sectionIds: string[], lang: strin
         mandatory: x.mandatory,
         flagged: x.checker_passed === false,
         note: x.checker_note,
-        students: assigned.length,
-        r1: { n: passed, of: r1.length },
-        signal: r1.length >= 4 && passed === r1.length ? "too_easy" : r1.length >= 3 && passed === 0 ? "too_hard" : null,
+        students: kept ? kept.students : assigned.length,
+        r1: rate,
+        signal: setSignal(rate),
       };
     }),
   );
