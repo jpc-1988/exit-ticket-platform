@@ -436,13 +436,6 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
             )}
           </section>
 
-          <Link
-            href={`/enseignant/cours/${section.course.id}/bilan?classe=${section.id}`}
-            className="rounded-2xl bg-white p-5 font-semibold text-blue-800 hover:bg-blue-50"
-          >
-            {t.klass.reportLink}
-          </Link>
-
           {specialists.length > 0 && (
             <section className="rounded-2xl bg-white p-5">
               <h2 className="text-lg font-semibold">{t.klass.specialist}</h2>
@@ -468,7 +461,15 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
             </section>
           )}
 
-          <details className="rounded-2xl bg-white p-5" open={students.length === 0}>
+          {/* One panel for the class's tools, not a stack of separate cards. */}
+          <section className="divide-y divide-neutral-200 rounded-2xl bg-white px-5">
+            <Link
+              href={`/enseignant/cours/${section.course.id}/bilan?classe=${section.id}`}
+              className="block py-4 font-semibold text-blue-800 hover:text-blue-950 hover:underline underline-offset-2"
+            >
+              {t.klass.reportLink}
+            </Link>
+            <details className="py-4" open={students.length === 0}>
             <summary className="cursor-pointer font-semibold">{t.klass.codesAndList}</summary>
             {students.length > 0 && (
               <table className="mt-3 w-full text-sm">
@@ -511,7 +512,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
             </div>
           </details>
 
-          <details className="rounded-2xl bg-white p-5" open={!section.sessions.length}>
+            <details className="py-4" open={!section.sessions.length}>
             <summary className="cursor-pointer font-semibold">{t.klass.settings}</summary>
             <p className="mt-1 text-sm text-neutral-600">{t.klass.settingsHint}</p>
             <div className="mt-4">
@@ -537,7 +538,9 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
             description={t.klass.deleteClassWhat}
             action={deleteSection.bind(null, section.id, section.course.id)}
             lang={lang}
+            bare
           />
+          </section>
         </aside>
       </div>
     </div>
