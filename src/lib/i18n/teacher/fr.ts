@@ -656,6 +656,8 @@ export const fr = {
     title: (unit: string, from: number, to: number) => `Quiz : ${unit}, diapos ${from} à ${to}`,
     note: "Note :",
     failed: (error: string) => `La génération a échoué : ${error}`,
+    unseenSlides: (n: number[]) =>
+      `${n.length > 1 ? `Diapositives ${n.join(", ")}` : `Diapositive ${n[0]}`} : ni texte ni image lisible par l'IA (diaporama importé en PowerPoint). Aucune question n'en parle. Importez le diaporama en PDF ou depuis Google Slides pour que l'IA voie les images.`,
     dropped: (kept: number, planned: number) => `${kept} questions sur les ${planned} prévues : les autres n'ont pas passé la vérification et ont été retirées.`,
     reviewKept: (kept: number, requested: number) =>
       `Révision ciblée : ${kept}/${requested} question${requested > 1 ? "s" : ""} retenue${kept > 1 ? "s" : ""} par le vérificateur, même après réécriture.`,
@@ -731,6 +733,8 @@ export const fr = {
     checkGradesHint: "Confirmez ou changez chaque note (0, ½ ou 1). Ce que vous vérifiez alimente l'accord IA / enseignant de la page Qualité.",
     aiGave: (g: string) => `IA : ${g}`,
     checkedByYou: "vérifiée",
+    notGradedByAi: "à noter",
+    ungradedAnswers: (n: number) => `${n} réponse${n > 1 ? "s" : ""} que l'IA n'a pas notée${n > 1 ? "s" : ""} : notez-${n > 1 ? "les" : "la"} ici, puis « Recalculer les niveaux ». En attendant, elle${n > 1 ? "s" : ""} compte${n > 1 ? "nt" : ""} 0.`,
     gradesChanged: (n: number) => `${plural(n, "note vérifiée", "notes vérifiées")} depuis le dernier calcul : recalculez pour mettre à jour les niveaux et l'entraînement.`,
     classResults: "Résultats de la classe",
     classLine: (answered: number, absent: number, notJoined: string[], avg: number | null) =>

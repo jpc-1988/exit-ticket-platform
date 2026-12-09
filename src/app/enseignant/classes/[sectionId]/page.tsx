@@ -12,6 +12,7 @@ import { ErrorGrid } from "@/components/error-grid";
 import { buildErrorGrid } from "@/lib/error-grid";
 import { errorIndex } from "@/lib/errors";
 import { briefDue, writeBrief, type Brief } from "@/lib/brief";
+import { runPractice } from "@/lib/exercises/publish";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { studentsToSee } from "@/lib/to-see";
 import { currentFeedback } from "@/lib/feedback";
@@ -135,7 +136,7 @@ export default async function SectionPage({
   // Brief of the latest closed quiz, for the next class with this group.
   const { data: lastClosed } = await supabase
     .from("sessions")
-    .select("id, status, created_at, due_at, brief, brief_stage, brief_claimed_at, archive_stats, errors, slide_from, slide_to, unit:units(title)")
+    .select("id, status, created_at, due_at, brief, brief_stage, brief_claimed_at, archive_stats, errors, slide_from, slide_to, exercises_status, unit:units(title)")
     .eq("section_id", section.id)
     .eq("status", "closed")
     .order("created_at", { ascending: false })
@@ -143,6 +144,11 @@ export default async function SectionPage({
     .maybeSingle();
   const briefWanted = lastClosed ? briefDue(lastClosed, nowMs) : null;
   if (lastClosed && briefWanted) after(() => writeBrief(createAdminClient(), lastClosed.id, briefWanted, { teacherLanguage: lang }).catch((e) => console.error(e)));
+  // Practice the run at close did not finish (function stopped, more sets than one run writes):
+  // resumed here, on the page the teacher opens most. A run already under way keeps it (claim).
+  if (lastClosed && !lastClosed.archive_stats && (lastClosed.exercises_status === "pending" || lastClosed.exercises_status === "generating")) {
+    after(() => runPractice(createAdminClient(), lastClosed.id).catch((e) => console.error("[practice]", e)));
+  }
   // On this page the students to see are in « À suivre » just below; only review results are added here.
   const lastToSee = lastClosed ? (await studentsToSee(supabase, lastClosed.id, nowMs, lang)).filter((s) => s.afterReview) : [];
   const { data: lastFeedback } = lastClosed

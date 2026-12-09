@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import type { Brief } from "@/lib/brief";
 import { errorIndex } from "@/lib/errors";
 import { canRemoveFromScore, normaliseFeedback } from "@/lib/feedback";
 import { itemSnapshot } from "@/lib/feedback-log";
+import { runPractice } from "@/lib/exercises/publish";
 import { finalizeSession } from "@/lib/scoring";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireTeacher } from "@/lib/teacher";
@@ -119,6 +121,7 @@ export async function setRemovedFromScore(sessionId: string, itemId: string, rem
     await finalizeSession(createAdminClient(), sessionId);
     // Levels may have changed: practice is brought back in line and the brief rewritten.
     await supabase.from("sessions").update({ error: null, exercises_status: "pending", exercises_error: null, brief_stage: null }).eq("id", sessionId);
+    after(() => runPractice(createAdminClient(), sessionId).catch((e) => console.error("[practice]", e)));
   } catch (e) {
     console.error(e);
     return { ok: false, error: e instanceof Error ? e.message : t.session.gradingFailedShort };

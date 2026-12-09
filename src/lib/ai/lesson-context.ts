@@ -19,6 +19,8 @@ export type LessonContext = {
   blocks: Anthropic.Messages.ContentBlockParam[];
   hasPdf: boolean;
   slideCount: number;
+  /** Covered slides with no text and no page image (deck uploaded as PowerPoint): the AI cannot see them. */
+  unseenSlides: number[];
 };
 
 /**
@@ -99,6 +101,7 @@ export async function buildLessonContext(
 
   // ---- Text brief
   const lines: string[] = [];
+  const unseenSlides: number[] = [];
   lines.push(`# Cours : ${unit.course.name}${unit.course.grade_level ? ` (grade ${unit.course.grade_level})` : ""}`);
   lines.push(`# Unité : ${unit.title}`);
   lines.push(`# Diapositives couvertes aujourd'hui : ${from} à ${to}`);
@@ -108,7 +111,14 @@ export async function buildLessonContext(
   for (const s of covered) {
     lines.push(`\n### Diapositive ${s.number}`);
     const text = meaningfulText(s.text);
-    lines.push(text ? text : "(pas de texte : voir l'image)");
+    if (text) lines.push(text);
+    else if (chunks.length) lines.push("(pas de texte : voir l'image)");
+    else {
+      // PowerPoint decks are parsed in the browser: no page image is sent. Without this line the
+      // model would be told to look at an image it does not have.
+      unseenSlides.push(s.number);
+      lines.push("(pas de texte, et l'image de cette diapositive n'est pas transmise : ne pose AUCUNE question sur son contenu)");
+    }
     if (s.notes) lines.push(`Notes de l'enseignant : ${s.notes}`);
     if (s.video_urls.length) {
       const named = s.video_urls.map((u) => titles[u]).filter(Boolean);
@@ -152,5 +162,6 @@ export async function buildLessonContext(
     blocks,
     hasPdf: chunks.length > 0,
     slideCount: covered.length,
+    unseenSlides,
   };
 }

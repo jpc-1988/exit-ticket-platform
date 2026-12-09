@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gradingCheck, isGrade, teacherGrade } from "@/lib/grading-check";
+import { gradingCheck, isGrade, matchGrades, teacherGrade } from "@/lib/grading-check";
 
 describe("gradingCheck", () => {
   it("counts checked answers and the direction of disagreements", () => {
@@ -46,5 +46,39 @@ describe("isGrade", () => {
     expect([0, 0.5, 1].every(isGrade)).toBe(true);
     expect(isGrade(0.7)).toBe(false);
     expect(isGrade("1")).toBe(false);
+  });
+});
+
+describe("matchGrades", () => {
+  it("maps numbered grades back to positions", () => {
+    const r = matchGrades(3, [
+      { id: "2", grade: "b" },
+      { id: "1", grade: "a" },
+      { id: "3", grade: "c" },
+    ]);
+    expect([...r.byIndex.entries()].sort()).toEqual([[0, "a"], [1, "b"], [2, "c"]]);
+    expect(r.missing).toEqual([]);
+  });
+
+  it("reports the numbers the grader skipped", () => {
+    const r = matchGrades(4, [{ id: "1", grade: 1 }, { id: "4", grade: 0 }]);
+    expect(r.missing).toEqual([1, 2]);
+  });
+
+  it("ignores unknown numbers, ids that are not numbers and duplicates", () => {
+    const r = matchGrades(2, [
+      { id: "1", grade: "first" },
+      { id: "1", grade: "again" },
+      { id: "7", grade: "x" },
+      { id: "3f2a-uuid", grade: "y" },
+      { id: " 2 ", grade: "second" },
+    ]);
+    expect(r.byIndex.get(0)).toBe("first");
+    expect(r.byIndex.get(1)).toBe("second");
+    expect(r.missing).toEqual([]);
+  });
+
+  it("everything missing when nothing came back", () => {
+    expect(matchGrades(3, []).missing).toEqual([0, 1, 2]);
   });
 });

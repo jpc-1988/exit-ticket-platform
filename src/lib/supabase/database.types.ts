@@ -982,6 +982,7 @@ export type Database = {
           objectives: NonNullable<Json>
           opened_at: string | null
           prep_claimed_at: string | null
+          exercises_claimed_at: string | null
           section_id: string
           settings: NonNullable<Json>
           slide_from: number
@@ -1011,6 +1012,7 @@ export type Database = {
           objectives?: NonNullable<Json>
           opened_at?: string | null
           prep_claimed_at?: string | null
+          exercises_claimed_at?: string | null
           section_id: string
           settings?: NonNullable<Json>
           slide_from: number
@@ -1039,6 +1041,7 @@ export type Database = {
           objectives?: NonNullable<Json>
           opened_at?: string | null
           prep_claimed_at?: string | null
+          exercises_claimed_at?: string | null
           section_id?: string
           settings?: NonNullable<Json>
           slide_from?: number

@@ -63,7 +63,7 @@ export function ExercisesPanel({
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const started = useRef(false);
+  const runningRef = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const heldSets = sets.filter((s) => s.held);
 
@@ -79,15 +79,25 @@ export function ExercisesPanel({
   }
 
   async function publish() {
+    if (runningRef.current) return;
+    runningRef.current = true;
     setRunning(true);
     setFailure(null);
     let total = 0;
-    for (let guard = 0; guard < 10; guard++) {
+    // Batches written by this page (10 at most), and waits while the run started at close holds it (~5 min).
+    for (let guard = 0, waits = 0; guard < 10 && waits < 60; ) {
       const res = await publishExercises(sessionId).catch(() => ({ ok: false as const, error: all.common.connectionLost }));
       if (!res.ok) {
         setFailure(res.error);
         break;
       }
+      if (res.busy) {
+        waits++;
+        await new Promise((r) => setTimeout(r, 5000));
+        router.refresh();
+        continue;
+      }
+      guard++;
       total += res.generated;
       setMessage(res.remaining ? t.progress(total, res.remaining) : null);
       router.refresh();
@@ -97,17 +107,15 @@ export function ExercisesPanel({
         break;
       }
     }
+    runningRef.current = false;
     setRunning(false);
     router.refresh();
   }
 
   useEffect(() => {
+    // Also after a change of level or « Retirer du score », which set the status back to pending.
     if (status === "pending" || status === "generating") {
-      const t = setTimeout(() => {
-        if (started.current) return;
-        started.current = true;
-        void publish();
-      }, 0);
+      const t = setTimeout(() => void publish(), 0);
       return () => clearTimeout(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

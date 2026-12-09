@@ -61,3 +61,21 @@ export function teacherGrade(
     current.graded_by === "model" ? Number(current.score ?? 0) : current.model_score === null ? null : Number(current.model_score);
   return { score: grade, graded_by: "teacher", model_score: modelScore, error_key: grade === 1 ? null : current.error_key };
 }
+
+/**
+ * Short answers go to the grader numbered 1…n (never student ids: shorter, and
+ * nothing that identifies a student). Splits what came back into the grades
+ * per position and the numbers still missing; a grade for an unknown number,
+ * or a second grade for the same number, is ignored.
+ */
+export function matchGrades<G>(count: number, grades: { id: string; grade: G }[]): { byIndex: Map<number, G>; missing: number[] } {
+  const byIndex = new Map<number, G>();
+  for (const g of grades) {
+    const n = Number(g.id.trim());
+    if (!Number.isInteger(n) || n < 1 || n > count || byIndex.has(n - 1)) continue;
+    byIndex.set(n - 1, g.grade);
+  }
+  const missing: number[] = [];
+  for (let i = 0; i < count; i++) if (!byIndex.has(i)) missing.push(i);
+  return { byIndex, missing };
+}

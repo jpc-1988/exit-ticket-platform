@@ -678,6 +678,7 @@ async function finish(r: Run): Promise<Outcome> {
     const generation = {
       ms: Date.now() - Date.parse(prep.started_at),
       has_pdf: r.ctx.hasPdf,
+      unseen_slides: r.ctx.unseenSlides.length ? r.ctx.unseenSlides : undefined,
       dropped_items: dropped,
       rewritten_items: kept.filter((s) => s.rewrites > 0).length,
       dropped_detail: droppedDetail.length ? droppedDetail : undefined,

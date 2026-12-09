@@ -36,6 +36,7 @@ type Generation = {
   ms?: number;
   cost_usd?: number;
   has_pdf?: boolean;
+  unseen_slides?: number[];
   edits_cost_usd?: number;
   exercises_cost_usd?: number;
   finalize?: { cost_usd?: number; at?: string };
@@ -234,6 +235,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
           {t.session.dropped(items.filter((i) => !i.review_of).length, gen.planned_items)}
         </Notice>
       )}
+      {gen.unseen_slides?.length ? <Notice tone="info">{t.session.unseenSlides(gen.unseen_slides)}</Notice> : null}
       {gen.review && gen.review.kept < gen.review.requested && (
         <Notice tone="info">
           {t.session.reviewKept(gen.review.kept, gen.review.requested)}

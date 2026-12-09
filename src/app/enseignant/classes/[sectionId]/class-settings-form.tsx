@@ -18,9 +18,10 @@ export type ClassSettings = {
   reviewPractice?: boolean;
 };
 
-/** Rough time a grade 6–8 student needs: MCQ ≈ 30 s, short answer ≈ 90 s. */
+/** Rough time a grade 6–8 student needs: MCQ ≈ 40 s, short answer ≈ 90 s. */
 export function estimatedMinutes(items: number, short: number) {
-  return ((items - short) * 30 + short * 90) / 60;
+  // 40 s per multiple-choice question (reading a 50–70-word question at grade 6 pace, then choosing), 90 s per open one.
+  return ((items - short) * 40 + short * 90) / 60;
 }
 
 export const DIFFICULTIES = ["accessible", "standard", "exigeant"] as const;
