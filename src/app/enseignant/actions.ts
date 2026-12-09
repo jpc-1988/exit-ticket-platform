@@ -111,6 +111,7 @@ const classSettingsSchema = z
     quizItems: z.coerce.number().int().min(3).max(20),
     shortItems: z.coerce.number().int().min(0).max(5),
     difficulty: z.enum(["accessible", "standard", "exigeant"]),
+    reviewPractice: z.literal("on").optional(),
   })
   .refine((v) => v.fragileThreshold < v.passedThreshold, { message: "thresholds" })
   .refine((v) => v.shortItems <= v.quizItems, { message: "shortItems" });
@@ -140,6 +141,7 @@ export async function updateClassSettings(
       quiz_items: parsed.data.quizItems,
       short_items: parsed.data.shortItems,
       difficulty: parsed.data.difficulty,
+      review_practice: parsed.data.reviewPractice === "on",
     })
     .eq("id", sectionId);
   if (error) return { error: error.message };

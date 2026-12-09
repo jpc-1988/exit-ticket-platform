@@ -48,6 +48,7 @@ export async function supportOverview(db: Client, sectionIds: string[], nowMs: n
       .eq("optional", false)
       .neq("status", "completed")
       .lt("due_at", new Date(nowMs).toISOString())
+      .lte("release_at", new Date(nowMs).toISOString())
       .in("student_id", ids),
     db.from("support_notes").select("student_id, kind, body, created_at").in("student_id", ids).order("created_at", { ascending: false }),
     db.from("support_status").select("student_id, status, updated_at").in("student_id", ids),
