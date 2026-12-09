@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { Breadcrumb, Button, buttonClass, DangerZone, KeyValues, Section, Tag, type TagTone } from "@/components/ui";
 import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
-import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag, setSectionShare, unblockStudentLogin } from "../../actions";
+import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag, resolveFlags, setSectionShare, unblockStudentLogin } from "../../actions";
+import { groupByStudent } from "@/lib/follow-up-rows";
 import { ClassSettingsForm } from "./class-settings-form";
 import { after } from "next/server";
 import { BriefCard } from "@/components/brief-card";
@@ -97,12 +98,21 @@ export default async function SectionPage({
   };
   const quizDate = (iso: string) => new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "America/New_York" });
   const nowMs = nowTime();
-  const toSee = (flags ?? []).map((f) => ({
-    id: f.id,
-    name: studentName(f.student_id),
-    href: f.session_id ? `/enseignant/sessions/${f.session_id}/eleves/${f.student_id}` : null,
-    persistent: (f.details as { persistent?: string } | null)?.persistent ?? null,
-  }));
+  const quizLabel = (sessionId: string | null) => {
+    const q = section.sessions.find((x) => x.id === sessionId);
+    return q ? t.klass.quizOfRange(quizDate(q.created_at), q.slide_from, q.slide_to) : null;
+  };
+  // One row per student (newest quiz first), each quiz on its own line.
+  const toSee = groupByStudent(
+    (flags ?? []).map((f) => ({
+      id: f.id,
+      studentId: f.student_id,
+      name: studentName(f.student_id),
+      quiz: quizLabel(f.session_id),
+      href: f.session_id ? `/enseignant/sessions/${f.session_id}/eleves/${f.student_id}` : null,
+      persistent: (f.details as { persistent?: string } | null)?.persistent ?? null,
+    })),
+  );
   const pending = (pendingWork ?? [])
     .map((a) => ({
       id: a.id,
@@ -119,8 +129,8 @@ export default async function SectionPage({
     }))
     .sort((x, y) => Number(y.late) - Number(x.late) || x.name.localeCompare(y.name, locale));
   // A failed first re-check shows at once, before the next lesson, not only after round 2.
-  const failedOnce = pending.filter((a) => a.failedOnce);
-  const notDone = pending.filter((a) => !a.failedOnce);
+  const failedOnce = groupByStudent(pending.filter((a) => a.failedOnce));
+  const notDone = groupByStudent(pending.filter((a) => !a.failedOnce));
 
   // Brief of the latest closed quiz, for the next class with this group.
   const { data: lastClosed } = await supabase
@@ -314,15 +324,23 @@ export default async function SectionPage({
               aside={<span className={`font-bold ${toSee.length > 0 ? "text-red-700" : "text-ink"}`}>{t.common.students(followUpStudents)}</span>}
             >
               <FollowTable t={t}>
-                {toSee.map((f) => (
+                {toSee.map((g) => (
                   <FollowRow
-                    key={f.id}
+                    key={g.rows[0].id}
                     alert
-                    who={f.href ? <Link href={f.href} className={link}>{f.name}</Link> : f.name}
+                    who={g.rows[0].href ? <Link href={g.rows[0].href} className={link}>{g.rows[0].name}</Link> : g.rows[0].name}
                     reason={t.klass.twoFailed}
-                    detail={f.persistent ? t.klass.persistentIdea(f.persistent) : t.klass.summaryPending}
+                    detail={
+                      <Lines
+                        items={g.rows.map((f) => ({
+                          key: f.id,
+                          quiz: g.rows.length > 1 && f.quiz ? (f.href ? <Link href={f.href} className={link}>{f.quiz}</Link> : f.quiz) : null,
+                          text: f.persistent ? t.klass.persistentIdea(f.persistent) : t.klass.summaryPending,
+                        }))}
+                      />
+                    }
                     end={
-                      <form action={resolveFlag.bind(null, f.id, section.id)}>
+                      <form action={resolveFlags.bind(null, g.rows.map((f) => f.id), section.id)}>
                         <Button type="submit" variant="secondary" className="px-3 py-1 text-sm">
                           {t.klass.seenWithStudent}
                         </Button>
@@ -330,17 +348,17 @@ export default async function SectionPage({
                     }
                   />
                 ))}
-                {failedOnce.map((a) => (
+                {failedOnce.map((g) => (
                   <FollowRow
-                    key={a.id}
-                    who={a.href ? <Link href={a.href} className={link}>{a.name}</Link> : a.name}
+                    key={g.rows[0].id}
+                    who={g.rows[0].href ? <Link href={g.rows[0].href} className={link}>{g.rows[0].name}</Link> : g.rows[0].name}
                     reason={t.klass.failedOnce}
-                    detail={t.klass.failedOnceLine(a.quiz, a.late ? null : a.dueLabel)}
-                    end={a.late ? <Tag tone="amber">{t.status.late}</Tag> : undefined}
+                    detail={<Lines items={g.rows.map((a) => ({ key: a.id, quiz: null, text: t.klass.failedOnceLine(a.quiz, a.late ? null : a.dueLabel) }))} />}
+                    end={g.rows.some((a) => a.late) ? <Tag tone="amber">{t.status.late}</Tag> : undefined}
                   />
                 ))}
-                {notDone.slice(0, NOT_DONE_SHOWN).map((a) => (
-                  <NotDoneRow key={a.id} a={a} t={t} link={link} />
+                {notDone.slice(0, NOT_DONE_SHOWN).map((g) => (
+                  <NotDoneRow key={g.rows[0].id} rows={g.rows} t={t} link={link} />
                 ))}
                 {(badItems ?? []).map((f) => (
                   <FollowRow
@@ -376,8 +394,8 @@ export default async function SectionPage({
                     <span className="hidden group-open/more:inline">{t.klass.hide}</span>
                   </summary>
                   <FollowTable t={t} head={false}>
-                    {notDone.slice(NOT_DONE_SHOWN).map((a) => (
-                      <NotDoneRow key={a.id} a={a} t={t} link={link} />
+                    {notDone.slice(NOT_DONE_SHOWN).map((g) => (
+                      <NotDoneRow key={g.rows[0].id} rows={g.rows} t={t} link={link} />
                     ))}
                   </FollowTable>
                 </details>
@@ -606,14 +624,38 @@ function FollowRow({ who, reason, detail, end, alert = false }: { who: React.Rea
   );
 }
 
-function NotDoneRow({ a, t, link }: { a: { id: string; name: string; href: string | null; started: boolean; late: boolean; dueLabel: string | null; quiz: string | null }; t: TeacherDict; link: string }) {
+function NotDoneRow({
+  rows,
+  t,
+  link,
+}: {
+  rows: { id: string; name: string; href: string | null; started: boolean; late: boolean; dueLabel: string | null; quiz: string | null }[];
+  t: TeacherDict;
+  link: string;
+}) {
+  const a = rows[0];
   return (
     <FollowRow
       who={a.href ? <Link href={a.href} className={link}>{a.name}</Link> : a.name}
       reason={t.klass.notDone}
-      detail={t.klass.notDoneLine(a.started, a.quiz, a.late ? null : a.dueLabel)}
-      end={a.late ? <Tag tone="amber">{t.status.late}</Tag> : undefined}
+      detail={<Lines items={rows.map((r) => ({ key: r.id, quiz: null, text: t.klass.notDoneLine(r.started, r.quiz, r.late ? null : r.dueLabel) }))} />}
+      end={rows.some((r) => r.late) ? <Tag tone="amber">{t.status.late}</Tag> : undefined}
     />
+  );
+}
+
+/** One line per quiz inside a student's row; a single line stays plain text. */
+function Lines({ items }: { items: { key: string; quiz: React.ReactNode; text: string }[] }) {
+  if (items.length === 1 && !items[0].quiz) return <>{items[0].text}</>;
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {items.map((i) => (
+        <li key={i.key}>
+          {i.quiz && <span className="mr-1">{i.quiz}{"\u00a0:"}</span>}
+          {i.text}
+        </li>
+      ))}
+    </ul>
   );
 }
 
