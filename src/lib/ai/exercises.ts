@@ -8,7 +8,7 @@ import { recheckCopies } from "@/lib/exercises/overlap";
 import { cacheable, generateObject, TruncatedError, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
-import { flagsTeacher, type Verdict } from "@/lib/exercises/verdict";
+import { flagsTeacher, withCopies, type Verdict } from "@/lib/exercises/verdict";
 
 // ---------------------------------------------------------------- content schema
 
@@ -71,6 +71,8 @@ Pedagogical brief — every exercise must:
 
 Step types: "explain" (a short text to read: worked example or key idea), "mcq" (4 options, one correct, per-option feedback), "short" (1–2 sentence answer, compared with a model answer), "order" (put 3–6 events or steps in order; give them in the correct order). Start with the intro, then 3–6 steps that go from guided to independent.
 
+Use "order" only when the lesson material itself gives the sequence (a chronology, the stages of a process it describes), with every element taken from the material. Never a ranking or a sequence you invent: if the material gives none, use another step type.
+
 MCQ options (steps and re-checks) are similar in length and detail: the right answer is never the longest or most precise one.
 
 Length: intro 80–150 words; each step's text under 80 words; each feedback and explanation one or two sentences.
@@ -83,7 +85,7 @@ Re-check (mandatory practice only): ${RECHECK_SIZE} NEW multiple-choice question
 type Objective = { key: string; label: string };
 type TargetError = { label: string; objective?: string };
 
-function request(entry: PlanEntry, objectives: Objective[], errors: TargetError[], missed: MissedItem[]) {
+function request(entry: PlanEntry, objectives: Objective[], errors: TargetError[], missed: MissedItem[], quizPrompts: string[] = []) {
   const mandatory = entry.tier === "not_understood";
   const shared = entry.group_key !== MIXED && errors.length > 0;
   const objectiveLabel = (key?: string) => objectives.find((o) => o.key === key)?.label;
@@ -100,7 +102,7 @@ ${who}
 
 Quiz questions this group got wrong (what was asked, the right answer, the group's most common wrong answer):
 ${missed.length ? missed.map((m, i) => `${i + 1}. ${m.prompt}\n   Right answer: ${m.correct}${m.frequentWrong ? `\n   Most common wrong answer: ${m.frequentWrong}` : ""}`).join("\n") : "(none specific)"}
-
+${mandatory && quizPrompts.length ? `\n${quizList(quizPrompts)}\n` : ""}
 Write ${
     mandatory
       ? `TWO rounds:
@@ -108,6 +110,12 @@ Write ${
 - round 2 (for students who fail the round-1 re-check): about 8 minutes, yet another angle, more guided, 3–4 steps, then "recheck" with exactly ${RECHECK_SIZE} different MCQ.`
       : `ONE round of about ${MINUTES.fragile} minutes, 3–4 steps, no recheck.`
   }`;
+}
+
+/** The quiz as the writer and the corrector see it: questions a re-check must stay away from. */
+function quizList(prompts: string[]) {
+  return `Today's quiz questions. A re-check question must be a new question: never one of these reworded, and never the same situation with a detail changed (same idea, new situation or angle):
+${prompts.map((p, i) => `Q${i + 1}. ${p}`).join("\n")}`;
 }
 
 const verdictSchema = z.object({
@@ -118,9 +126,8 @@ const verdictSchema = z.object({
     .describe("If not ok: each problem in the teacher's language (the teacher reads it): round and step, what is wrong, what would be right."),
   serious: z
     .boolean()
-    .optional()
     .describe(
-      "If not ok: true when at least one problem could teach something wrong (a wrong or arguable answer key, a factual error, feedback that contradicts its option, a wrong order); false when every problem is about form (a right answer longer than the others), closeness to a quiz question, difficulty or wording.",
+      "Always present; false when ok. If not ok: true when at least one problem could teach something wrong (a wrong or arguable answer key, a factual error, feedback that contradicts its option, a wrong order); false when every problem is about form (a right answer longer than the others), closeness to a quiz question, difficulty or wording.",
     ),
 });
 
@@ -193,7 +200,7 @@ export async function generateExerciseSet(
   const usage: Usage[] = [];
   const blocks = cacheable(ctx.blocks);
   const sys = system(ctx.gradeLevel, opts.language);
-  const req = request(opts.entry, opts.objectives, opts.errors, opts.missed);
+  const req = request(opts.entry, opts.objectives, opts.errors, opts.missed, opts.quizPrompts);
   const tl = opts.teacherLanguage ?? "fr";
   const mandatory = opts.entry.tier === "not_understood";
 
@@ -219,7 +226,12 @@ export async function generateExerciseSet(
     return normalize(res.data, mandatory, tl);
   };
 
-  const quiz: QuizForReview = { prompts: opts.quizPrompts, missed: opts.missed };
+  const quiz: QuizForReview = {
+    prompts: opts.quizPrompts,
+    missed: opts.missed,
+    targets: opts.errors.map((e) => e.label),
+    shared: opts.entry.group_key !== MIXED && opts.errors.length > 0,
+  };
   let content = await write();
   const log: GenerationLog = {
     at: new Date().toISOString(),
@@ -262,7 +274,7 @@ ${JSON.stringify(content)}
 A reviewer found these problems:
 ${verdict.problem ?? "(unspecified)"}
 
-Fix ONLY these problems, staying faithful to the lesson material. Return the minimal list of replacements; leave everything else untouched. If an answer key changes, also fix the feedback and explanation that depend on it.`,
+Fix ONLY these problems, staying faithful to the lesson material. Return the minimal list of replacements; leave everything else untouched. If an answer key changes, also fix the feedback and explanation that depend on it. A re-check question you rewrite stays on the idea(s) this practice targets and is a new question: never a quiz question reworded.`,
         },
       ],
       schema: patchSchema,
@@ -325,14 +337,17 @@ function applyPatches(content: ExerciseContent, patches: Patch[]): ExerciseConte
   return next;
 }
 
-/** What the reviewer compares the re-check with: every quiz question, and those the group missed. */
-type QuizForReview = { prompts: string[]; missed: MissedItem[] };
+/** What the reviewer compares the re-check with: every quiz question, those the group missed, and what the set targets. */
+type QuizForReview = { prompts: string[]; missed: MissedItem[]; targets: string[]; shared: boolean };
 
 function quizForReview(quiz: QuizForReview) {
   return `Today's quiz questions (no re-check question may reword one of them):
 ${quiz.prompts.map((p, i) => `Q${i + 1}. ${p}`).join("\n") || "(none)"}
 
-Quiz questions this group missed (the re-check targets the same idea, at the same level or slightly easier):
+What this practice targets${quiz.shared ? " (the error every student of the group made)" : " (the group's most common errors, then the lesson's core idea)"}:
+${quiz.targets.map((t) => `- ${t}`).join("\n") || "- the lesson's core idea"}
+
+Quiz questions this group missed (they set the level: a re-check question is at that level or slightly easier; the re-check does NOT have to cover each of them):
 ${quiz.missed.map((m) => `- ${m.prompt}\n  Right answer: ${m.correct}`).join("\n") || "(none specific)"}`;
 }
 
@@ -351,10 +366,8 @@ async function review(
 ): Promise<Verdict> {
   const model = await reviewByModel(blocks, content, quiz, language, usage, teacherLanguage);
   const copies = recheckCopies(content.rounds, quiz.prompts);
-  if (!copies.length) return { ...model, copies: 0 };
   const t = teacherDict(teacherLanguage).ai;
-  const found = copies.map((c) => t.recheckCopy(c.round, c.question, c.quizIndex + 1)).join("\n");
-  return { ok: false, problem: [model.ok ? null : model.problem, found].filter(Boolean).join("\n"), modelOk: model.ok, copies: copies.length };
+  return withCopies(model, copies.map((c) => t.recheckCopy(c.round, c.question, c.quizIndex + 1)));
 }
 
 
@@ -368,7 +381,7 @@ async function reviewByModel(
 ) {
   const ask = (maxTokens: number) => generateObject({
     model: MODELS.fast,
-    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; no right answer stands out by being longer or more detailed than the wrong ones; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate; each re-check question tests the same idea as the quiz questions the group missed, is a new question (not one of the quiz questions reworded) and is not harder than them (no extra reasoning step, no rarer vocabulary, no detail the lesson did not stress). Be strict on answer keys and facts. Write each problem in ${languageForPrompt(teacherLanguage)}, for the teacher, in one or two sentences: where (round number and step number, counted from 1; never the JSON field or step type names), what is wrong, what would be right. Judge the exercises only: the course or level name in the material is not part of them. At most 6 problems, the most serious first. If not ok, set serious: true only if a problem could teach something wrong (key, fact, feedback, order).`,
+    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; no right answer stands out by being longer or more detailed than the wrong ones; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate; each re-check question is on the idea(s) this practice targets (listed with the exercises) or on the lesson's core idea, is a new question (not one of the quiz questions reworded) and is not harder than the quiz questions the group missed (no extra reasoning step, no rarer vocabulary, no detail the lesson did not stress). The practice targets one error on purpose: a re-check that leaves out other quiz questions the group missed is NOT a problem, and never ask for a re-check question on each missed quiz question. Be strict on answer keys and facts. Write each problem in ${languageForPrompt(teacherLanguage)}, for the teacher, in one or two sentences: where (round number and step number, counted from 1; never the JSON field or step type names), what is wrong, what would be right. Judge the exercises only: the course or level name in the material is not part of them. At most 6 problems, the most serious first. Always set serious: true only if a problem could teach something wrong (key, fact, feedback, order); false otherwise, and false when ok.`,
     content: [...blocks, { type: "text", text: `Exercises to review:\n${JSON.stringify(content)}\n\n${quizForReview(quiz)}` }],
     schema: verdictSchema,
     maxTokens,

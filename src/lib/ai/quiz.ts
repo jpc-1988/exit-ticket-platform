@@ -11,7 +11,7 @@ import { MODELS } from "./models";
 export const errorSchema = z.object({
   key: z.string().describe('Short key: "e1", "e2", …'),
   label: z.string().describe("The wrong idea, in the teacher's language, for the teacher: what the student believes and why it is wrong, in one sentence."),
-  short: z.string().describe("The same wrong idea in 3–6 words of the teacher's language, for tables (e.g. « Monde déconnecté avant 1492 »)."),
+  short: z.string().describe("The same wrong idea in 2–4 words of the teacher's language, at most 28 characters, for a narrow table column (e.g. « Monde déconnecté avant 1492 »). No slash, no parentheses, no word over 12 letters."),
   objective_key: z.string().describe("The objective this error mostly concerns."),
 });
 

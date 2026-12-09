@@ -77,7 +77,7 @@ export default async function SectionPage({
       .in("student_id", studentIds.length ? studentIds : none),
     supabase
       .from("flags")
-      .select("id, session_id, note")
+      .select("id, session_id, note, details")
       .eq("kind", "bad_exercise")
       .is("resolved_at", null)
       .in("session_id", sessionIds.length ? sessionIds : none),
@@ -384,7 +384,7 @@ export default async function SectionPage({
                     key={f.id}
                     who={null}
                     reason={t.klass.flaggedSets}
-                    detail={f.session_id ? <Link href={`/enseignant/sessions/${f.session_id}`} className={link}>{f.note}</Link> : f.note}
+                    detail={<FlaggedSet note={f.note} details={f.details} href={f.session_id ? `/enseignant/sessions/${f.session_id}` : null} t={t} link={link} />}
                     end={
                       <form action={resolveFlag.bind(null, f.id, section.id)}>
                         <Button variant="link" type="submit">{t.klass.handled}</Button>
@@ -612,6 +612,26 @@ function FollowTable({ t, head = true, children }: { t: TeacherDict; head?: bool
         )}
         <tbody>{children}</tbody>
       </table>
+    </div>
+  );
+}
+
+/** A flagged practice set on one line: its title, and the reviewer's note behind a click. */
+function FlaggedSet({ note, details, href, t, link }: { note: string | null; details: unknown; href: string | null; t: TeacherDict; link: string }) {
+  const d = (details ?? {}) as { title?: string; problem?: string | null };
+  // Flags written before the note was split keep everything in `note`.
+  const split = d.problem !== undefined;
+  const label = t.klass.flaggedSetTitle(split ? (d.title ?? "") : "");
+  const body = split ? d.problem : note;
+  return (
+    <div>
+      {href ? <Link href={href} className={link}>{label}</Link> : label}
+      {body && (
+        <details className="mt-1">
+          <summary className="cursor-pointer text-[13px] text-neutral-500 underline underline-offset-2">{t.klass.checkerFound}</summary>
+          <p className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed">{body}</p>
+        </details>
+      )}
     </div>
   );
 }

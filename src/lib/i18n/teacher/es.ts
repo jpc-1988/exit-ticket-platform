@@ -511,6 +511,8 @@ export const es: TeacherDict = {
     flaggedItems: "Preguntas que revisar",
     reportLink: "Balance y calidad de la IA",
     flaggedSets: "Ejercicios señalados por el verificador",
+    flaggedSetTitle: (title: string) => `«${title || "Ejercicio"}»`,
+    checkerFound: "Lo que señaló el verificador",
     handled: "Resuelto",
     quizzes: "Quiz",
     statuses: {
