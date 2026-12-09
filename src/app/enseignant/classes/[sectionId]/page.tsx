@@ -7,6 +7,9 @@ import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag, setSe
 import { ClassSettingsForm } from "./class-settings-form";
 import { after } from "next/server";
 import { BriefCard } from "@/components/brief-card";
+import { ErrorGrid } from "@/components/error-grid";
+import { buildErrorGrid } from "@/lib/error-grid";
+import { errorIndex } from "@/lib/errors";
 import { briefDue, writeBrief, type Brief } from "@/lib/brief";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { studentsToSee } from "@/lib/to-see";
@@ -122,7 +125,7 @@ export default async function SectionPage({
   // Brief of the latest closed quiz, for the next class with this group.
   const { data: lastClosed } = await supabase
     .from("sessions")
-    .select("id, status, created_at, due_at, brief, brief_stage, brief_claimed_at, archive_stats")
+    .select("id, status, created_at, due_at, brief, brief_stage, brief_claimed_at, archive_stats, errors, slide_from, slide_to, unit:units(title)")
     .eq("section_id", section.id)
     .eq("status", "closed")
     .order("created_at", { ascending: false })
@@ -135,6 +138,26 @@ export default async function SectionPage({
   const { data: lastFeedback } = lastClosed
     ? await supabase.from("ai_feedback").select("session_id, target_kind, target_id, verdict, reasons, comment, snapshot, created_at").eq("session_id", lastClosed.id).eq("target_kind", "brief")
     : { data: [] };
+
+  // Students × errors of the latest closed quiz (not once the year is closed: the students are gone).
+  const gridSession = lastClosed && !lastClosed.archive_stats ? lastClosed : null;
+  const [{ data: gridResults }, { data: gridItems }] = gridSession
+    ? await Promise.all([
+        supabase.from("quiz_results").select("student_id, score_pct, tier, tier_override, errors").eq("session_id", gridSession.id),
+        supabase.from("items").select("objective_key, misconceptions").eq("session_id", gridSession.id),
+      ])
+    : [{ data: null }, { data: null }];
+  const gridIdx = gridSession ? errorIndex(gridSession.errors, gridItems ?? []) : null;
+  const grid =
+    gridSession && gridIdx
+      ? buildErrorGrid({
+          students: students.map((st) => ({ id: st.id, name: `${st.first_name}${st.last_initial ? ` ${st.last_initial}.` : ""}` })),
+          results: gridResults ?? [],
+          short: gridIdx.short,
+          label: gridIdx.label,
+          locale,
+        })
+      : null;
 
   const reviewOpts = (await reviewCandidates(supabase, section.id)).map((c) => ({
     id: `${c.session_id}|${encodeURIComponent(c.error_key)}`,
@@ -358,6 +381,25 @@ export default async function SectionPage({
                   </FollowTable>
                 </details>
               )}
+            </Section>
+          )}
+
+          {grid && gridSession && (
+            <Section
+              title={t.grid.title}
+              aside={
+                <span>
+                  <Link href={`/enseignant/sessions/${gridSession.id}`} className={link}>
+                    {quizDate(gridSession.created_at)}
+                  </Link>
+                  {" · "}
+                  {gridSession.unit?.title}, {t.common.slideRange(gridSession.slide_from, gridSession.slide_to)}
+                  {" · "}
+                  <span className="font-bold text-ink">{t.grid.present(grid.present, grid.enrolled)}</span>
+                </span>
+              }
+            >
+              <ErrorGrid grid={grid} sessionId={gridSession.id} caption={t.grid.caption(lastDate ?? "")} t={t} />
             </Section>
           )}
 

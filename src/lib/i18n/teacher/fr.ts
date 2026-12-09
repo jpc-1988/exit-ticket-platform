@@ -357,6 +357,17 @@ export const fr = {
     fragile: "Fragile",
     not_understood: "Non acquis",
   },
+  grid: {
+    title: "Erreurs par élève",
+    caption: (date: string) => `Erreurs par élève, quiz du ${date}`,
+    absent: "Absent",
+    others: "Autres",
+    made: "erreur faite",
+    notMade: "pas faite",
+    present: (p: number, n: number) => `${p}/${n} présents`,
+    footnote: "Calculé par le code à partir des réponses. Absent = non compté.",
+    noErrors: "Aucune erreur relevée sur ce quiz.",
+  },
   settings: {
     studentLanguage: "Langue de travail des élèves",
     englishInterface: " (interface en anglais)",
