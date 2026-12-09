@@ -1,19 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Breadcrumb, Button, DangerZone } from "@/components/ui";
+import { Breadcrumb, Button, buttonClass, DangerZone, KeyValues, Section, Tag, type TagTone } from "@/components/ui";
 import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
 import { deleteSection, regenerateStudentCode, removeStudent, resolveFlag, setSectionShare, unblockStudentLogin } from "../../actions";
-import { StatusBadge } from "@/components/support-panel";
 import { ClassSettingsForm } from "./class-settings-form";
 import { after } from "next/server";
 import { BriefCard } from "@/components/brief-card";
-import { Sparkline } from "@/components/sparkline";
 import { briefDue, writeBrief, type Brief } from "@/lib/brief";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { studentsToSee } from "@/lib/to-see";
 import { currentFeedback } from "@/lib/feedback";
-import { classHistory, reviewCandidates, type StudentHistory } from "@/lib/review";
+import { reviewCandidates } from "@/lib/review";
 import { PrepareQuizForm, type QuizDraft } from "./prepare-quiz-form";
 import { RemoveQuizButton } from "./remove-quiz-button";
 import { classroomEnabled } from "@/lib/google/config";
@@ -24,8 +22,15 @@ export const maxDuration = 300;
 
 type QuizStatus = "draft" | "generating" | "ready" | "open" | "closed" | "failed";
 
-export default async function SectionPage({ params }: { params: Promise<{ sectionId: string }> }) {
+export default async function SectionPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ sectionId: string }>;
+  searchParams: Promise<{ preparer?: string }>;
+}) {
   const { sectionId } = await params;
+  const { preparer } = await searchParams;
   const { supabase, user, t, lang } = await requireTeacher();
   const locale = localeOf(lang);
 
@@ -48,7 +53,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const studentIds = section.students.map((st) => st.id);
   const sessionIds = section.sessions.map((q) => q.id);
   const none = ["00000000-0000-0000-0000-000000000000"];
-  const [{ data: flags }, { data: pendingWork }, { data: badExercises }, { data: team }, { data: shares }, { data: support }, { data: badItems }] = await Promise.all([
+  const [{ data: flags }, { data: pendingWork }, { data: badExercises }, { data: team }, { data: shares }, { data: badItems }] = await Promise.all([
     supabase
       .from("flags")
       .select("id, created_at, student_id, session_id, details")
@@ -73,7 +78,6 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       .in("session_id", sessionIds.length ? sessionIds : none),
     supabase.from("teacher_specialists").select("specialist:teachers!teacher_specialists_specialist_id_fkey(id, display_name)").eq("teacher_id", user.id),
     supabase.from("section_shares").select("specialist_id").eq("section_id", sectionId),
-    supabase.from("support_status").select("student_id, status").in("student_id", studentIds.length ? studentIds : none),
     // Questions to check: a likely wrong key, or a question left out of the score after item analysis.
     supabase
       .from("flags")
@@ -84,7 +88,6 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       .order("created_at", { ascending: false }),
   ]);
   const specialists = (team ?? []).flatMap((x) => (x.specialist ? [x.specialist] : []));
-  const followed = new Map((support ?? []).filter((x) => x.status !== "closed").map((x) => [x.student_id, x.status as "new" | "seen" | "following"]));
   const studentName = (id: string | null) => {
     const st = section.students.find((x) => x.id === id);
     return st ? `${st.first_name}${st.last_initial ? ` ${st.last_initial}.` : ""}` : "?";
@@ -100,6 +103,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const pending = (pendingWork ?? [])
     .map((a) => ({
       id: a.id,
+      studentId: a.student_id,
       name: studentName(a.student_id),
       started: a.status === "in_progress",
       // Round 2 is only reached by failing the round-1 re-check.
@@ -114,8 +118,6 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   // A failed first re-check shows at once, before the next lesson, not only after round 2.
   const failedOnce = pending.filter((a) => a.failedOnce);
   const notDone = pending.filter((a) => !a.failedOnce);
-
-  const history = await classHistory(supabase, section.id, nowMs, lang);
 
   // Brief of the latest closed quiz, for the next class with this group.
   const { data: lastClosed } = await supabase
@@ -185,11 +187,17 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const lastDate = lastClosed ? new Date(lastClosed.created_at).toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "America/New_York" }) : null;
   const nextFrom = defaultUnit && section.current_unit_id === defaultUnit.id ? section.last_slide_covered + 1 : 1;
   const hasFollowUp = toSee.length > 0 || failedOnce.length > 0 || notDone.length > 0 || (badExercises ?? []).length > 0 || (badItems ?? []).length > 0;
+  const followUpStudents = new Set([...(flags ?? []).map((f) => f.student_id), ...pending.map((a) => a.studentId)]).size;
   const NOT_DONE_SHOWN = 5;
+  // The form is open by default for a class with no quiz yet and after a failed preparation.
+  const formByDefault = !section.sessions.length || Boolean(draft);
+  const formOpen = formByDefault || preparer === "1";
+  const here = `/enseignant/classes/${section.id}`;
+  const link = "text-blue-700 underline underline-offset-2 hover:text-blue-900";
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
+    <div className="flex flex-col gap-10">
+      <header>
         <Breadcrumb
           items={[
             { href: "/enseignant", label: t.nav.myLevels },
@@ -197,169 +205,160 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
             { label: section.name },
           ]}
         />
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
           <div>
-            <h1 className="text-3xl font-semibold tracking-tight">{section.name}</h1>
-            <p className="mt-1 text-neutral-600">
-              {t.klass.subtitle(section.course.name, students.length, lastDate)}
-            </p>
+            <h1 className="text-5xl font-extrabold tracking-tight">{section.name}</h1>
+            <div className="mt-5">
+              <KeyValues
+                items={[
+                  { label: t.klass.students, value: students.length },
+                  { label: t.klass.lastQuiz, value: lastDate ?? "—" },
+                  { label: t.klass.classCode, value: section.class_code, mono: true },
+                ]}
+              />
+            </div>
           </div>
-          <p className="text-right text-sm text-neutral-600">
-            {t.klass.classCode}
-            <span className="block text-2xl font-semibold tracking-[0.14em] text-neutral-900">{section.class_code}</span>
-          </p>
+          {!formOpen && (
+            <div className="max-w-sm print:hidden">
+              <Link href={`${here}?preparer=1#preparer`} className={buttonClass("primary")}>
+                {t.klass.prepareEndQuiz}
+              </Link>
+              <p className="mt-2 text-sm text-neutral-600">{defaultUnit ? t.klass.resumesAt(nextFrom, defaultUnit.title) : t.klass.uploadFirstShort}</p>
+            </div>
+          )}
         </div>
-      </div>
+      </header>
 
       {loginBlocked && (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-red-50 p-5 text-red-900">
-          <div>
-            <p className="font-semibold">{t.klass.loginBlocked}</p>
-            <p className="text-sm">{t.klass.loginBlockedHint}</p>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-4 bg-red-50 px-5 py-4 text-red-900">
+          <div className="max-w-3xl">
+            <p className="font-bold">{t.klass.loginBlocked}</p>
+            <p className="mt-1 text-sm">{t.klass.loginBlockedHint}</p>
           </div>
           <form action={unblockStudentLogin.bind(null, section.id)}>
-            <Button type="submit">{t.klass.unblockLogin}</Button>
+            <Button type="submit" variant="danger">{t.klass.unblockLogin}</Button>
           </form>
-        </section>
+        </div>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex min-w-0 flex-col gap-6">
-          <details className="group rounded-2xl bg-white open:pb-6" open={!section.sessions.length || Boolean(draft)}>
-            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-4 rounded-2xl bg-blue-700 px-6 py-5 text-white group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
-              <span>
-                <span className="block text-lg font-semibold">{t.klass.endQuiz}</span>
-                <span className="block text-[15px] text-white/85">
-                  {defaultUnit ? t.klass.resumesAt(nextFrom, defaultUnit.title) : t.klass.uploadFirstShort}
-                </span>
-              </span>
-              <span className="rounded-xl bg-white px-5 py-2.5 font-semibold text-blue-800 group-open:hidden">{t.quizForm.prepare}</span>
-              <span className="hidden text-sm text-white/85 group-open:inline">{t.common.close}</span>
-            </summary>
-            <div className="px-6 pt-6">
-              {defaultUnit ? (
-                <PrepareQuizForm
-                  sectionId={section.id}
-                  teacherId={user.id}
-                  classSettings={{
-                    language: section.language,
-                    passedThreshold: section.passed_threshold,
-                    fragileThreshold: section.fragile_threshold,
-                    quizMinutes: section.quiz_minutes,
-                    quizItems: section.quiz_items,
-                    shortItems: section.short_items,
-                    difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
-                  }}
-                  units={units}
-                  reviewOptions={reviewOpts}
-                  draft={draft}
-                  defaultUnitId={defaultUnit.id}
-                  defaultFrom={nextFrom}
-                  lang={lang}
-                />
-              ) : (
-                <p className="text-sm text-neutral-600">{t.klass.uploadFirst}</p>
+      {formOpen && (
+        <Section
+          id="preparer"
+          title={t.klass.endQuiz}
+          aside={
+            <span className="flex items-baseline gap-4">
+              {defaultUnit && <span>{t.klass.resumesAt(nextFrom, defaultUnit.title)}</span>}
+              {!formByDefault && (
+                <Link href={here} className={link}>
+                  {t.common.close}
+                </Link>
               )}
-            </div>
-          </details>
+            </span>
+          }
+        >
+          {defaultUnit ? (
+            <PrepareQuizForm
+              sectionId={section.id}
+              teacherId={user.id}
+              classSettings={{
+                language: section.language,
+                passedThreshold: section.passed_threshold,
+                fragileThreshold: section.fragile_threshold,
+                quizMinutes: section.quiz_minutes,
+                quizItems: section.quiz_items,
+                shortItems: section.short_items,
+                difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
+              }}
+              units={units}
+              reviewOptions={reviewOpts}
+              draft={draft}
+              defaultUnitId={defaultUnit.id}
+              defaultFrom={nextFrom}
+              lang={lang}
+            />
+          ) : (
+            <p className="text-neutral-600">{t.klass.uploadFirst}</p>
+          )}
+        </Section>
+      )}
 
+      <div className="grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex min-w-0 flex-col gap-12">
           {hasFollowUp && (
-            <section className="rounded-2xl bg-white p-5 sm:p-6">
-              <h2 className="text-lg font-semibold">{t.klass.followUp}</h2>
-              <p className="text-sm text-neutral-600">{t.klass.followUpHint}</p>
-              {toSee.length > 0 && (
-                <FollowGroup title={t.klass.toSee} count={toSee.length} hint={t.klass.toSeeHint}>
-                  {toSee.map((f) => (
-                    <Row
-                      key={f.id}
-                      who={f.href ? <Link href={f.href} className="font-medium text-blue-800 underline-offset-2 hover:underline">{f.name}</Link> : f.name}
-                      what={f.persistent ? t.klass.persistentIdea(f.persistent) : t.klass.summaryPending}
-                      end={
-                        <form action={resolveFlag.bind(null, f.id, section.id)}>
-                          <button type="submit" className="rounded-full bg-red-100 px-3 py-1 text-sm font-medium text-red-800 hover:bg-red-200">
-                            {t.klass.seenWithStudent}
-                          </button>
-                        </form>
-                      }
-                    />
-                  ))}
-                </FollowGroup>
+            <Section
+              title={t.klass.followUp}
+              aside={<span className={`font-bold ${toSee.length > 0 ? "text-red-700" : "text-ink"}`}>{t.common.students(followUpStudents)}</span>}
+            >
+              <FollowTable t={t}>
+                {toSee.map((f) => (
+                  <FollowRow
+                    key={f.id}
+                    alert
+                    who={f.href ? <Link href={f.href} className={link}>{f.name}</Link> : f.name}
+                    reason={t.klass.twoFailed}
+                    detail={f.persistent ? t.klass.persistentIdea(f.persistent) : t.klass.summaryPending}
+                    end={
+                      <form action={resolveFlag.bind(null, f.id, section.id)}>
+                        <Button type="submit" variant="secondary" className="px-3 py-1 text-sm">
+                          {t.klass.seenWithStudent}
+                        </Button>
+                      </form>
+                    }
+                  />
+                ))}
+                {failedOnce.map((a) => (
+                  <FollowRow
+                    key={a.id}
+                    who={a.href ? <Link href={a.href} className={link}>{a.name}</Link> : a.name}
+                    reason={t.klass.failedOnce}
+                    detail={t.klass.failedOnceLine(a.quiz, a.late ? null : a.dueLabel)}
+                    end={a.late ? <Tag tone="amber">{t.status.late}</Tag> : undefined}
+                  />
+                ))}
+                {notDone.slice(0, NOT_DONE_SHOWN).map((a) => (
+                  <NotDoneRow key={a.id} a={a} t={t} link={link} />
+                ))}
+                {(badItems ?? []).map((f) => (
+                  <FollowRow
+                    key={f.id}
+                    who={null}
+                    reason={t.klass.flaggedItems}
+                    detail={<Link href={`/enseignant/sessions/${f.session_id}`} className={link}>{f.note}</Link>}
+                    end={
+                      <form action={resolveFlag.bind(null, f.id, section.id)}>
+                        <Button variant="link" type="submit">{t.klass.handled}</Button>
+                      </form>
+                    }
+                  />
+                ))}
+                {(badExercises ?? []).map((f) => (
+                  <FollowRow
+                    key={f.id}
+                    who={null}
+                    reason={t.klass.flaggedSets}
+                    detail={f.session_id ? <Link href={`/enseignant/sessions/${f.session_id}`} className={link}>{f.note}</Link> : f.note}
+                    end={
+                      <form action={resolveFlag.bind(null, f.id, section.id)}>
+                        <Button variant="link" type="submit">{t.klass.handled}</Button>
+                      </form>
+                    }
+                  />
+                ))}
+              </FollowTable>
+              {notDone.length > NOT_DONE_SHOWN && (
+                <details className="group/more">
+                  <summary className="cursor-pointer list-none py-2.5 text-sm font-medium text-blue-700 underline underline-offset-2 [&::-webkit-details-marker]:hidden">
+                    <span className="group-open/more:hidden">{t.klass.seeOthers(notDone.length - NOT_DONE_SHOWN)}</span>
+                    <span className="hidden group-open/more:inline">{t.klass.hide}</span>
+                  </summary>
+                  <FollowTable t={t} head={false}>
+                    {notDone.slice(NOT_DONE_SHOWN).map((a) => (
+                      <NotDoneRow key={a.id} a={a} t={t} link={link} />
+                    ))}
+                  </FollowTable>
+                </details>
               )}
-              {failedOnce.length > 0 && (
-                <FollowGroup title={t.klass.failedOnce} count={failedOnce.length} hint={t.klass.failedOnceHint}>
-                  {failedOnce.map((a) => (
-                    <Row
-                      key={a.id}
-                      who={a.href ? <Link href={a.href} className="text-blue-800 underline-offset-2 hover:underline">{a.name}</Link> : a.name}
-                      what={t.klass.failedOnceLine(a.quiz, a.late ? null : a.dueLabel)}
-                      end={a.late ? <span className="rounded-full bg-amber-100 px-3 py-0.5 text-sm font-medium text-amber-800">{t.status.late}</span> : undefined}
-                    />
-                  ))}
-                </FollowGroup>
-              )}
-              {notDone.length > 0 && (
-                <FollowGroup title={t.klass.notDone} count={notDone.length}>
-                  {notDone.slice(0, NOT_DONE_SHOWN).map((a) => (
-                    <NotDoneRow key={a.id} a={a} t={t} />
-                  ))}
-                  {notDone.length > NOT_DONE_SHOWN && (
-                    <details className="group/more">
-                      <summary className="cursor-pointer list-none border-t border-neutral-200 py-2.5 text-sm font-medium text-blue-800 [&::-webkit-details-marker]:hidden">
-                        <span className="group-open/more:hidden">{t.klass.seeOthers(notDone.length - NOT_DONE_SHOWN)}</span>
-                        <span className="hidden group-open/more:inline">{t.klass.hide}</span>
-                      </summary>
-                      {notDone.slice(NOT_DONE_SHOWN).map((a) => (
-                        <NotDoneRow key={a.id} a={a} t={t} />
-                      ))}
-                    </details>
-                  )}
-                </FollowGroup>
-              )}
-              {(badItems ?? []).length > 0 && (
-                <FollowGroup title={t.klass.flaggedItems} count={(badItems ?? []).length}>
-                  {(badItems ?? []).map((f) => (
-                    <Row
-                      key={f.id}
-                      who={null}
-                      what={
-                        <Link href={`/enseignant/sessions/${f.session_id}`} className="text-neutral-800 underline-offset-2 hover:underline">
-                          {f.note}
-                        </Link>
-                      }
-                      end={
-                        <form action={resolveFlag.bind(null, f.id, section.id)}>
-                          <Button variant="link" type="submit">{t.klass.handled}</Button>
-                        </form>
-                      }
-                    />
-                  ))}
-                </FollowGroup>
-              )}
-              {(badExercises ?? []).length > 0 && (
-                <FollowGroup title={t.klass.flaggedSets} count={(badExercises ?? []).length}>
-                  {(badExercises ?? []).map((f) => (
-                    <Row
-                      key={f.id}
-                      who={null}
-                      what={
-                        f.session_id ? (
-                          <Link href={`/enseignant/sessions/${f.session_id}`} className="text-neutral-800 underline-offset-2 hover:underline">
-                            {f.note}
-                          </Link>
-                        ) : (
-                          f.note
-                        )
-                      }
-                      end={
-                        <form action={resolveFlag.bind(null, f.id, section.id)}>
-                          <Button variant="link" type="submit">{t.klass.handled}</Button>
-                        </form>
-                      }
-                    />
-                  ))}
-                </FollowGroup>
-              )}
-            </section>
+            </Section>
           )}
 
           {lastClosed && !lastClosed.archive_stats && (
@@ -373,247 +372,217 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
               lang={lang}
             />
           )}
+        </div>
+
+        <aside className="flex flex-col gap-12">
+          <Section title={t.klass.theClass}>
+            <ul className="divide-y divide-neutral-200 border-b border-neutral-200 text-[15px]">
+              <li className="py-3">
+                <Link href={`/enseignant/cours/${section.course.id}/bilan?classe=${section.id}`} className={link}>
+                  {t.klass.reportLink}
+                </Link>
+              </li>
+              {students.length > 0 && (
+                <li className="py-3">
+                  <Link href={`${here}/eleves`} className={link}>
+                    {t.klass.allStudents}
+                  </Link>
+                </li>
+              )}
+              <li className="py-3">
+                <details id="codes" open={students.length === 0}>
+                  <summary className={`cursor-pointer ${link}`}>{t.klass.codesAndList}</summary>
+                  {students.length > 0 ? (
+                    <table className="mt-3 w-full text-sm">
+                      <tbody>
+                        {students.map((s) => (
+                          <tr key={s.id} className="border-b border-neutral-200 last:border-b-0">
+                            <td className="py-1.5">
+                              {s.first_name} {s.last_initial && `${s.last_initial}.`}
+                            </td>
+                            <td className="py-1.5 font-mono tracking-wide">{s.login_code}</td>
+                            <td className="py-1.5">
+                              <div className="flex justify-end gap-3">
+                                <form action={regenerateStudentCode.bind(null, s.id, section.id)}>
+                                  <Button variant="link" type="submit">{t.klass.newCode}</Button>
+                                </form>
+                                <form action={removeStudent.bind(null, s.id, section.id)}>
+                                  <Button variant="link" type="submit">{t.common.remove}</Button>
+                                </form>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <p className="mt-2 text-sm text-neutral-600">{t.klass.noStudents}</p>
+                  )}
+                  <div className="mt-4">
+                    <p className="mb-2 text-sm font-semibold">{t.klass.addStudents}</p>
+                    <RosterImportForm
+                      sectionId={section.id}
+                      lang={lang}
+                      classroom={
+                        classroomEnabled()
+                          ? {
+                              clientId: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "",
+                              existing: students.map((s) => [s.first_name, s.last_initial ?? ""] as [string, string]),
+                            }
+                          : undefined
+                      }
+                    />
+                  </div>
+                </details>
+              </li>
+              {students.length > 0 && (
+                <li className="py-3">
+                  <Link href={`${here}/cartes`} className={link}>
+                    {t.klass.printCards}
+                  </Link>
+                </li>
+              )}
+              <li className="py-3">
+                <details open={!section.sessions.length}>
+                  <summary className={`cursor-pointer ${link}`}>{t.klass.settings}</summary>
+                  <div className="mt-4">
+                    <ClassSettingsForm
+                      sectionId={section.id}
+                      defaults={{
+                        language: section.language,
+                        passedThreshold: section.passed_threshold,
+                        fragileThreshold: section.fragile_threshold,
+                        quizMinutes: section.quiz_minutes,
+                        quizItems: section.quiz_items,
+                        shortItems: section.short_items,
+                        difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
+                        reviewPractice: section.review_practice,
+                      }}
+                      lang={lang}
+                    />
+                  </div>
+                </details>
+              </li>
+              {specialists.length > 0 && (
+                <li className="py-3">
+                  <p className="font-semibold">{t.klass.specialist}</p>
+                  <ul className="mt-2 flex flex-col gap-2 text-sm">
+                    {specialists.map((sp) => {
+                      const on = (shares ?? []).some((x) => x.specialist_id === sp.id);
+                      return (
+                        <li key={sp.id} className="flex items-center justify-between gap-3">
+                          <span>
+                            <span className="font-medium">{sp.display_name || t.team.unnamed}</span>
+                            {on && <span className="ml-2 text-neutral-600">{t.klass.follows}</span>}
+                          </span>
+                          <form action={setSectionShare.bind(null, section.id, sp.id, !on)}>
+                            <Button variant={on ? "link" : "secondary"} type="submit" className={on ? "" : "px-3 py-1 text-sm"}>
+                              {on ? t.klass.unshare : t.klass.share}
+                            </Button>
+                          </form>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="mt-2 text-[13px] text-neutral-500">{t.klass.specialistHint}</p>
+                </li>
+              )}
+            </ul>
+            <DangerZone
+              label={t.klass.deleteClass}
+              description={t.klass.deleteClassWhat}
+              action={deleteSection.bind(null, section.id, section.course.id)}
+              lang={lang}
+              bare
+            />
+          </Section>
 
           {sessions.length > 0 && (
-            <section className="rounded-2xl bg-white p-5 sm:p-6">
-              <h2 className="mb-2 text-lg font-semibold">{t.klass.quizzes}</h2>
-              <ul className="text-[15px]">
+            <Section title={t.klass.quizzes}>
+              <ul className="border-b border-neutral-200 text-sm">
                 {sessions.map((q) => (
-                  <li key={q.id} className="flex items-center gap-4 border-t border-neutral-200 first:border-t-0">
-                    <Link href={`/enseignant/sessions/${q.id}`} className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 py-2.5 hover:text-blue-800">
-                      <span className="min-w-0">
-                        <span className="font-medium">
-                          {new Date(q.created_at).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "America/New_York" })}
-                        </span>
-                        <span className="text-neutral-600">
-                          {" "}
-                          {q.unit?.title}, {t.common.slideRange(q.slide_from, q.slide_to)}
-                        </span>
-                      </span>
-                      <StatusTag status={q.status} label={t.klass.statuses[q.status]} />
+                  <li key={q.id} className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-baseline gap-x-3 border-t border-neutral-200 py-2 first:border-t-0">
+                    <Link href={`/enseignant/sessions/${q.id}`} className="font-bold text-blue-700 underline underline-offset-2 hover:text-blue-900">
+                      {new Date(q.created_at).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "America/New_York" })}
                     </Link>
-                    <span className="min-w-16 shrink-0 text-right">
+                    <span className="text-neutral-700">
+                      {q.unit?.title}, {t.common.slideRange(q.slide_from, q.slide_to)}
+                    </span>
+                    <span className="flex flex-col items-end gap-0.5 text-right">
+                      <StatusTag status={q.status} label={t.klass.statuses[q.status]} />
                       {q.status !== "open" && <RemoveQuizButton sessionId={q.id} sectionId={section.id} withResults={q.status === "closed"} lang={lang} />}
                     </span>
                   </li>
                 ))}
               </ul>
-            </section>
+            </Section>
           )}
-        </div>
-
-        <aside className="flex flex-col gap-6">
-          <section className="rounded-2xl bg-white p-5">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-lg font-semibold">{t.klass.students}</h2>
-              {students.length > 0 && (
-                <Link href={`/enseignant/classes/${section.id}/cartes`} className="text-sm font-medium text-blue-800 underline-offset-2 hover:underline">
-                  {t.klass.printCards}
-                </Link>
-              )}
-            </div>
-            {students.length > 0 ? (
-              <>
-                <p className="text-sm text-neutral-600">{t.klass.studentsHint}</p>
-                <ul className="mt-3">
-                  {students.map((s) => (
-                    <li key={s.id} className="border-t border-neutral-200 first:border-t-0">
-                      <Link href={`/enseignant/classes/${section.id}/eleves/${s.id}`} className="flex items-center justify-between gap-3 py-2 text-[15px] hover:text-blue-800">
-                        <span className="font-medium">
-                          {s.first_name} {s.last_initial && `${s.last_initial}.`}
-                        </span>
-                        <span className="flex items-center gap-2">
-                          {followed.has(s.id) && <StatusBadge status={followed.get(s.id)!} t={t} />}
-                          <Trend h={history.get(s.id)} t={t} />
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <p className="mt-1 text-sm text-neutral-600">{t.klass.noStudents}</p>
-            )}
-          </section>
-
-          {specialists.length > 0 && (
-            <section className="rounded-2xl bg-white p-5">
-              <h2 className="text-lg font-semibold">{t.klass.specialist}</h2>
-              <p className="text-sm text-neutral-600">{t.klass.specialistHint}</p>
-              <ul className="mt-3 flex flex-col gap-2 text-sm">
-                {specialists.map((sp) => {
-                  const on = (shares ?? []).some((x) => x.specialist_id === sp.id);
-                  return (
-                    <li key={sp.id} className="flex items-center justify-between gap-3">
-                      <span>
-                        <span className="font-medium">{sp.display_name || t.team.unnamed}</span>
-                        {on && <span className="ml-2 text-neutral-600">{t.klass.follows}</span>}
-                      </span>
-                      <form action={setSectionShare.bind(null, section.id, sp.id, !on)}>
-                        <Button variant={on ? "link" : "secondary"} type="submit">
-                          {on ? t.klass.unshare : t.klass.share}
-                        </Button>
-                      </form>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          {/* One panel for the class's tools, not a stack of separate cards. */}
-          <section className="divide-y divide-neutral-200 rounded-2xl bg-white px-5">
-            <Link
-              href={`/enseignant/cours/${section.course.id}/bilan?classe=${section.id}`}
-              className="block py-4 font-semibold text-blue-800 hover:text-blue-950 hover:underline underline-offset-2"
-            >
-              {t.klass.reportLink}
-            </Link>
-            <details className="py-4" open={students.length === 0}>
-            <summary className="cursor-pointer font-semibold">{t.klass.codesAndList}</summary>
-            {students.length > 0 && (
-              <table className="mt-3 w-full text-sm">
-                <tbody>
-                  {students.map((s) => (
-                    <tr key={s.id} className="border-t border-neutral-200 first:border-t-0">
-                      <td className="py-1.5">
-                        {s.first_name} {s.last_initial && `${s.last_initial}.`}
-                      </td>
-                      <td className="py-1.5 tracking-wide tabular-nums">{s.login_code}</td>
-                      <td className="py-1.5">
-                        <div className="flex justify-end gap-3">
-                          <form action={regenerateStudentCode.bind(null, s.id, section.id)}>
-                            <Button variant="link" type="submit">{t.klass.newCode}</Button>
-                          </form>
-                          <form action={removeStudent.bind(null, s.id, section.id)}>
-                            <Button variant="link" type="submit">{t.common.remove}</Button>
-                          </form>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            <div className="mt-4 border-t border-neutral-200 pt-4">
-              <p className="mb-2 text-sm font-medium">{t.klass.addStudents}</p>
-              <RosterImportForm
-                sectionId={section.id}
-                lang={lang}
-                classroom={
-                  classroomEnabled()
-                    ? {
-                        clientId: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "",
-                        existing: students.map((s) => [s.first_name, s.last_initial ?? ""] as [string, string]),
-                      }
-                    : undefined
-                }
-              />
-            </div>
-          </details>
-
-            <details className="py-4" open={!section.sessions.length}>
-            <summary className="cursor-pointer font-semibold">{t.klass.settings}</summary>
-            <p className="mt-1 text-sm text-neutral-600">{t.klass.settingsHint}</p>
-            <div className="mt-4">
-              <ClassSettingsForm
-                sectionId={section.id}
-                defaults={{
-                  language: section.language,
-                  passedThreshold: section.passed_threshold,
-                  fragileThreshold: section.fragile_threshold,
-                  quizMinutes: section.quiz_minutes,
-                  quizItems: section.quiz_items,
-                  shortItems: section.short_items,
-                  difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
-                  reviewPractice: section.review_practice,
-                }}
-                lang={lang}
-              />
-            </div>
-          </details>
-
-          <DangerZone
-            label={t.klass.deleteClass}
-            description={t.klass.deleteClassWhat}
-            action={deleteSection.bind(null, section.id, section.course.id)}
-            lang={lang}
-            bare
-          />
-          </section>
         </aside>
       </div>
     </div>
   );
 }
 
-function FollowGroup({ title, count, hint, children }: { title: string; count: number; hint?: string; children: React.ReactNode }) {
+function FollowTable({ t, head = true, children }: { t: TeacherDict; head?: boolean; children: React.ReactNode }) {
   return (
-    <div className="mt-5">
-      <h3 className="flex items-center gap-2 font-semibold">
-        {title}
-        <span className="rounded-full bg-neutral-100 px-2.5 text-sm font-medium text-neutral-600">{count}</span>
-      </h3>
-      {hint && <p className="text-sm text-neutral-500">{hint}</p>}
-      <div className="mt-2">{children}</div>
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[560px] table-fixed text-[15px]">
+        <colgroup>
+          <col className="w-32" />
+          <col className="w-48" />
+          <col />
+          <col className="w-36" />
+        </colgroup>
+        {head && (
+          <thead>
+            <tr className="border-b-2 border-neutral-300 text-left text-[13px] font-semibold tracking-wide text-neutral-500 uppercase">
+              <th scope="col" className="py-2 pr-3 font-semibold">{t.klass.colStudent}</th>
+              <th scope="col" className="py-2 pr-3 font-semibold">{t.klass.colReason}</th>
+              <th scope="col" className="py-2 pr-3 font-semibold">{t.klass.colDetail}</th>
+              <th scope="col" className="py-2 font-semibold"><span className="sr-only">{t.klass.colAction}</span></th>
+            </tr>
+          </thead>
+        )}
+        <tbody>{children}</tbody>
+      </table>
     </div>
   );
 }
 
-function Row({ who, what, end }: { who: React.ReactNode; what: React.ReactNode; end?: React.ReactNode }) {
+function FollowRow({ who, reason, detail, end, alert = false }: { who: React.ReactNode; reason: string; detail: React.ReactNode; end?: React.ReactNode; alert?: boolean }) {
   return (
-    <div className="grid grid-cols-1 gap-x-4 gap-y-1 border-t border-neutral-200 py-2.5 text-[15px] sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:items-baseline">
-      <span className="font-medium">{who}</span>
-      <span className="text-neutral-600">{what}</span>
-      {end && <span className="sm:justify-self-end">{end}</span>}
-    </div>
+    <tr className="border-b border-neutral-200 align-baseline">
+      <td className="py-2.5 pr-3 font-medium">
+        {alert && <span aria-hidden className="mr-2 inline-block h-2.5 w-2.5 bg-red-700" />}
+        {who}
+      </td>
+      <td className="py-2.5 pr-3">{reason}</td>
+      <td className="py-2.5 pr-3 text-neutral-600">{detail}</td>
+      <td className="py-2.5 text-right">{end}</td>
+    </tr>
   );
 }
 
-function NotDoneRow({ a, t }: { a: { id: string; name: string; href: string | null; started: boolean; late: boolean; dueLabel: string | null; quiz: string | null }; t: TeacherDict }) {
+function NotDoneRow({ a, t, link }: { a: { id: string; name: string; href: string | null; started: boolean; late: boolean; dueLabel: string | null; quiz: string | null }; t: TeacherDict; link: string }) {
   return (
-    <Row
-      who={a.href ? <Link href={a.href} className="text-blue-800 underline-offset-2 hover:underline">{a.name}</Link> : a.name}
-      what={t.klass.notDoneLine(a.started, a.quiz, a.late ? null : a.dueLabel)}
-      end={a.late ? <span className="rounded-full bg-amber-100 px-3 py-0.5 text-sm font-medium text-amber-800">{t.status.late}</span> : undefined}
+    <FollowRow
+      who={a.href ? <Link href={a.href} className={link}>{a.name}</Link> : a.name}
+      reason={t.klass.notDone}
+      detail={t.klass.notDoneLine(a.started, a.quiz, a.late ? null : a.dueLabel)}
+      end={a.late ? <Tag tone="amber">{t.status.late}</Tag> : undefined}
     />
   );
 }
 
 function StatusTag({ status, label }: { status: QuizStatus; label: string }) {
-  const tone = {
-    draft: "text-neutral-500",
-    generating: "text-blue-800",
-    ready: "bg-blue-100 text-blue-800",
-    open: "bg-green-100 text-green-800",
-    closed: "text-neutral-500",
-    failed: "bg-red-100 text-red-800",
-  }[status];
-  return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-sm ${tone}`}>{label}</span>;
+  const tone: Record<QuizStatus, TagTone | null> = { draft: null, generating: "blue", ready: "blue", open: "green", closed: null, failed: "red" };
+  const tt = tone[status];
+  return tt ? <Tag tone={tt}>{label}</Tag> : <span className="text-sm text-neutral-500">{label}</span>;
 }
 
 /** Request time, kept out of the component body (lint: impure call in render). */
 function nowTime() {
   return Date.now();
-}
-
-/** Last 5 scores, the latest one, and errors still there after a review question. */
-function Trend({ h, t }: { h: StudentHistory | undefined; t: TeacherDict }) {
-  const last = (h?.quizzes ?? []).slice(-5);
-  const taken = last.filter((q) => q.pct !== null);
-  if (!taken.length) return <span className="text-xs text-neutral-400">—</span>;
-  const persistent = (h?.errors ?? []).filter((e) => e.status === "persistent").length;
-  return (
-    <span className="flex shrink-0 items-center gap-2 text-sm text-neutral-600">
-      {persistent > 0 && (
-        <span className="rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-800" title={t.klass.persistentTitle}>
-          {t.klass.persistent(persistent)}
-        </span>
-      )}
-      {last.length > 1 && <Sparkline values={last.map((q) => q.pct)} width={56} height={18} />}
-      <span className="w-11 text-right tabular-nums">{Math.round(taken.at(-1)!.pct ?? 0)} %</span>
-    </span>
-  );
 }
 
 function dueFmt(iso: string, locale: string) {

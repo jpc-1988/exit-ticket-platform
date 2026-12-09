@@ -15,7 +15,7 @@ export function BriefRewriteButton({ sessionId, label, lang }: { sessionId: stri
       <button
         type="button"
         disabled={busy}
-        className="text-xs text-neutral-500 underline hover:text-neutral-900 disabled:opacity-50"
+        className="text-sm text-blue-700 underline underline-offset-2 hover:text-blue-900 disabled:opacity-50"
         onClick={async () => {
           setBusy(true);
           setError(null);
