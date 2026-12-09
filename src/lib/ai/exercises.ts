@@ -166,12 +166,15 @@ export type GenerationLog = {
   corrections: Patch[][];
 };
 
-/** Patch rounds after a failed review: only the faulty passages are rewritten. */
-const PATCH_ROUNDS = 2;
+/** Patch rounds after a failed review: only the faulty passages are rewritten. One round:
+ * in a Dec 2026 test (4 sets, small sample) a second round fixed 1 set and no review found a
+ * serious problem, for a second Sonnet call and review on every set that still failed.
+ * Leftovers stay logged and flagged as usual. */
+const PATCH_ROUNDS = 1;
 
 /**
  * Write one exercise set, check it with a second model, then correct only
- * the faulty passages (up to two rounds) while the check fails. The lesson
+ * the faulty passages (one round) if the check fails. The lesson
  * context is cached across the class's groups.
  */
 export async function generateExerciseSet(
