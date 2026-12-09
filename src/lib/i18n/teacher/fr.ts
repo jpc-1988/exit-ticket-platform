@@ -71,6 +71,9 @@ export const fr = {
     budget: (spent: string, limit: string) => `IA ce mois-ci : ${spent} sur ${limit}.`,
   },
   support: {
+    actionLabel: "Action menée",
+    noAction: "aucune (simple note)",
+    actions: { reteach: "Réexpliqué en classe", small_group: "Petit groupe", tutoring: "Orienté vers le soutien", family: "Contact avec la famille", other: "Autre action" },
     title: "Suivi avec la spécialiste",
     titleSpecialist: "Suivi",
     status: "Statut",

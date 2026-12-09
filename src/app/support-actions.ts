@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { SUPPORT_ACTIONS } from "@/lib/support";
 import { requireStaff } from "@/lib/teacher";
 
 /*
@@ -29,11 +30,23 @@ export async function setSupportStatus(studentId: string, status: string) {
   refresh();
 }
 
-/** A note, or a teacher's referral to the specialist ("I'm worried about…"). */
+/**
+ * A note, a teacher's referral to the specialist ("I'm worried about…"), or,
+ * when an action is chosen, what was done for the student (teacher or specialist).
+ */
 export async function addSupportNote(studentId: string, kind: "note" | "referral", formData: FormData) {
   const body = String(formData.get("body") ?? "").trim().slice(0, 2000);
   if (!id.safeParse(studentId).success) return;
+  const action = z.enum(SUPPORT_ACTIONS).safeParse(formData.get("action"));
   const { supabase, user, role, t } = await requireStaff();
+  if (kind === "note" && action.success) {
+    // An action may come without words: its type is the record.
+    await supabase
+      .from("support_notes")
+      .insert({ student_id: studentId, author_id: user.id, kind: "action", action: action.data, body: body || t.support.actions[action.data] });
+    refresh();
+    return;
+  }
   // A referral may come without words: the signal itself is the message.
   const text = body || (kind === "referral" ? t.support.referredNoText : "");
   if (!text) return;

@@ -71,6 +71,9 @@ export const en: TeacherDict = {
     budget: (spent: string, limit: string) => `AI this month: ${spent} of ${limit}.`,
   },
   support: {
+    actionLabel: "Action taken",
+    noAction: "none (just a note)",
+    actions: { reteach: "Retaught in class", small_group: "Small group", tutoring: "Referred to tutoring", family: "Contacted the family", other: "Other action" },
     title: "Follow-up with the specialist",
     titleSpecialist: "Follow-up",
     status: "Status",

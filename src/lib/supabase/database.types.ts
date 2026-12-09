@@ -1197,6 +1197,7 @@ export type Database = {
       }
       support_notes: {
         Row: {
+          action: string | null
           author_id: string | null
           body: string
           created_at: string
@@ -1206,6 +1207,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          action?: string | null
           author_id?: string | null
           body: string
           created_at?: string
@@ -1214,6 +1216,7 @@ export type Database = {
           student_id: string
         }
         Update: {
+          action?: string | null
           author_id?: string | null
           body?: string
           created_at?: string

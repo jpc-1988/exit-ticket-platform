@@ -71,6 +71,9 @@ export const es: TeacherDict = {
     budget: (spent: string, limit: string) => `IA este mes: ${spent} de ${limit}.`,
   },
   support: {
+    actionLabel: "Acción realizada",
+    noAction: "ninguna (solo una nota)",
+    actions: { reteach: "Reexplicado en clase", small_group: "Grupo pequeño", tutoring: "Derivado a apoyo", family: "Contacto con la familia", other: "Otra acción" },
     title: "Seguimiento con la especialista",
     titleSpecialist: "Seguimiento",
     status: "Estado",

@@ -14,6 +14,10 @@ export type SignalKind = "failed_twice" | "persistent" | "low_streak" | "not_don
 export type Signal = { kind: SignalKind; date: string; detail: string | null };
 export type SupportStatus = "new" | "seen" | "following" | "closed";
 
+/** What was done for a student (a support note of kind "action"). Mirrored in the table's check. */
+export const SUPPORT_ACTIONS = ["reteach", "small_group", "tutoring", "family", "other"] as const;
+export type SupportAction = (typeof SUPPORT_ACTIONS)[number];
+
 export type SupportRow = {
   student: { id: string; name: string; section_id: string; section_name: string };
   signals: Signal[];
@@ -104,7 +108,7 @@ export function toFollow(rows: SupportRow[]) {
 
 export type SupportFile = {
   status: { status: SupportStatus; updated_at: string; by: string } | null;
-  notes: { id: string; kind: "note" | "referral"; body: string; created_at: string; author: string; mine: boolean }[];
+  notes: { id: string; kind: "note" | "referral" | "action"; action: SupportAction | null; body: string; created_at: string; author: string; mine: boolean }[];
   accommodations: { extra_time_pct: number; read_aloud: boolean };
   /** Whether a learning specialist follows the student's class. */
   specialistFollows: boolean;
@@ -114,7 +118,7 @@ export type SupportFile = {
 export async function loadSupport(db: Client, studentId: string, sectionId: string, me: string): Promise<SupportFile> {
   const [{ data: status }, { data: notes }, { data: acc }, { data: shares }] = await Promise.all([
     db.from("support_status").select("status, updated_at, updated_by").eq("student_id", studentId).maybeSingle(),
-    db.from("support_notes").select("id, kind, body, created_at, author_id").eq("student_id", studentId).order("created_at", { ascending: false }),
+    db.from("support_notes").select("id, kind, action, body, created_at, author_id").eq("student_id", studentId).order("created_at", { ascending: false }),
     db.from("accommodations").select("extra_time_pct, read_aloud").eq("student_id", studentId).maybeSingle(),
     db.from("section_shares").select("specialist_id").eq("section_id", sectionId),
   ]);
@@ -123,7 +127,7 @@ export async function loadSupport(db: Client, studentId: string, sectionId: stri
   const who = (id: string | null | undefined) => people?.find((p) => p.id === id)?.display_name || "—";
   return {
     status: status ? { status: status.status as SupportStatus, updated_at: status.updated_at, by: who(status.updated_by) } : null,
-    notes: (notes ?? []).map((n) => ({ id: n.id, kind: n.kind as "note" | "referral", body: n.body, created_at: n.created_at, author: who(n.author_id), mine: n.author_id === me })),
+    notes: (notes ?? []).map((n) => ({ id: n.id, kind: n.kind as "note" | "referral" | "action", action: (n.action as SupportAction | null) ?? null, body: n.body, created_at: n.created_at, author: who(n.author_id), mine: n.author_id === me })),
     accommodations: { extra_time_pct: acc?.extra_time_pct ?? 0, read_aloud: acc?.read_aloud ?? false },
     specialistFollows: (shares ?? []).length > 0,
   };
