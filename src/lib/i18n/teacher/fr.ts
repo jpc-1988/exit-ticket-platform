@@ -455,6 +455,7 @@ export const fr = {
       "Des questions nouvelles qui vérifient si les erreurs fréquentes des derniers quiz sont corrigées. Elles s'ajoutent aux questions du jour et ne comptent pas dans le niveau de l'élève.",
     reviewAdd: "Ajouter des questions de révision",
     reviewOptionMeta: (n: number, date: string) => `${n} élève${n > 1 ? "s" : ""}, quiz du ${date}`,
+    reviewRetested: (right: number, total: number) => `déjà revue : ${right}/${total} justes`,
     reviewOnePerError: "Une question par erreur cochée : décochez-en une pour en choisir une autre.",
     reviewTickOne: "Cochez au moins une erreur.",
     reviewNeedsTime: (n: number, need: number, minutes: number) =>
@@ -881,7 +882,7 @@ export const fr = {
     subtitle: (klass: string, date: string, unit: string, from: number, to: number) => `${klass}, quiz du ${date}, ${unit}, diapos ${from} à ${to}`,
     wholePath: (name: string) => `Tout le parcours ${/^[aeiouyàâäéèêëîïôöûùü]/i.test(name) ? "d'" : "de "}${name} : quiz, exercices, erreurs`,
     quizScore: (correct: string, total: number, pct: number) => `Quiz : ${correct}/${total} (${pct} %)`,
-    stuck: "Où il bloque encore",
+    stuck: "Ce qui bloque encore",
     recurring: "Idée qui revient :",
     questions: "Questions pour l'entretien",
     aiNote: "Résumé rédigé par l'IA à partir des réponses ci-dessous (sans le nom de l'élève).",

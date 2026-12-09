@@ -27,7 +27,7 @@ export type QuizDraft = {
   bankCrossClass?: boolean;
 };
 
-export type ReviewOption = { id: string; short: string; label: string; count: number; date: string };
+export type ReviewOption = { id: string; short: string; label: string; count: number; date: string; retested?: { right: number; total: number } | null };
 
 type Unit = { id: string; title: string; slideCount: number; documents: { id: string; title: string; kind: string }[] };
 
@@ -72,7 +72,7 @@ export function PrepareQuizForm({
   const [reviewOn, setReviewOn] = useState(draftTicked.length > 0 && (d?.reviewCount ?? 0) > 0);
   const [reviewCount, setReviewCount] = useState(d?.reviewCount || 2);
   // One question per error: no more errors ticked than questions asked (most frequent pre-ticked).
-  const [ticked, setTicked] = useState<string[]>(() => (draftTicked.length ? draftTicked : reviewOptions.slice(0, 2).map((o) => o.id)));
+  const [ticked, setTicked] = useState<string[]>(() => (draftTicked.length ? draftTicked : (reviewOptions.some((o) => !o.retested) ? reviewOptions.filter((o) => !o.retested) : reviewOptions).slice(0, 2).map((o) => o.id)));
   const reviewN = reviewOn ? Math.min(reviewCount, ticked.length) : 0;
   const [bankReuse, setBankReuse] = useState(d?.bankReuse ?? true);
   const [bankCrossClass, setBankCrossClass] = useState(d?.bankCrossClass ?? true);
@@ -301,7 +301,7 @@ export function PrepareQuizForm({
                           onChange={(e) => setTicked((t) => (e.target.checked ? [...t, o.id] : t.filter((x) => x !== o.id)))}
                         />
                         <span>
-                          {o.short} <span className="text-neutral-500">{t.reviewOptionMeta(o.count, o.date)}</span>
+                          {o.short} <span className="text-neutral-500">{t.reviewOptionMeta(o.count, o.date)}{o.retested ? `, ${t.reviewRetested(o.retested.right, o.retested.total)}` : ""}</span>
                         </span>
                       </label>
                     </li>

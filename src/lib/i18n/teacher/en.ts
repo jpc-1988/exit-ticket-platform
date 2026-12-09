@@ -454,6 +454,7 @@ export const en: TeacherDict = {
       "New questions that check whether the frequent errors of the last quizzes are fixed. They come on top of today's questions and do not count in the student's level.",
     reviewAdd: "Add review questions",
     reviewOptionMeta: (n: number, date: string) => `${plural(n, "student", "students")}, quiz of ${date}`,
+    reviewRetested: (right: number, total: number) => `already reviewed: ${right}/${total} right`,
     reviewOnePerError: "One question per ticked error: untick one to choose another.",
     reviewTickOne: "Tick at least one error.",
     reviewNeedsTime: (n: number, need: number, minutes: number) =>

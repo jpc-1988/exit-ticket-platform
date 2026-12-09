@@ -454,6 +454,7 @@ export const es: TeacherDict = {
       "Preguntas nuevas que comprueban si los errores frecuentes de los últimos quiz están corregidos. Se añaden a las preguntas del día y no cuentan en el nivel del alumno.",
     reviewAdd: "Añadir preguntas de repaso",
     reviewOptionMeta: (n: number, date: string) => `${plural(n, "alumno", "alumnos")}, quiz del ${date}`,
+    reviewRetested: (right: number, total: number) => `ya repasado: ${right}/${total} correctas`,
     reviewOnePerError: "Una pregunta por error marcado: desmarque uno para elegir otro.",
     reviewTickOne: "Marque al menos un error.",
     reviewNeedsTime: (n: number, need: number, minutes: number) =>
@@ -879,7 +880,7 @@ export const es: TeacherDict = {
     subtitle: (klass: string, date: string, unit: string, from: number, to: number) => `${klass}, quiz del ${date}, ${unit}, diapositivas ${from} a ${to}`,
     wholePath: (name: string) => `Todo el recorrido de ${name}: quiz, ejercicios, errores`,
     quizScore: (correct: string, total: number, pct: number) => `Quiz: ${correct}/${total} (${pct} %)`,
-    stuck: "Dónde sigue bloqueado",
+    stuck: "Lo que aún no está claro",
     recurring: "Idea recurrente:",
     questions: "Preguntas para la entrevista",
     aiNote: "Resumen redactado por la IA a partir de las respuestas de abajo (sin el nombre del alumno).",

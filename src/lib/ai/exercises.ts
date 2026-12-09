@@ -8,6 +8,7 @@ import { recheckCopies } from "@/lib/exercises/overlap";
 import { cacheable, generateObject, TruncatedError, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
+import { flagsTeacher, type Verdict } from "@/lib/exercises/verdict";
 
 // ---------------------------------------------------------------- content schema
 
@@ -115,6 +116,12 @@ const verdictSchema = z.object({
     .string()
     .optional()
     .describe("If not ok: each problem in the teacher's language (the teacher reads it): round and step, what is wrong, what would be right."),
+  serious: z
+    .boolean()
+    .optional()
+    .describe(
+      "If not ok: true when at least one problem could teach something wrong (a wrong or arguable answer key, a factual error, feedback that contradicts its option, a wrong order); false when every problem is about form (a right answer longer than the others), closeness to a quiz question, difficulty or wording.",
+    ),
 });
 
 const patchSchema = z.object({
@@ -179,7 +186,7 @@ export async function generateExerciseSet(
     /** Every scored quiz question, in order: the re-check must not reword one. */
     quizPrompts: string[];
   },
-): Promise<{ content: ExerciseContent; checkerPassed: boolean; checkerNote?: string; usage: Usage[]; log: GenerationLog }> {
+): Promise<{ content: ExerciseContent; checkerPassed: boolean; checkerNote?: string; flagTeacher: boolean; usage: Usage[]; log: GenerationLog }> {
   const usage: Usage[] = [];
   const blocks = cacheable(ctx.blocks);
   const sys = system(ctx.gradeLevel, opts.language);
@@ -276,7 +283,14 @@ Fix ONLY these problems, staying faithful to the lesson material. Return the min
     verdict = await review(blocks, content, quiz, opts.language, usage, tl);
     log.reviews.push(verdict);
   }
-  return { content, checkerPassed: verdict.ok, checkerNote: verdict.ok ? undefined : verdict.problem, usage, log };
+  return {
+    content,
+    checkerPassed: verdict.ok,
+    checkerNote: verdict.ok ? undefined : verdict.problem,
+    flagTeacher: flagsTeacher(verdict),
+    usage,
+    log,
+  };
 }
 
 function applyPatches(content: ExerciseContent, patches: Patch[]): ExerciseContent {
@@ -340,7 +354,6 @@ async function review(
   return { ok: false, problem: [model.ok ? null : model.problem, found].filter(Boolean).join("\n"), modelOk: model.ok, copies: copies.length };
 }
 
-type Verdict = { ok: boolean; problem?: string; modelOk?: boolean; copies?: number };
 
 async function reviewByModel(
   blocks: ReturnType<typeof cacheable>,
@@ -352,7 +365,7 @@ async function reviewByModel(
 ) {
   const ask = (maxTokens: number) => generateObject({
     model: MODELS.fast,
-    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; no right answer stands out by being longer or more detailed than the wrong ones; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate; each re-check question tests the same idea as the quiz questions the group missed, is a new question (not one of the quiz questions reworded) and is not harder than them (no extra reasoning step, no rarer vocabulary, no detail the lesson did not stress). Be strict on answer keys and facts. Write each problem in ${languageForPrompt(teacherLanguage)}, for the teacher, in one or two sentences: where (round number and step number, counted from 1; never the JSON field or step type names), what is wrong, what would be right. Judge the exercises only: the course or level name in the material is not part of them. At most 6 problems, the most serious first.`,
+    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; no right answer stands out by being longer or more detailed than the wrong ones; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate; each re-check question tests the same idea as the quiz questions the group missed, is a new question (not one of the quiz questions reworded) and is not harder than them (no extra reasoning step, no rarer vocabulary, no detail the lesson did not stress). Be strict on answer keys and facts. Write each problem in ${languageForPrompt(teacherLanguage)}, for the teacher, in one or two sentences: where (round number and step number, counted from 1; never the JSON field or step type names), what is wrong, what would be right. Judge the exercises only: the course or level name in the material is not part of them. At most 6 problems, the most serious first. If not ok, set serious: true only if a problem could teach something wrong (key, fact, feedback, order).`,
     content: [...blocks, { type: "text", text: `Exercises to review:\n${JSON.stringify(content)}\n\n${quizForReview(quiz)}` }],
     schema: verdictSchema,
     maxTokens,
@@ -372,7 +385,7 @@ async function reviewByModel(
     } catch (e2) {
       if (!(e2 instanceof TruncatedError)) throw e2;
       usage.push(e2.usage);
-      return { ok: false, problem: teacherDict(teacherLanguage).ai.reviewIncomplete };
+      return { ok: false, serious: true, problem: teacherDict(teacherLanguage).ai.reviewIncomplete };
     }
   }
 }
