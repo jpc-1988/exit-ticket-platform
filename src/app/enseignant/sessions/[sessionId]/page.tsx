@@ -89,7 +89,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
     ]);
     const { data: sets } = await supabase
       .from("exercise_sets")
-      .select("id, objective_key, tier, group_key, misconceptions, minutes, checker_passed, checker_note, content, assignments(student_id, status, round, optional, due_at, rechecks(round, passed))")
+      .select("id, objective_key, tier, group_key, misconceptions, minutes, checker_passed, checker_note, content, held, withheld, assignments(student_id, status, round, optional, due_at, release_at, rechecks(round, passed))")
       .eq("session_id", session.id)
       .order("objective_key");
     const nameOf = (id: string) => {
@@ -150,6 +150,8 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       checker_passed: x.checker_passed,
       checker_note: x.checker_note,
       content: x.content as unknown as ExerciseContent,
+      held: x.held,
+      withheld: x.withheld,
       students: x.assignments
         .map((a) => ({ id: a.student_id, name: nameOf(a.student_id), optional: a.optional, ...practiceStatus(a, nowMs, seen.has(a.student_id), lang) }))
         .sort((a, b) => Number(a.optional) - Number(b.optional) || a.name.localeCompare(b.name, locale)),

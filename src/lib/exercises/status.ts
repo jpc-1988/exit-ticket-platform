@@ -4,13 +4,15 @@ import { teacherDict } from "@/lib/i18n/teacher";
 export type PracticeStatus = { label: string; tone: "green" | "red" | "amber" | "grey" };
 
 export function practiceStatus(
-  a: { status: string; round: number; optional: boolean; due_at: string | null; rechecks: { round: number; passed: boolean | null }[] },
+  a: { status: string; round: number; optional: boolean; due_at: string | null; release_at?: string; rechecks: { round: number; passed: boolean | null }[] },
   nowMs: number,
   /** The teacher marked the follow-up as seen with the student. */
   seen = false,
   lang = "fr",
 ): PracticeStatus {
   const t = teacherDict(lang).status;
+  // « Relire avant envoi »: not released yet, the student does not see it.
+  if (a.release_at && Date.parse(a.release_at) > nowMs) return { label: t.held, tone: "grey" };
   if (a.optional) return a.status === "completed" ? { label: t.optionalDone, tone: "green" } : { label: t.optional, tone: "grey" };
   if (a.rechecks.some((r) => r.round === 2 && r.passed === false)) {
     return seen ? { label: t.seen, tone: "grey" } : { label: t.toSee, tone: "red" };

@@ -264,7 +264,9 @@ export type Database = {
           checker_passed: boolean | null
           content: NonNullable<Json>
           created_at: string
+          generation: Json | null
           group_key: string
+          held: boolean
           id: string
           mandatory: boolean
           minutes: number
@@ -274,6 +276,7 @@ export type Database = {
           round: number
           session_id: string
           tier: Database["public"]["Enums"]["tier"]
+          withheld: boolean
         }
         ComputedFields: never
         Insert: {
@@ -281,6 +284,8 @@ export type Database = {
           checker_passed?: boolean | null
           content: NonNullable<Json>
           created_at?: string
+          generation?: Json | null
+          held?: boolean
           group_key?: string
           id?: string
           mandatory: boolean
@@ -291,12 +296,15 @@ export type Database = {
           round?: number
           session_id: string
           tier: Database["public"]["Enums"]["tier"]
+          withheld?: boolean
         }
         Update: {
           checker_note?: string | null
           checker_passed?: boolean | null
           content?: NonNullable<Json>
           created_at?: string
+          generation?: Json | null
+          held?: boolean
           group_key?: string
           id?: string
           mandatory?: boolean
@@ -307,6 +315,7 @@ export type Database = {
           round?: number
           session_id?: string
           tier?: Database["public"]["Enums"]["tier"]
+          withheld?: boolean
         }
         Relationships: [
           {
@@ -866,6 +875,7 @@ export type Database = {
           passed_threshold: number
           quiz_items: number
           quiz_minutes: number
+          review_practice: boolean
           short_items: number
         }
         ComputedFields: never
@@ -883,6 +893,7 @@ export type Database = {
           passed_threshold?: number
           quiz_items?: number
           quiz_minutes?: number
+          review_practice?: boolean
           short_items?: number
         }
         Update: {
@@ -899,6 +910,7 @@ export type Database = {
           passed_threshold?: number
           quiz_items?: number
           quiz_minutes?: number
+          review_practice?: boolean
           short_items?: number
         }
         Relationships: [
@@ -1185,6 +1197,7 @@ export type Database = {
       }
       support_notes: {
         Row: {
+          action: string | null
           author_id: string | null
           body: string
           created_at: string
@@ -1194,6 +1207,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          action?: string | null
           author_id?: string | null
           body: string
           created_at?: string
@@ -1202,6 +1216,7 @@ export type Database = {
           student_id: string
         }
         Update: {
+          action?: string | null
           author_id?: string | null
           body?: string
           created_at?: string

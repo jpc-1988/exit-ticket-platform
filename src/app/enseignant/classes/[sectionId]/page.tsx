@@ -32,7 +32,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const { data: section } = await supabase
     .from("sections")
     .select(
-      "id, name, class_code, current_unit_id, last_slide_covered, language, passed_threshold, fragile_threshold, quiz_minutes, quiz_items, short_items, difficulty, course:courses(id, name, units(id, title, position, slides(count), materials(id, title, kind))), students(id, first_name, last_initial, login_code), sessions(id, status, slide_from, slide_to, created_at, unit:units(title))",
+      "id, name, class_code, current_unit_id, last_slide_covered, language, passed_threshold, fragile_threshold, quiz_minutes, quiz_items, short_items, difficulty, review_practice, course:courses(id, name, units(id, title, position, slides(count), materials(id, title, kind))), students(id, first_name, last_initial, login_code), sessions(id, status, slide_from, slide_to, created_at, unit:units(title))",
     )
     .eq("id", sectionId)
     .maybeSingle();
@@ -62,6 +62,8 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       .eq("set.mandatory", true)
       .eq("optional", false)
       .neq("status", "completed")
+      // Held for the teacher's review (« Relire avant envoi »): not the student's to do yet.
+      .lte("release_at", new Date().toISOString())
       .in("student_id", studentIds.length ? studentIds : none),
     supabase
       .from("flags")
@@ -523,6 +525,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
                   quizItems: section.quiz_items,
                   shortItems: section.short_items,
                   difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
+                  reviewPractice: section.review_practice,
                 }}
                 lang={lang}
               />

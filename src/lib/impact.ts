@@ -60,7 +60,7 @@ export async function impactReport(db: Client, sectionIds: string[], nowMs: numb
     db
       .from("sessions")
       .select(
-        "id, section_id, status, created_at, closed_at, slide_from, slide_to, generation, brief, archive_stats, unit:units(title), quiz_results(score_pct, tier, tier_override), session_absences(student_id), exercise_sets(mandatory, assignments(status, optional, due_at, completed_at, rechecks(round, passed)))",
+        "id, section_id, status, created_at, closed_at, slide_from, slide_to, generation, brief, archive_stats, unit:units(title), quiz_results(score_pct, tier, tier_override), session_absences(student_id), exercise_sets(mandatory, assignments(status, optional, due_at, completed_at, release_at, rechecks(round, passed)))",
       )
       .in("section_id", ids)
       .order("created_at"),
@@ -102,7 +102,7 @@ export async function impactReport(db: Client, sectionIds: string[], nowMs: numb
     };
   });
 
-  // Practice → re-check (mandatory sets: two rounds, each ending with a 3-question re-check).
+  // Practice → re-check (mandatory sets: two rounds, each ending with a re-check).
   const practice = { sent: 0, r1: { n: 0, of: 0 }, r2: { n: 0, of: 0 }, failedTwice: 0, passedAfterPractice: { n: 0, of: 0 } };
   const mandatoryDone = { n: 0, of: 0 };
   const onTime = { n: 0, of: 0 };
@@ -113,7 +113,8 @@ export async function impactReport(db: Client, sectionIds: string[], nowMs: numb
       continue;
     }
     for (const set of s.exercise_sets.filter((x) => x.mandatory)) {
-      for (const as of set.assignments.filter((x) => !x.optional)) {
+      // Practice held for the teacher's review is not sent yet.
+      for (const as of set.assignments.filter((x) => !x.optional && Date.parse(x.release_at) <= nowMs)) {
         practice.sent++;
         const r1 = as.rechecks.find((r) => r.round === 1 && r.passed !== null);
         const r2 = as.rechecks.find((r) => r.round === 2 && r.passed !== null);

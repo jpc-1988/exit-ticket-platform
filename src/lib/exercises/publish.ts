@@ -11,6 +11,13 @@ import { errorIndex, type ErrorIndex } from "@/lib/errors";
 import { planExercises, type PlanEntry } from "./plan";
 
 type Admin = ReturnType<typeof createAdminClient>;
+
+/**
+ * Release date of a held set's assignments (« Relire avant envoi »): far in
+ * the future, so RLS and the student pages (release_at <= now) hide them until
+ * the teacher sends the set. A real date, not 'infinity', so JS dates parse it.
+ */
+export const HELD_UNTIL = "9999-12-31T00:00:00.000Z";
 type Teacher = Awaited<ReturnType<typeof createClient>>;
 
 /** Sets generated per call: each call must finish inside one function run. */
@@ -23,13 +30,14 @@ export type SyncResult = { generated: number; remaining: number; failed: string[
  * 1. generate missing exercise sets (a few per call; the caller loops);
  * 2. make each set's assignments match its group: add newcomers, remove
  *    students moved out (only if they have not started).
- * Assignments are released immediately; mandatory ones are due at the
- * quiz's due_at (start of the next class).
+ * Assignments are released immediately, unless the class reviews practice
+ * first (« Relire avant envoi »: held until the teacher sends the set);
+ * mandatory ones are due at the quiz's due_at (start of the next class).
  */
 export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: string): Promise<SyncResult> {
   const { data: session, error } = await admin
     .from("sessions")
-    .select("id, unit_id, slide_from, slide_to, voice_note, settings, objectives, errors, due_at, section:sections(course:courses(teacher_id)), generation, items(*), quiz_results(*), exercise_sets(id, objective_key, tier, group_key)")
+    .select("id, unit_id, slide_from, slide_to, voice_note, settings, objectives, errors, due_at, section:sections(review_practice, course:courses(teacher_id)), generation, items(*), quiz_results(*), exercise_sets(id, objective_key, tier, group_key, held, withheld)")
     .eq("id", sessionId)
     .single();
   if (error || !session) throw new Error("Quiz introuvable.");
@@ -38,6 +46,14 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
   const plan = planExercises(session.quiz_results, errorsIdx.objective);
   const key = (e: { objective_key: string; tier: string; group_key: string }) => `${e.objective_key}|${e.tier}|${e.group_key}`;
   const existing = new Map(session.exercise_sets.map((s) => [key(s), s.id]));
+  // « Relire avant envoi »: sets wait for the teacher; withheld sets are never assigned.
+  const held = new Set(session.exercise_sets.filter((s) => s.held).map((s) => s.id));
+  const withheld = new Set(session.exercise_sets.filter((s) => s.withheld).map((s) => s.id));
+  const reviewFirst = session.section?.review_practice ?? false;
+  const quizPrompts = [...session.items]
+    .filter((i) => !i.excluded && !i.is_spaced_review)
+    .sort((a, b) => a.position - b.position)
+    .map((i) => i.prompt);
   const missing = plan.filter((e) => !existing.has(key(e)));
   const batch = missing.slice(0, PER_CALL);
 
@@ -69,6 +85,7 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
           objectives,
           errors: entry.errorKeys.map((k) => ({ label: errorsIdx.label(k), objective: errorsIdx.objective(k) })),
           missed: missedItems(session.items, responses ?? [], entry, errorsIdx),
+          quizPrompts,
         });
         usage.push(...res.usage);
         const { data: set, error: insErr } = await admin
@@ -85,11 +102,14 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
             content: res.content as NonNullable<Json>,
             checker_passed: res.checkerPassed,
             checker_note: res.checkerNote ?? null,
+            generation: res.log as unknown as Json,
+            held: reviewFirst,
           })
           .select("id")
           .single();
         if (insErr) throw new Error(insErr.message);
         existing.set(key(entry), set.id);
+        if (reviewFirst) held.add(set.id);
         // Still faulty after the targeted corrections: published (no review step), but the teacher is told.
         const teacherId = session.section?.course?.teacher_id;
         if (!res.checkerPassed && teacherId) {
@@ -111,7 +131,7 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
     await Promise.all(batch.slice(1).map(one));
   }
 
-  await syncAssignments(admin, plan, existing, key, session.due_at);
+  await syncAssignments(admin, plan, existing, key, session.due_at, held, withheld);
 
   const gen = (session.generation ?? {}) as { exercises_cost_usd?: number };
   const remaining = plan.filter((e) => !existing.has(key(e))).length;
@@ -133,6 +153,8 @@ async function syncAssignments(
   sets: Map<string, string>,
   key: (e: PlanEntry) => string,
   dueAt: string | null,
+  held: Set<string>,
+  withheld: Set<string>,
 ) {
   const setIds = [...sets.values()];
   if (!setIds.length) return;
@@ -146,7 +168,7 @@ async function syncAssignments(
   const inserts: { exercise_set_id: string; student_id: string; due_at: string | null; release_at: string; optional: boolean }[] = [];
   for (const entry of plan) {
     const setId = sets.get(key(entry));
-    if (!setId) continue;
+    if (!setId || withheld.has(setId)) continue;
     const people = [
       ...entry.studentIds.map((id) => ({ id, optional: false })),
       ...entry.optionalStudentIds.map((id) => ({ id, optional: true })),
@@ -156,7 +178,7 @@ async function syncAssignments(
       const existing = current?.find((a) => a.exercise_set_id === setId && a.student_id === p.id);
       if (!existing) {
         // Optional practice has no due date.
-        inserts.push({ exercise_set_id: setId, student_id: p.id, due_at: p.optional ? null : dueAt, release_at: now, optional: p.optional });
+        inserts.push({ exercise_set_id: setId, student_id: p.id, due_at: p.optional ? null : dueAt, release_at: held.has(setId) ? HELD_UNTIL : now, optional: p.optional });
       } else if (existing.optional !== p.optional && existing.status === "assigned") {
         // The teacher moved the student between fragile and not understood.
         await admin.from("assignments").update({ optional: p.optional, due_at: p.optional ? null : dueAt }).eq("id", existing.id);

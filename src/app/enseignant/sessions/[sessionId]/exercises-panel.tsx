@@ -9,7 +9,7 @@ import { feedbackKey, type CurrentFeedback } from "@/lib/feedback";
 import { localeOf, teacherDict } from "@/lib/i18n/teacher";
 import type { ExerciseContent } from "@/lib/ai/exercises";
 import { TONE_CLASS, type PracticeStatus } from "@/lib/exercises/status";
-import { publishExercises } from "./actions";
+import { publishExercises, regeneratePractice, sendPractice, withholdPractice } from "./actions";
 
 export type PanelSet = {
   id: string;
@@ -23,6 +23,10 @@ export type PanelSet = {
   checker_passed: boolean | null;
   checker_note: string | null;
   content: ExerciseContent;
+  /** « Relire avant envoi »: waiting for the teacher. */
+  held: boolean;
+  /** The teacher chose not to send it. */
+  withheld: boolean;
   students: { id: string; name: string; optional: boolean; label: string; tone: PracticeStatus["tone"] }[];
 };
 
@@ -51,15 +55,28 @@ export function ExercisesPanel({
 }) {
   const all = teacherDict(lang);
   const t = all.exercises;
-  // Sets left without students (levels changed) are kept but not shown.
+  // Sets left without students (levels changed) are kept but not shown; withheld sets stay visible.
   const sets = allSets
-    .filter((s) => s.students.length)
+    .filter((s) => s.students.length || s.withheld)
     .sort((a, b) => Number(b.tier === "not_understood") - Number(a.tier === "not_understood") || b.students.length - a.students.length);
   const router = useRouter();
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const started = useRef(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const heldSets = sets.filter((s) => s.held);
+
+  async function review(setId: string | null, action: "send" | "withhold" | "rewrite") {
+    setBusy(setId ?? "all");
+    setFailure(null);
+    const call = action === "send" ? sendPractice(sessionId, setId) : action === "withhold" ? withholdPractice(sessionId, setId!) : regeneratePractice(sessionId, setId!);
+    const res = await call.catch(() => ({ ok: false as const, error: all.common.connectionLost }));
+    setBusy(null);
+    if (!res.ok) setFailure(res.error);
+    router.refresh();
+    if (res.ok && action === "rewrite") void publish();
+  }
 
   async function publish() {
     setRunning(true);
@@ -108,6 +125,14 @@ export function ExercisesPanel({
       </p>
 
       {running && <Notice tone="info">{message ?? t.writing}</Notice>}
+      {heldSets.length > 0 && !running && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          <span>{t.heldNotice(heldSets.length)}</span>
+          <Button onClick={() => review(null, "send")} disabled={busy !== null}>
+            {t.sendAll}
+          </Button>
+        </div>
+      )}
       {(failure || (status === "failed" && error)) && !running && (
         <div className="flex flex-col gap-2">
           <Notice tone="error">{t.someFailed(failure ?? error ?? "")}</Notice>
@@ -137,8 +162,13 @@ export function ExercisesPanel({
                 )}
                 {s.content.rounds[0]?.title}
               </p>
-              <span className={`rounded px-2 py-0.5 text-xs ${s.tier === "fragile" ? "bg-amber-50 text-amber-800" : "bg-red-50 text-red-800"}`}>
-                {t.tierLabel[s.tier]}, {s.minutes} min
+              <span className="flex flex-wrap gap-2">
+                {(s.held || s.withheld) && (
+                  <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">{s.held ? t.heldTag : t.withheldTag}</span>
+                )}
+                <span className={`rounded px-2 py-0.5 text-xs ${s.tier === "fragile" ? "bg-amber-50 text-amber-800" : "bg-red-50 text-red-800"}`}>
+                  {t.tierLabel[s.tier]}, {s.minutes} min
+                </span>
               </span>
             </div>
             <p className="mt-1 text-neutral-600">
@@ -149,6 +179,23 @@ export function ExercisesPanel({
                 : t.target(s.misconceptions.join(" ; "))}
             </p>
             {s.checker_passed === false && <p className="mt-1 text-xs text-amber-800">{t.flagged(s.checker_note ?? "")}</p>}
+            {(s.held || s.withheld) && !running && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {s.held && (
+                  <Button onClick={() => review(s.id, "send")} disabled={busy !== null}>
+                    {t.send}
+                  </Button>
+                )}
+                <Button variant="secondary" onClick={() => review(s.id, "rewrite")} disabled={busy !== null}>
+                  {t.rewrite}
+                </Button>
+                {s.held && (
+                  <Button variant="secondary" onClick={() => review(s.id, "withhold")} disabled={busy !== null}>
+                    {t.withhold}
+                  </Button>
+                )}
+              </div>
+            )}
             <div className="mt-2">
               <FeedbackControl sessionId={sessionId} kind="exercise_set" targetId={s.id} current={feedback[feedbackKey("exercise_set", s.id)]} lang={lang} />
             </div>
