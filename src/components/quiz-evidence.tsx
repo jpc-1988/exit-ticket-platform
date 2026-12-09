@@ -167,7 +167,8 @@ export async function QuizEvidence({ sessionId, studentId }: { sessionId: string
                 {f.recheckOf(r.round)}{" "}
                 <span className={r.recheck.passed ? "text-green-800" : "text-red-800"}>
                   {r.recheck.passed ? f.passed : f.failed}
-                  {r.recheck.score_pct !== null && ` (${Math.round((r.recheck.score_pct / 100) * 3)}/3)`}
+                  {r.recheck.score_pct !== null && r.recheck.questions.length > 0 &&
+                    ` (${Math.round((r.recheck.score_pct / 100) * r.recheck.questions.length)}/${r.recheck.questions.length})`}
                 </span>
               </p>
               <ol className="mt-2 flex flex-col gap-3 text-sm">
