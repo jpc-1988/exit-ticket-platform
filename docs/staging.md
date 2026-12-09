@@ -52,4 +52,4 @@ In Vercel, Settings → Environment Variables:
 2. Add the same three names for Preview only, with the staging values (URL `https://gjtcghevgnamrzonjese.supabase.co`, the staging publishable key, a staging secret key from its API Keys page).
 3. Optional: `ANTHROPIC_API_KEY` for Preview, from a separate Anthropic workspace with a low monthly spend limit, so a preview can never spend the production budget.
 
-Change all three Supabase variables together: a preview with staging's URL and production's secret key fails, and the reverse would write to production.
+Leave the branch field empty when adding a Preview variable (a per-branch copy overrides the general one for that branch). Change all three Supabase variables together: a preview with staging's URL and production's secret key fails, and the reverse would write to production.
