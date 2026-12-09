@@ -263,7 +263,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
           <ul className="flex flex-col gap-1 text-sm">
             {objectives.map((o) => (
               <li key={o.key}>
-                <span className="mr-2 tabular-nums tracking-wide text-neutral-400">{o.key}</span>
+                <span className="mr-2 tabular-nums tracking-wide text-neutral-500">{o.key}</span>
                 {o.label}
               </li>
             ))}

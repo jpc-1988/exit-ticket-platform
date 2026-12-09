@@ -15,7 +15,7 @@ export function RemoveQuizButton({ sessionId, sectionId, withResults, lang }: { 
   const [error, setError] = useState<string | null>(null);
   if (!asking) {
     return (
-      <button type="button" onClick={() => setAsking(true)} className="text-xs text-neutral-400 hover:text-red-700 hover:underline" aria-label={t.aria}>
+      <button type="button" onClick={() => setAsking(true)} className="text-xs text-neutral-500 hover:text-red-700 hover:underline" aria-label={t.aria}>
         {all.common.delete}
       </button>
     );

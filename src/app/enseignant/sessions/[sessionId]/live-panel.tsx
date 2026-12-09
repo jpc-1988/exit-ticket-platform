@@ -104,7 +104,7 @@ export function LivePanel({ sessionId, initial, joinCode, lang }: { sessionId: s
                   <p className={rate === null ? "text-neutral-500" : rate >= 0.8 ? "text-green-700" : rate >= 0.5 ? "text-amber-700" : "text-red-700"}>
                     {rate === null ? (i.type === "short" ? t.writtenAnswers : "—") : `${Math.round(rate * 100)} %`}
                   </p>
-                  <p className="text-neutral-400">{t.answers(i.answered)}</p>
+                  <p className="text-neutral-500">{t.answers(i.answered)}</p>
                 </div>
               );
             })}
@@ -127,10 +127,10 @@ export function LivePanel({ sessionId, initial, joinCode, lang }: { sessionId: s
                   onChange={(e) => startTransition(async () => { await toggleAbsent(sessionId, s.id, e.target.checked); refresh(); })}
                   aria-label={t.absentAria(s.name)}
                 />
-                <span className={s.state === "absent" ? "text-neutral-400 line-through" : ""}>{s.name}</span>
+                <span className={s.state === "absent" ? "text-neutral-500 line-through" : ""}>{s.name}</span>
               </label>
               <span
-                className={`text-xs ${s.state === "submitted" ? "text-green-700" : s.state === "in_progress" ? "text-blue-700" : "text-neutral-400"}`}
+                className={`text-xs ${s.state === "submitted" ? "text-green-700" : s.state === "in_progress" ? "text-blue-700" : "text-neutral-500"}`}
               >
                 {t.states[s.state]}
                 {s.state === "in_progress" && `, ${t.answers(s.answered)}`}

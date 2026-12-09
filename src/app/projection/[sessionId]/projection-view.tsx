@@ -66,7 +66,7 @@ export function ProjectionView({
           <p className="text-xl text-neutral-500">{t.projPace(minutes)}</p>
         </>
       )}
-      <p className="mt-6 text-lg text-neutral-400">
+      <p className="mt-6 text-lg text-neutral-500">
         {loginUrl} · {t.projClassCode} <span className="tabular-nums tracking-wide text-neutral-600">{classCode}</span>
       </p>
     </main>

@@ -27,7 +27,8 @@ export function Segments({
       {Array.from({ length: total }, (_, i) => {
         const tone = i === current ? "bg-blue-700" : done(i) ? "bg-blue-700/55" : "bg-neutral-200";
         return onPick ? (
-          <button key={i} type="button" tabIndex={-1} aria-hidden onClick={() => onPick(i)} className={`h-2 flex-1 ${tone}`} />
+          // Mouse shortcut only (keyboard users have Précédente / Suivante): not a control inside the progress bar.
+          <span key={i} aria-hidden onClick={() => onPick(i)} className={`h-2 flex-1 cursor-pointer ${tone}`} />
         ) : (
           <span key={i} className={`h-2 flex-1 ${tone}`} />
         );

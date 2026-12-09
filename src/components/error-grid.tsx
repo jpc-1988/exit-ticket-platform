@@ -14,7 +14,7 @@ export function ErrorGrid({ grid, sessionId, caption, t }: { grid: Grid; session
   const others = grid.otherCount > 0;
   return (
     <div>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[560px] text-[15px]">
           <caption className="sr-only">{caption}</caption>
           <thead>

@@ -43,6 +43,7 @@ export function StudentHistoryCards({ h, t: all, lang, quizHref }: { h: StudentH
                 <span>{t.sparkLegend}</span>
               </div>
             )}
+            <div className="relative overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b-2 border-neutral-300 text-left text-[13px] tracking-wide text-neutral-500 uppercase">
@@ -62,19 +63,20 @@ export function StudentHistoryCards({ h, t: all, lang, quizHref }: { h: StudentH
                       </Link>
                     </td>
                     <td className="py-2 pr-4 text-neutral-700">{q.title}</td>
-                    <td className="py-2 pr-4 whitespace-nowrap">{q.absent ? <span className="text-neutral-400">{t.absent}</span> : `${Math.round(q.pct ?? 0)} %`}</td>
+                    <td className="py-2 pr-4 whitespace-nowrap">{q.absent ? <span className="text-neutral-500">{t.absent}</span> : `${Math.round(q.pct ?? 0)} %`}</td>
                     <td className="py-2 pr-4 whitespace-nowrap">
                       {q.tier && q.tier in TIER && (
                         <span className={`${TAG_CLASS} ${TIER[q.tier as keyof typeof TIER]}`}>{all.tiers[q.tier as keyof typeof TIER]}</span>
                       )}
                     </td>
                     <td className="py-2 whitespace-nowrap">
-                      {q.practice ? <span className={`${TAG_CLASS} ${TONE_CLASS[q.practice.tone]}`}>{q.practice.label}</span> : <span className="text-neutral-400">—</span>}
+                      {q.practice ? <span className={`${TAG_CLASS} ${TONE_CLASS[q.practice.tone]}`}>{q.practice.label}</span> : <span className="text-neutral-500">—</span>}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
             <p className="mt-3 text-[13px] text-neutral-500">{t.clickDate}</p>
           </Section>
 
