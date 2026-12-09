@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { MODELS } from "./models";
 
 let client: Anthropic | null = null;
 
@@ -78,12 +79,14 @@ export async function generateObject<T extends z.ZodType>({
   maxRetries?: number;
 }): Promise<{ data: z.infer<T>; usage: Usage }> {
   const started = Date.now();
+  // AI_EFFORT_<ROLE> (low | medium | high): reasoning effort for that model role; unset = the model's default.
+  const effort = effortFor(model);
   const response = await anthropic().messages.create({
     model,
     max_tokens: maxTokens,
     system,
     messages: [{ role: "user", content }],
-    output_config: { format: { type: "json_schema", schema: apiSchema(schema) } },
+    output_config: { format: { type: "json_schema", schema: apiSchema(schema) }, ...(effort ? { effort } : {}) },
   }, { ...(timeoutMs ? { timeout: timeoutMs } : {}), ...(maxRetries !== undefined ? { maxRetries } : {}) });
 
   if (response.stop_reason === "max_tokens") {
@@ -114,6 +117,12 @@ export async function generateObject<T extends z.ZodType>({
     );
   }
   return { data: parsed.data, usage: usageOf(response, model, started) };
+}
+
+function effortFor(model: string): "low" | "medium" | "high" | undefined {
+  const role = model === MODELS.design ? "DESIGN" : model === MODELS.fast ? "FAST" : null;
+  const v = role ? process.env[`AI_EFFORT_${role}`] : undefined;
+  return v === "low" || v === "medium" || v === "high" ? v : undefined;
 }
 
 function usageOf(response: Anthropic.Messages.Message, model: string, started: number): Usage {
