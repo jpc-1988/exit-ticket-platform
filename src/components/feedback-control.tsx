@@ -75,7 +75,14 @@ export function FeedbackControl({
           aria-expanded={open}
           disabled={busy}
           className={pill(current?.verdict === "wrong", "wrong")}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => {
+            // Start from the saved verdict, not from what was typed before a later change.
+            if (!open) {
+              setReasons(current?.verdict === "wrong" ? current.reasons : []);
+              setComment(current?.verdict === "wrong" ? current.comment : "");
+            }
+            setOpen((o) => !o);
+          }}
         >
           {t.wrong}
         </button>

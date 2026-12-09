@@ -65,7 +65,13 @@ export async function writeBrief(admin: Client, sessionId: string, stage: BriefS
   const claimedAt = new Date().toISOString();
   const cutoff = new Date(Date.now() - CLAIM_MINUTES * 60_000).toISOString();
   let claim = admin.from("sessions").update({ brief_claimed_at: claimedAt }).eq("id", sessionId);
-  if (!force) claim = claim.or(`brief_claimed_at.is.null,brief_claimed_at.lt.${cutoff}`);
+  if (!force) {
+    claim = claim.or(`brief_claimed_at.is.null,brief_claimed_at.lt.${cutoff}`);
+    // Not if this stage was written meanwhile: a page that computed "due" before another
+    // request finished writing (the claim is released at the end) would write it twice.
+    claim = claim.or(`brief_stage.is.null,brief_stage.neq.${stage}`);
+    if (stage === "quiz") claim = claim.or("brief_stage.is.null,brief_stage.neq.exercises");
+  }
   const { data: claimed } = await claim.select("id");
   if (!claimed?.length) return null;
 

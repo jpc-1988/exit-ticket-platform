@@ -28,6 +28,10 @@ describe("normaliseFeedback", () => {
     expect(normaliseFeedback("item", "good", ["ambiguous"], "   ")).toEqual({ kind: "item", verdict: "good", reasons: [], comment: null });
   });
 
+  it("drops the comment on a good verdict (a problem comment typed earlier must not stick to it)", () => {
+    expect(normaliseFeedback("exercise_set", "good", ["off_target"], "parle du Nil")).toEqual({ kind: "exercise_set", verdict: "good", reasons: [], comment: null });
+  });
+
   it("cuts comments at 500 characters", () => {
     expect(normaliseFeedback("item", "wrong", ["other"], "x".repeat(600))?.comment).toHaveLength(500);
   });
