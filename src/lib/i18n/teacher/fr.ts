@@ -512,6 +512,8 @@ export const fr = {
     flaggedItems: "Questions à vérifier",
     reportLink: "Bilan et qualité de l'IA",
     flaggedSets: "Exercices signalés par le vérificateur",
+    flaggedSetTitle: (title: string) => `« ${title || "Exercice"} »`,
+    checkerFound: "Ce que le vérificateur a relevé",
     handled: "Traité",
     quizzes: "Quiz",
     statuses: {

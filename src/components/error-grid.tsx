@@ -29,8 +29,9 @@ export function ErrorGrid({ grid, sessionId, caption, t }: { grid: Grid; session
                 {t.history.level}
               </th>
               {grid.columns.map((c) => (
-                <th key={c.key} scope="col" title={c.label} className="max-w-28 py-2 pr-3 text-center align-bottom">
-                  <span className="block text-[13px] leading-tight font-semibold text-ink">{c.short}</span>
+                <th key={c.key} scope="col" title={c.label} className="w-[11%] min-w-[4.5rem] px-1.5 py-2 text-center align-bottom">
+                  {/* Equal columns; a long label breaks inside words instead of running into its neighbour, and stops at 4 lines (full text in the title). */}
+                  <span className="line-clamp-4 text-[12.5px] leading-tight font-semibold text-balance hyphens-auto text-ink [overflow-wrap:anywhere]">{c.short}</span>
                   <span className="mt-0.5 block text-[12px] font-normal text-neutral-500">{t.common.students(c.count)}</span>
                 </th>
               ))}
@@ -49,12 +50,12 @@ export function ErrorGrid({ grid, sessionId, caption, t }: { grid: Grid; session
                     {r.name}
                   </Link>
                 </th>
-                <td className="py-2 pr-3 text-right font-semibold">{r.scorePct === null ? "—" : `${Math.round(r.scorePct)} %`}</td>
+                <td className="py-2 pr-3 text-right font-semibold whitespace-nowrap">{r.scorePct === null ? "—" : `${Math.round(r.scorePct)} %`}</td>
                 <td className="py-2 pr-3 whitespace-nowrap">
                   {r.tier ? <Tag tone={TIER_TONE[r.tier]}>{t.tiers[r.tier]}</Tag> : <span className="text-sm">{t.grid.absent}</span>}
                 </td>
                 {grid.columns.map((c) => (
-                  <td key={c.key} className="py-2 pr-3 text-center">
+                  <td key={c.key} className="px-1.5 py-2 text-center">
                     {r.absent ? null : r.has.has(c.key) ? (
                       <>
                         <span aria-hidden className="inline-block h-4 w-10 bg-blue-700 align-middle" />

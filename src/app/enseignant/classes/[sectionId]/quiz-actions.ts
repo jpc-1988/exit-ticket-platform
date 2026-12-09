@@ -1,5 +1,6 @@
 "use server";
 
+import { classPosition } from "@/lib/class-position";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -104,10 +105,21 @@ export async function prepareQuiz(sectionId: string, _: PrepareState, formData: 
   redirect(`/enseignant/sessions/${session.id}`);
 }
 
+/** After a quiz is deleted, the class goes back to where its remaining launched quizzes left it. */
+async function rewindClass(supabase: Awaited<ReturnType<typeof requireTeacher>>["supabase"], sectionId: string) {
+  const { data: left } = await supabase.from("sessions").select("unit_id, slide_to, opened_at").eq("section_id", sectionId);
+  const { unitId, lastSlide } = classPosition(left ?? []);
+  await supabase
+    .from("sections")
+    .update(unitId ? { current_unit_id: unitId, last_slide_covered: lastSlide } : { last_slide_covered: 0 })
+    .eq("id", sectionId);
+}
+
 export async function deleteSession(sessionId: string, sectionId: string) {
   const { supabase } = await requireTeacher();
   const { error } = await supabase.from("sessions").delete().eq("id", sessionId);
   if (error) throw new Error(error.message);
+  await rewindClass(supabase, sectionId);
   revalidatePath(`/enseignant/classes/${sectionId}`);
   redirect(`/enseignant/classes/${sectionId}`);
 }
@@ -120,6 +132,7 @@ export async function removeSession(sessionId: string, sectionId: string): Promi
   if (s.status === "open") return { ok: false, error: t.removeQuiz.isOpen };
   const { error } = await supabase.from("sessions").delete().eq("id", sessionId);
   if (error) return { ok: false, error: error.message };
+  await rewindClass(supabase, sectionId);
   revalidatePath(`/enseignant/classes/${sectionId}`);
   return { ok: true };
 }

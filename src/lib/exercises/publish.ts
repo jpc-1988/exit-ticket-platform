@@ -162,6 +162,8 @@ async function syncExercises(admin: Admin, sessionId: string): Promise<SyncResul
             kind: "bad_exercise",
             session_id: sessionId,
             note: tt.badExercise(res.content.rounds[0]?.title ?? "", res.checkerNote ?? null),
+            // Shown as one line (the title) with the reviewer's note behind a click.
+            details: { title: res.content.rounds[0]?.title ?? "", problem: res.checkerNote ?? null },
           });
         }
       } catch (e) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flagsTeacher } from "../exercises/verdict";
+import { flagsTeacher, withCopies } from "../exercises/verdict";
 
 describe("flagsTeacher", () => {
   it("never flags a passed set", () => expect(flagsTeacher({ ok: true })).toBe(false));
@@ -7,4 +7,19 @@ describe("flagsTeacher", () => {
   it("keeps form-only leftovers off À suivre", () => expect(flagsTeacher({ ok: false, serious: false, problem: "plus longue" })).toBe(false));
   it("keeps word-overlap-only failures off À suivre", () => expect(flagsTeacher({ ok: false, modelOk: true, copies: 1 })).toBe(false));
   it("counts an unknown severity as serious", () => expect(flagsTeacher({ ok: false, problem: "?" })).toBe(true));
+});
+
+describe("withCopies", () => {
+  it("leaves a verdict without copies as it is", () => expect(withCopies({ ok: true, serious: false }, [])).toEqual({ ok: true, serious: false, copies: 0 }));
+  it("fails a set the model passed, without flagging the teacher", () => {
+    const v = withCopies({ ok: true, serious: false }, ["copy"]);
+    expect(v).toMatchObject({ ok: false, modelOk: true, serious: false, copies: 1, problem: "copy" });
+    expect(flagsTeacher(v)).toBe(false);
+  });
+  it("keeps the model's severity when it also found form problems", () => {
+    const v = withCopies({ ok: false, serious: false, problem: "too close" }, ["copy"]);
+    expect(v.problem).toBe("too close\ncopy");
+    expect(flagsTeacher(v)).toBe(false);
+  });
+  it("still flags a serious problem found next to a copy", () => expect(flagsTeacher(withCopies({ ok: false, serious: true, problem: "key" }, ["copy"]))).toBe(true));
 });

@@ -24,3 +24,19 @@ export function flagsTeacher(v: Verdict): boolean {
   if (v.modelOk) return false; // only the word-overlap check failed it
   return v.serious !== false;
 }
+
+/**
+ * The model's verdict plus the copies found in code. The model's severity is kept:
+ * dropping it made every set with a copy look serious ("unknown counts as serious"),
+ * so a set whose only leftovers were closeness to the quiz reached the teacher's list.
+ */
+export function withCopies(model: Verdict, copyNotes: string[]): Verdict {
+  if (!copyNotes.length) return { ...model, copies: 0 };
+  return {
+    ok: false,
+    problem: [model.ok ? null : model.problem, ...copyNotes].filter(Boolean).join("\n"),
+    serious: model.ok ? false : model.serious,
+    modelOk: model.ok,
+    copies: copyNotes.length,
+  };
+}

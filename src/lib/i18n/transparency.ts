@@ -132,7 +132,7 @@ const en: Transparency = {
       points: [
         "A student sees only their own work.",
         "A teacher sees only their own classes.",
-        "The learning specialist sees only the classes a teacher has chosen to share with her, and every time she opens a student's record it is logged.",
+        "The learning specialist sees only the classes a teacher has chosen to share with them, and every time they open a student's record it is logged.",
         "These rules are enforced by the database itself (row-level security), not just by what the screens show.",
       ],
     },
