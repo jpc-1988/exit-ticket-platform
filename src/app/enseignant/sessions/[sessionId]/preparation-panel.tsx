@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui";
 import type { PrepProgress } from "@/lib/ai/prepare";
 import { teacherDict } from "@/lib/i18n/teacher";
@@ -18,7 +18,6 @@ export function PreparationPanel({ sessionId, initial, lang }: { sessionId: stri
   const [p, setP] = useState(initial);
   const [now, setNow] = useState(() => Date.now());
   const [restarting, startRestart] = useTransition();
-  const running = useRef(false);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -26,8 +25,9 @@ export function PreparationPanel({ sessionId, initial, lang }: { sessionId: stri
   }, []);
 
   useEffect(() => {
-    if (p.status !== "generating" || running.current) return;
-    running.current = true;
+    if (p.status !== "generating") return;
+    // One loop per mount. A remount (React's dev double-mount, or the panel shown again) starts
+    // a fresh loop after the cleanup stopped the old one; a shared "running" flag would leave none.
     let stop = false;
     (async () => {
       let lastCall = 0;
@@ -48,9 +48,7 @@ export function PreparationPanel({ sessionId, initial, lang }: { sessionId: stri
         }
         await new Promise((r) => setTimeout(r, 2_500));
       }
-    })().finally(() => {
-      running.current = false;
-    });
+    })();
     return () => {
       stop = true;
     };

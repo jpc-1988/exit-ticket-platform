@@ -641,6 +641,7 @@ export const es: TeacherDict = {
       edits: (usd: string) => `Modificaciones de la IA: ${usd} $`,
       grading: (usd: string) => `Corrección de las respuestas abiertas: ${usd} $`,
       exercises: (usd: string) => `Ejercicios: ${usd} $`,
+      briefs: (usd: string) => `Resúmenes para la clase siguiente: ${usd} $`,
       total: (usd: string) => `Coste de IA de este quiz ≈ ${usd} $`,
     },
     gradingFailedShort: "No se pudo corregir.",

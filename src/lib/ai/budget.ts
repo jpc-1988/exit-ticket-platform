@@ -4,10 +4,16 @@ import type { Database, Json } from "@/lib/supabase/database.types";
 
 type Client = SupabaseClient<Database>;
 
-/** AI cost recorded on a quiz: preparation, edits, grading, practice. */
-export function sessionCostUsd(generation: Json | null) {
+/** Cost of every brief written for a quiz (older briefs carry only their own cost). */
+export function briefCostUsd(brief: Json | null | undefined) {
+  const b = (brief ?? {}) as { cost_usd?: number; cost_total_usd?: number };
+  return b.cost_total_usd ?? b.cost_usd ?? 0;
+}
+
+/** AI cost recorded on a quiz: preparation, edits, grading, practice, briefs. */
+export function sessionCostUsd(generation: Json | null, brief?: Json | null) {
   const g = (generation ?? {}) as { cost_usd?: number; edits_cost_usd?: number; finalize?: { cost_usd?: number }; exercises_cost_usd?: number };
-  return (g.cost_usd ?? 0) + (g.edits_cost_usd ?? 0) + (g.finalize?.cost_usd ?? 0) + (g.exercises_cost_usd ?? 0);
+  return (g.cost_usd ?? 0) + (g.edits_cost_usd ?? 0) + (g.finalize?.cost_usd ?? 0) + (g.exercises_cost_usd ?? 0) + briefCostUsd(brief);
 }
 
 /**
@@ -19,10 +25,10 @@ export async function monthlyBudget(db: Client, teacherId: string) {
   start.setUTCDate(1);
   start.setUTCHours(0, 0, 0, 0);
   const [{ data: sessions }, { data: teacher }] = await Promise.all([
-    db.from("sessions").select("generation").gte("created_at", start.toISOString()),
+    db.from("sessions").select("generation, brief").gte("created_at", start.toISOString()),
     db.from("teachers").select("monthly_ai_budget_usd").eq("id", teacherId).maybeSingle(),
   ]);
-  const spent = (sessions ?? []).reduce((s, x) => s + sessionCostUsd(x.generation), 0);
+  const spent = (sessions ?? []).reduce((s, x) => s + sessionCostUsd(x.generation, x.brief), 0);
   const limit = Number(teacher?.monthly_ai_budget_usd ?? 30);
   return { spent, limit, left: limit - spent, exhausted: spent >= limit };
 }
