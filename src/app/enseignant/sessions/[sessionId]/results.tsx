@@ -1,4 +1,4 @@
-import { Card, Section } from "@/components/ui";
+import { Section } from "@/components/ui";
 import { ErrorGrid } from "@/components/error-grid";
 import { buildErrorGrid } from "@/lib/error-grid";
 import { errorIndex } from "@/lib/errors";
@@ -73,14 +73,14 @@ export function Results({
 
   if (error || (legacyScored && !results.length)) {
     return (
-      <Card>
+      <Section>
         {error ? (
           <p className="mb-3 text-sm text-red-800">{t.gradingFailed(error)}</p>
         ) : (
           <p className="mb-3 text-sm text-neutral-700">{t.legacy}</p>
         )}
         <RerunScoringButton sessionId={sessionId} label={error ? t.rerun : t.recompute} lang={lang} />
-      </Card>
+      </Section>
     );
   }
 
@@ -117,24 +117,24 @@ export function Results({
   const regraded = scoredAt ? responses.filter((r) => r.graded_by === "teacher" && r.updated_at > scoredAt).length : 0;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-10">
       {regraded > 0 && (
-        <Card>
+        <Section>
           <p className="mb-3 text-sm text-neutral-700">{t.gradesChanged(regraded)}</p>
           <RerunScoringButton sessionId={sessionId} label={t.recompute} lang={lang} />
-        </Card>
+        </Section>
       )}
       <Section title={all.grid.title} aside={<span className="font-bold text-ink">{all.grid.present(grid.present, grid.enrolled)}</span>}>
         <ErrorGrid grid={grid} sessionId={sessionId} caption={all.grid.title} t={all} />
       </Section>
-      <Card title={t.classResults}>
+      <Section title={t.classResults}>
         <p className="text-sm text-neutral-600">
           {t.classLine(participantIds.length, absentIds.length, notJoined.map((s) => s.first_name), results.length ? Math.round(avg) : null)}
         </p>
 
         {results.length > 0 && (
           <>
-            <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-neutral-100">
+            <div className="mt-3 flex h-3 overflow-hidden bg-neutral-100">
               {(["passed", "fragile", "not_understood"] as const).map((tier) => (
                 <div key={tier} className={TIER_BAR[tier]} style={{ width: `${(count(tier) / results.length) * 100}%` }} title={`${count(tier)} ${all.tiers[tier]}`} />
               ))}
@@ -180,7 +180,7 @@ export function Results({
 
         <div className="mt-6">
           <h3 className="text-sm font-medium">{t.byObjective}</h3>
-          <p className="mt-0.5 text-xs text-neutral-500">{t.byObjectiveHint}</p>
+          <p className="mt-0.5 text-[13px] text-neutral-500">{t.byObjectiveHint}</p>
           <div className="mt-3 flex flex-col gap-4">
             {objectives.map((o) => {
               const rs = objectiveScores.filter((s) => s.objective_key === o.key);
@@ -194,7 +194,7 @@ export function Results({
                     {o.label}
                   </p>
                   <div className="mt-1.5 flex items-center gap-3">
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-neutral-100">
+                    <div className="h-2 flex-1 overflow-hidden bg-neutral-100">
                       <div className={mean >= 80 ? "h-full bg-green-600" : mean >= 50 ? "h-full bg-amber-500" : "h-full bg-red-600"} style={{ width: `${mean}%` }} />
                     </div>
                     <span className="w-44 shrink-0 text-xs text-neutral-600">
@@ -206,10 +206,10 @@ export function Results({
             })}
           </div>
         </div>
-      </Card>
+      </Section>
 
       {review.length > 0 && (
-        <Card title={all.quizForm.review}>
+        <Section title={all.quizForm.review}>
           <ul className="flex flex-col gap-3 text-sm">
             {review.map((r) => (
               <li key={r.position}>
@@ -224,14 +224,14 @@ export function Results({
               </li>
             ))}
           </ul>
-        </Card>
+        </Section>
       )}
 
-      <Card title={t.byStudent}>
+      <Section title={t.byStudent}>
         <StudentTable sessionId={sessionId} rows={rows} lang={lang} />
-      </Card>
+      </Section>
 
-      <Card title={t.byQuestion}>
+      <Section title={t.byQuestion}>
         <ol className="flex flex-col gap-3 text-sm">
           {items.map((it) => {
             const rs = responses.filter((r) => r.item_id === it.id && participantIds.includes(r.student_id));
@@ -239,12 +239,12 @@ export function Results({
               ? participantIds.reduce((sum, sid) => sum + Number(rs.find((r) => r.student_id === sid)?.score ?? 0), 0) / participantIds.length
               : 0;
             return (
-              <li key={it.id} className={`rounded-lg border p-3 ${it.excluded ? "border-amber-200 bg-amber-50/50" : "border-neutral-200"}`}>
+              <li key={it.id} className={` border p-3 ${it.excluded ? "border-amber-200 bg-amber-50/50" : "border-neutral-200"}`}>
                 <div className="flex items-start justify-between gap-4">
                   <p className={it.excluded ? "text-neutral-500" : ""}>
                     <span className="font-medium">Q{it.position}.</span> {it.prompt}
                     <span className="ml-2 tabular-nums tracking-wide text-xs text-neutral-400">{it.objective_key}</span>
-                    {it.is_spaced_review && <span className="ml-2 rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-800">{all.editor.reviewBadge}</span>}
+                    {it.is_spaced_review && <span className="ml-2 bg-blue-50 px-1.5 py-0.5 text-xs text-blue-800">{all.editor.reviewBadge}</span>}
                   </p>
                   <span className={`shrink-0 font-medium ${rate >= 0.8 ? "text-green-700" : rate >= 0.5 ? "text-amber-700" : "text-red-700"}`}>
                     {Math.round(rate * 100)} %
@@ -270,7 +270,7 @@ export function Results({
                   />
                 )}
                 {it.excluded && <p className="mt-1 text-xs text-amber-800">{t.excluded(it.exclusion_reason ?? "")}</p>}
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200 pt-2">
                   {it.teacher_written ? <span /> : <FeedbackControl sessionId={sessionId} kind="item" targetId={it.id} current={feedback[feedbackKey("item", it.id)]} lang={lang} />}
                   {!it.is_spaced_review && (!it.excluded || it.teacher_excluded) && (
                     <RemoveFromScore sessionId={sessionId} itemId={it.id} removed={it.teacher_excluded} lang={lang} />
@@ -280,7 +280,7 @@ export function Results({
             );
           })}
         </ol>
-      </Card>
+      </Section>
     </div>
   );
 }
@@ -300,7 +300,7 @@ function McqError({ item, responses, idx, t }: { item: Tables<"items">; response
   return (
     <p className="mt-1 text-neutral-600">
       {t.results.topError(top[1])} « {options[top[0]]} »
-      {key && <span className="block text-xs text-neutral-500">→ {idx.label(key)}</span>}
+      {key && <span className="block text-[13px] text-neutral-500">→ {idx.label(key)}</span>}
     </p>
   );
 }
@@ -319,7 +319,7 @@ function ShortError({ responses, idx, t }: { responses: Resp[]; idx: ReturnType<
     <p className="mt-1 text-neutral-600">
       {top ? t.results.topError(top[1]) : t.results.typicalIncomplete(wrong.length)} «{" "}
       {(sample.answer as { text: string }).text.trim().slice(0, 240)} »
-      {top && <span className="block text-xs text-neutral-500">→ {idx.label(top[0])}</span>}
+      {top && <span className="block text-[13px] text-neutral-500">→ {idx.label(top[0])}</span>}
     </p>
   );
 }

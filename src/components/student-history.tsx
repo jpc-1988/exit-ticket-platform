@@ -1,20 +1,20 @@
 import Link from "next/link";
-import { Card } from "@/components/ui";
+import { Section, TAG_CLASS, TAG_TONE } from "@/components/ui";
 import { Sparkline } from "@/components/sparkline";
 import { TONE_CLASS } from "@/lib/exercises/status";
 import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
 import type { ErrorStatus, StudentHistory } from "@/lib/review";
 
 const TIER = {
-  passed: "bg-green-50 text-green-800",
-  fragile: "bg-amber-50 text-amber-800",
-  not_understood: "bg-red-50 text-red-800",
+  passed: TAG_TONE.green,
+  fragile: TAG_TONE.amber,
+  not_understood: TAG_TONE.red,
 } as const;
 
 const STATUS: Record<ErrorStatus, string> = {
-  persistent: "bg-red-50 text-red-800",
-  not_retested: "bg-neutral-100 text-neutral-700",
-  fixed: "bg-green-50 text-green-800",
+  persistent: TAG_TONE.red,
+  not_retested: TAG_TONE.neutral,
+  fixed: TAG_TONE.green,
 };
 
 /**
@@ -31,29 +31,29 @@ export function StudentHistoryCards({ h, t: all, lang, quizHref }: { h: StudentH
   return (
     <>
       {!quizzes.length ? (
-        <Card>
+        <Section>
           <p className="text-sm text-neutral-600">{t.noQuiz}</p>
-        </Card>
+        </Section>
       ) : (
         <>
-          <Card title={all.nav.quiz}>
+          <Section title={all.nav.quiz}>
             {taken.length > 1 && (
-              <div className="mb-4 flex items-center gap-3 text-xs text-neutral-500">
+              <div className="mb-4 flex items-center gap-3 text-[13px] text-neutral-500">
                 <Sparkline values={quizzes.map((q) => q.pct)} width={260} height={48} label={all.history.sparkLegend} />
                 <span>{t.sparkLegend}</span>
               </div>
             )}
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-neutral-200 text-left text-neutral-500">
-                  <th className="py-2 pr-4 font-medium">{t.date}</th>
-                  <th className="py-2 pr-4 font-medium">{t.lesson}</th>
-                  <th className="py-2 pr-4 font-medium">{t.score}</th>
-                  <th className="py-2 pr-4 font-medium">{t.level}</th>
-                  <th className="py-2 font-medium">{t.practice}</th>
+                <tr className="border-b-2 border-neutral-300 text-left text-[13px] tracking-wide text-neutral-500 uppercase">
+                  <th className="py-2 pr-4 font-semibold">{t.date}</th>
+                  <th className="py-2 pr-4 font-semibold">{t.lesson}</th>
+                  <th className="py-2 pr-4 font-semibold">{t.score}</th>
+                  <th className="py-2 pr-4 font-semibold">{t.level}</th>
+                  <th className="py-2 font-semibold">{t.practice}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-neutral-100">
+              <tbody className="divide-y divide-neutral-200">
                 {[...quizzes].reverse().map((q) => (
                   <tr key={q.session_id}>
                     <td className="py-2 pr-4 whitespace-nowrap">
@@ -65,41 +65,41 @@ export function StudentHistoryCards({ h, t: all, lang, quizHref }: { h: StudentH
                     <td className="py-2 pr-4 whitespace-nowrap">{q.absent ? <span className="text-neutral-400">{t.absent}</span> : `${Math.round(q.pct ?? 0)} %`}</td>
                     <td className="py-2 pr-4 whitespace-nowrap">
                       {q.tier && q.tier in TIER && (
-                        <span className={`rounded px-2 py-0.5 text-xs ${TIER[q.tier as keyof typeof TIER]}`}>{all.tiers[q.tier as keyof typeof TIER]}</span>
+                        <span className={`${TAG_CLASS} ${TIER[q.tier as keyof typeof TIER]}`}>{all.tiers[q.tier as keyof typeof TIER]}</span>
                       )}
                     </td>
                     <td className="py-2 whitespace-nowrap">
-                      {q.practice ? <span className={`rounded px-2 py-0.5 text-xs ${TONE_CLASS[q.practice.tone]}`}>{q.practice.label}</span> : <span className="text-neutral-400">—</span>}
+                      {q.practice ? <span className={`${TAG_CLASS} ${TONE_CLASS[q.practice.tone]}`}>{q.practice.label}</span> : <span className="text-neutral-400">—</span>}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="mt-3 text-xs text-neutral-500">{t.clickDate}</p>
-          </Card>
+            <p className="mt-3 text-[13px] text-neutral-500">{t.clickDate}</p>
+          </Section>
 
-          <Card title={t.errors}>
+          <Section title={t.errors}>
             {errors.length ? (
               <>
                 <ul className="flex flex-col gap-2 text-sm">
                   {errors.map((e) => (
                     <li key={`${e.session_id}|${e.key}`} className="flex flex-wrap items-baseline gap-x-2" title={e.label}>
-                      <span className={`rounded px-2 py-0.5 text-xs ${STATUS[e.status]}`}>{t.errorStatus[e.status]}</span>
+                      <span className={`${TAG_CLASS} ${STATUS[e.status]}`}>{t.errorStatus[e.status]}</span>
                       <span>{e.short}</span>
-                      <span className="text-xs text-neutral-500">
+                      <span className="text-[13px] text-neutral-500">
                         {t.errorMeta(day(e.date), e.settledOn ? day(e.settledOn) : null)}
                       </span>
                     </li>
                   ))}
                 </ul>
-                <p className="mt-3 text-xs text-neutral-500">
+                <p className="mt-3 text-[13px] text-neutral-500">
                   {t.errorsHint}
                 </p>
               </>
             ) : (
               <p className="text-sm text-neutral-600">{t.noErrors}</p>
             )}
-          </Card>
+          </Section>
         </>
       )}
     </>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card } from "@/components/ui";
+import { Section, TAG_CLASS, TAG_TONE } from "@/components/ui";
 import { localeOf } from "@/lib/i18n/teacher";
 import { qualityAudit, type ItemFlag } from "@/lib/impact";
 import { FEEDBACK_KINDS, summariseFeedback } from "@/lib/feedback";
@@ -40,7 +40,7 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
   const tf = all.feedback;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-10">
       <ReportHeader course={course} sections={sections} chosen={chosen} page="qualite" title={t.title(course.name)} t={all} intro={<p className="text-sm text-neutral-600">{t.intro}</p>} />
 
       <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -50,7 +50,7 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
         <Tile label={t.setsFlagged} value={flaggedSets.length} />
       </dl>
 
-      <Card title={tf.title}>
+      <Section title={tf.title}>
         <p className="text-sm text-neutral-500">{tf.hint}</p>
         {fb.wrong.length || fb.editedItems || FEEDBACK_KINDS.some((k) => fb.byKind[k].good) ? (
           <div className="mt-3 flex flex-col gap-4 text-sm">
@@ -65,7 +65,7 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
             {fb.editedItems > 0 && (
               <p>
                 {tf.edited(fb.editedItems)}
-                <span className="block text-xs text-neutral-500">{tf.editKinds(fb.edits.manual, fb.edits.regenerated, fb.edits.request, fb.edits.deleted)}</span>
+                <span className="block text-[13px] text-neutral-500">{tf.editKinds(fb.edits.manual, fb.edits.regenerated, fb.edits.request, fb.edits.deleted)}</span>
               </p>
             )}
             {fb.reasons.length > 0 && (
@@ -77,7 +77,7 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
             {fb.wrong.length > 0 && (
               <div>
                 <h3 className="font-medium">{tf.listTitle}</h3>
-                <ul className="mt-1 flex flex-col divide-y divide-neutral-100">
+                <ul className="mt-1 flex flex-col divide-y divide-neutral-200">
                   {fb.wrong.map((w) => {
                     const q = quizOf.get(w.session_id);
                     const [first, ...rest] = w.snapshot.split("\n");
@@ -95,7 +95,7 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
                         {rest.length > 0 && <p className="mt-0.5 whitespace-pre-line text-xs text-neutral-600">{rest.join("\n")}</p>}
                         <ul className="mt-1.5 flex flex-wrap gap-1.5">
                           {w.reasons.map((r) => (
-                            <li key={r} className="rounded bg-amber-50 px-2 py-0.5 text-xs text-amber-900">
+                            <li key={r} className={`${TAG_CLASS} ${TAG_TONE.amber}`}>
                               {tf.reasons[r as keyof typeof tf.reasons] ?? r}
                             </li>
                           ))}
@@ -111,12 +111,12 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
         ) : (
           <p className="mt-3 text-sm text-neutral-600">{tf.none}</p>
         )}
-      </Card>
+      </Section>
 
-      <Card title={t.itemsTitle}>
+      <Section title={t.itemsTitle}>
         <p className="text-sm text-neutral-500">{t.itemsHint}</p>
         {flagged.length ? (
-          <ul className="mt-3 flex flex-col divide-y divide-neutral-100">
+          <ul className="mt-3 flex flex-col divide-y divide-neutral-200">
             {flagged.map((i) => (
               <li key={i.item_id} className="py-3 text-sm">
                 <p className="text-neutral-500">
@@ -130,7 +130,7 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
                 <p className="mt-1 font-medium text-neutral-900">{i.prompt}</p>
                 <ul className="mt-1.5 flex flex-wrap gap-1.5">
                   {i.flags.map((f) => (
-                    <li key={f} className={`rounded px-2 py-0.5 text-xs ${f === "key" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
+                    <li key={f} className={`${TAG_CLASS} ${f === "key" ? TAG_TONE.red : TAG_TONE.amber}`}>
                       {t.flag[f]}
                     </li>
                   ))}
@@ -147,9 +147,9 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
                           </td>
                           <td className="w-40 py-0.5">
                             <span className="flex items-center gap-2">
-                              <span className="h-1.5 flex-1 rounded-full bg-neutral-100" aria-hidden>
+                              <span className="h-1.5 flex-1 bg-neutral-100" aria-hidden>
                                 <span
-                                  className={`block h-1.5 rounded-full ${o.correct ? "bg-green-700/70" : "bg-neutral-500/60"}`}
+                                  className={`block h-1.5 ${o.correct ? "bg-green-700/70" : "bg-neutral-500/60"}`}
                                   style={{ width: `${i.n ? (o.count / i.n) * 100 : 0}%` }}
                                 />
                               </span>
@@ -167,9 +167,9 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
         ) : (
           <p className="mt-3 text-sm text-neutral-600">{t.itemsNone}</p>
         )}
-      </Card>
+      </Section>
 
-      <Card title={t.gradingTitle}>
+      <Section title={t.gradingTitle}>
         <p className="text-sm text-neutral-500">{t.gradingHint}</p>
         {grading.checked ? (
           <div className="mt-3 text-sm">
@@ -195,32 +195,32 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
         ) : (
           <p className="mt-3 text-sm text-neutral-600">{t.gradingNone}</p>
         )}
-      </Card>
+      </Section>
 
-      <Card title={t.prepTitle}>
+      <Section title={t.prepTitle}>
         <p className="text-sm text-neutral-500">{t.prepHint}</p>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[640px] text-sm">
-            <thead className="text-neutral-500">
+            <thead className="border-b-2 border-neutral-300 text-left text-[13px] tracking-wide text-neutral-500 uppercase">
               <tr className="align-bottom">
-                <th className="py-1.5 text-left font-normal">{all.impact.quiz}</th>
-                <th className="w-24 py-1.5 pl-3 text-right font-normal">{t.planned}</th>
-                <th className="w-20 py-1.5 pl-3 text-right font-normal">{t.rewritten}</th>
-                <th className="w-20 py-1.5 pl-3 text-right font-normal">{t.unverifiedCol}</th>
-                <th className="w-24 py-1.5 pl-3 text-right font-normal">{t.unusedCol}</th>
-                <th className="w-20 py-1.5 pl-3 text-right font-normal">{t.fallback}</th>
-                <th className="w-20 py-1.5 pl-3 text-right font-normal">{t.cost}</th>
+                <th className="py-1.5 text-left font-semibold">{all.impact.quiz}</th>
+                <th className="w-24 py-1.5 pl-3 text-right font-semibold">{t.planned}</th>
+                <th className="w-20 py-1.5 pl-3 text-right font-semibold">{t.rewritten}</th>
+                <th className="w-20 py-1.5 pl-3 text-right font-semibold">{t.unverifiedCol}</th>
+                <th className="w-24 py-1.5 pl-3 text-right font-semibold">{t.unusedCol}</th>
+                <th className="w-20 py-1.5 pl-3 text-right font-semibold">{t.fallback}</th>
+                <th className="w-20 py-1.5 pl-3 text-right font-semibold">{t.cost}</th>
               </tr>
             </thead>
             <tbody>
               {quizzes.map((q) => (
-                <tr key={q.session_id} className="border-t border-neutral-100">
+                <tr key={q.session_id} className="border-t border-neutral-200">
                   <td className="py-2 pr-3">
                     <Link href={`/enseignant/sessions/${q.session_id}`} className="underline-offset-2 hover:underline">
                       {multi && `${sectionName(q.section_id)}, `}
                       {q.title}
                     </Link>
-                    <span className="block text-xs text-neutral-500">{day(q.date)}</span>
+                    <span className="block text-[13px] text-neutral-500">{day(q.date)}</span>
                   </td>
                   <td className="py-2 pl-3 text-right tabular-nums">{q.planned !== null ? `${q.planned} → ${q.kept}` : q.kept}</td>
                   <td className="py-2 pl-3 text-right tabular-nums">{q.rewritten ?? all.impact.none}</td>
@@ -233,12 +233,12 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
             </tbody>
           </table>
         </div>
-      </Card>
+      </Section>
 
-      <Card title={t.setsTitle}>
+      <Section title={t.setsTitle}>
         <p className="text-sm text-neutral-500">{t.setsHint}</p>
         {flaggedSets.length ? (
-          <ul className="mt-3 flex flex-col divide-y divide-neutral-100 text-sm">
+          <ul className="mt-3 flex flex-col divide-y divide-neutral-200 text-sm">
             {flaggedSets.map((s) => (
               <li key={s.set_id} className="py-2.5">
                 <Link href={`/enseignant/sessions/${s.session_id}`} className="font-medium underline-offset-2 hover:underline">
@@ -255,16 +255,16 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
         ) : (
           <p className="mt-3 text-sm text-neutral-600">{t.setsNone}</p>
         )}
-      </Card>
+      </Section>
     </div>
   );
 }
 
 function Tile({ label, value, alert }: { label: string; value: number; alert?: boolean }) {
   return (
-    <div className="rounded-2xl bg-white px-5 py-4">
+    <div className="border-t-2 border-neutral-300 pt-2">
       <dt className="text-sm text-neutral-600">{label}</dt>
-      <dd className={`mt-0.5 text-2xl font-semibold tabular-nums ${alert && value > 0 ? "text-red-800" : ""}`}>{value}</dd>
+      <dd className={`mt-0.5 text-3xl font-extrabold ${alert && value > 0 ? "text-red-700" : ""}`}>{value}</dd>
     </div>
   );
 }

@@ -93,7 +93,7 @@ export function UnderstandingCheck({ unitId, slideCount, lang }: { unitId: strin
           </Button>
         )}
       </form>
-      <p className="-mt-2 text-xs text-neutral-500">
+      <p className="-mt-2 text-[13px] text-neutral-500">
         {t.help(MAX_RANGE, BATCH)}
       </p>
 
@@ -106,11 +106,11 @@ export function UnderstandingCheck({ unitId, slideCount, lang }: { unitId: strin
       )}
 
       {batches.some((b) => b.status === "done" && b.result) && (
-        <div className="rounded-lg bg-neutral-50 p-4 text-sm">
+        <div className="bg-wash p-4 text-sm">
           <p className="font-medium">{t.objectives}</p>
           {done.map((b) => (
             <div key={b.from} className="mt-2">
-              {batches.length > 1 && <p className="text-xs text-neutral-500">{t.slides(b.from, b.to)}</p>}
+              {batches.length > 1 && <p className="text-[13px] text-neutral-500">{t.slides(b.from, b.to)}</p>}
               <ul className="list-disc pl-5 text-neutral-700">
                 {b.result!.lesson_objectives.map((o) => (
                   <li key={o}>{o}</li>
@@ -142,7 +142,7 @@ export function UnderstandingCheck({ unitId, slideCount, lang }: { unitId: strin
           {b.result && (
             <ol className="flex flex-col gap-3">
               {b.result.slides.map((s) => (
-                <li key={s.number} className="rounded-lg border border-neutral-200 p-4 text-sm">
+                <li key={s.number} className="border border-neutral-200 p-4 text-sm">
                   <p className="font-medium">{t.slide(s.number)}</p>
                   <p className="mt-1 text-neutral-800">{s.summary}</p>
                   {s.visuals && (
@@ -166,7 +166,7 @@ export function UnderstandingCheck({ unitId, slideCount, lang }: { unitId: strin
       ))}
 
       {batches.length === 1 && done.length === 1 && (
-        <p className="text-xs text-neutral-500">{t.cost(totalCost.toFixed(3))}</p>
+        <p className="text-[13px] text-neutral-500">{t.cost(totalCost.toFixed(3))}</p>
       )}
     </div>
   );

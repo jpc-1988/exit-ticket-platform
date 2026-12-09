@@ -25,9 +25,10 @@ export function practiceStatus(
   return { label: t.todo, tone: "grey" };
 }
 
+/** Tag tone of each practice status (teacher screens; see Tag in components/ui). */
 export const TONE_CLASS: Record<PracticeStatus["tone"], string> = {
-  green: "bg-green-50 text-green-800",
-  red: "bg-red-50 text-red-800",
-  amber: "bg-amber-50 text-amber-800",
-  grey: "bg-neutral-100 text-neutral-700",
+  green: "text-green-800 before:bg-green-700",
+  red: "text-red-800 before:bg-red-700",
+  amber: "text-amber-800 before:bg-amber-600",
+  grey: "text-neutral-600 before:bg-neutral-400",
 };

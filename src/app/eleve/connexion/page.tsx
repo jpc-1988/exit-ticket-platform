@@ -25,25 +25,25 @@ export default async function StudentLoginPage({ searchParams }: { searchParams:
   const lang = await pickLanguage(searchParams);
   const t = studentDict(lang);
   return (
-    <main lang={lang} className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-5 py-10">
+    <main lang={lang} className="mx-auto flex w-full max-w-sm flex-col gap-8 px-5 py-10 sm:ml-[max(1.25rem,calc((100vw-64rem)/2))] sm:py-14">
       <div>
-        <p className="mb-6">
+        <p className="mb-12">
           <Wordmark href="/" />
         </p>
-        <h1 className="text-[28px] font-semibold">{t.studentSpace}</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight">{t.studentSpace}</h1>
         <p className="mt-1 text-sm text-neutral-600">
           {t.teacherQuestion}{" "}
-          <Link href="/connexion" className="underline">
+          <Link href="/connexion" className="text-blue-700 underline underline-offset-2">
             {t.teacherLogin}
           </Link>
         </p>
       </div>
-      <div className="rounded-2xl bg-white p-6">
+      <div className="border-t-[3px] border-ink pt-5">
         <StudentLoginForm lang={lang} />
       </div>
-      <nav className="flex gap-3 text-xs text-neutral-500" aria-label="Langue / Language">
+      <nav className="flex gap-4 text-sm text-neutral-600" aria-label="Langue / Language">
         {UI_LANGUAGES.map((l) => (
-          <Link key={l} href={`/eleve/connexion?lang=${l}`} className={l === lang ? "font-semibold text-neutral-900" : "underline"}>
+          <Link key={l} href={`/eleve/connexion?lang=${l}`} className={l === lang ? "font-semibold text-ink" : "text-blue-700 underline underline-offset-2"}>
             {LABELS[l]}
           </Link>
         ))}

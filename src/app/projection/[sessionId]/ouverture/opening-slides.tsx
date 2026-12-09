@@ -66,27 +66,27 @@ export function OpeningSlides({
           {className}, {i + 1} / {slides.length}
         </span>
         <span className="flex items-center gap-2">
-          <button type="button" onClick={() => go(-1)} disabled={i === 0} className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 disabled:opacity-30">
+          <button type="button" onClick={() => go(-1)} disabled={i === 0} className="border border-neutral-300 bg-white px-3 py-1.5 disabled:opacity-30">
             ←
           </button>
-          <button type="button" onClick={() => go(1)} disabled={i === slides.length - 1} className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 disabled:opacity-30">
+          <button type="button" onClick={() => go(1)} disabled={i === slides.length - 1} className="border border-neutral-300 bg-white px-3 py-1.5 disabled:opacity-30">
             →
           </button>
           <button
             type="button"
             onClick={() => document.documentElement.requestFullscreen?.().catch(() => null)}
-            className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5"
+            className="border border-neutral-300 bg-white px-3 py-1.5"
           >
             {labels.fullscreen}
           </button>
-          <button type="button" onClick={() => window.print()} className="rounded-lg bg-blue-700 px-3 py-1.5 font-medium text-white hover:bg-blue-800">
+          <button type="button" onClick={() => window.print()} className="bg-blue-700 px-3 py-1.5 font-medium text-white hover:bg-blue-800">
             {labels.pdf}
           </button>
           <button
             type="button"
             onClick={downloadPptx}
             disabled={exporting}
-            className="rounded-lg bg-blue-700 px-3 py-1.5 font-medium text-white hover:bg-blue-800 disabled:opacity-60"
+            className="bg-blue-700 px-3 py-1.5 font-medium text-white hover:bg-blue-800 disabled:opacity-60"
           >
             {exporting ? "…" : labels.pptx}
           </button>

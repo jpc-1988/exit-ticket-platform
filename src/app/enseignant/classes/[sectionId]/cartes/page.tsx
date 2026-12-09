@@ -29,7 +29,7 @@ export default async function StudentCardsPage({ params }: { params: Promise<{ s
   );
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-10">
       <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
         <div>
           <Breadcrumb
@@ -38,7 +38,7 @@ export default async function StudentCardsPage({ params }: { params: Promise<{ s
               { label: tt.cards.crumb },
             ]}
           />
-          <h1 className="text-2xl font-semibold">{tt.cards.title(section.name)}</h1>
+          <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{tt.cards.title(section.name)}</h1>
           <p className="mt-1 text-sm text-neutral-600">{tt.cards.hint}</p>
         </div>
         <PrintButton label={tt.cards.print} />
@@ -48,7 +48,7 @@ export default async function StudentCardsPage({ params }: { params: Promise<{ s
         {students.map((s) => (
           <div
             key={s.id}
-            className="break-inside-avoid rounded-lg border-2 border-dashed border-neutral-300 bg-white p-4 print:rounded-none print:border-neutral-400"
+            className="break-inside-avoid border-2 border-dashed border-neutral-300 bg-white p-4 print:border-neutral-400"
           >
             <p className="text-lg font-semibold">
               {s.first_name} {s.last_initial && `${s.last_initial}.`}
@@ -59,7 +59,7 @@ export default async function StudentCardsPage({ params }: { params: Promise<{ s
               <dt className="text-neutral-500">{t.myCode}</dt>
               <dd className="tabular-nums tracking-wide text-base font-semibold">{s.login_code}</dd>
             </dl>
-            <p className="mt-3 text-xs text-neutral-500">{loginUrl}</p>
+            <p className="mt-3 text-[13px] text-neutral-500">{loginUrl}</p>
           </div>
         ))}
       </div>

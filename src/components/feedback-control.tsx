@@ -1,5 +1,6 @@
 "use client";
 
+import { TAG_CLASS, TAG_TONE, buttonClass } from "./ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { saveFeedback } from "@/app/enseignant/feedback-actions";
@@ -46,18 +47,15 @@ export function FeedbackControl({
     router.refresh();
   }
 
+  // Link buttons; the chosen verdict shows as a tag (green « Bon », amber « Problème »).
   const pill = (active: boolean, tone: "good" | "wrong") =>
-    `rounded-full px-2.5 py-0.5 text-xs font-medium transition disabled:opacity-50 ${
-      active
-        ? tone === "good"
-          ? "bg-green-100 text-green-900"
-          : "bg-amber-100 text-amber-900"
-        : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200 hover:text-neutral-900"
+    `text-sm disabled:opacity-50 ${
+      active ? `${TAG_CLASS} ${tone === "good" ? TAG_TONE.green : TAG_TONE.amber}` : "text-blue-700 underline underline-offset-2 hover:text-blue-900"
     }`;
 
   return (
     <div className="print:hidden">
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
         <button
           type="button"
           title={t.goodTitle}
@@ -87,14 +85,14 @@ export function FeedbackControl({
           {t.wrong}
         </button>
         {current?.verdict === "wrong" && !open && (
-          <span className="text-xs text-neutral-500">
+          <span className="text-[13px] text-neutral-500">
             {current.reasons.map((r) => t.reasons[r]).join(", ")}
             {current.comment && ` · ${current.comment}`}
           </span>
         )}
       </div>
       {open && (
-        <div className="mt-2 flex max-w-xl flex-col gap-2 rounded-xl bg-paper p-3">
+        <div className="mt-2 flex max-w-xl flex-col gap-2 bg-wash p-3">
           <div className="flex flex-wrap gap-x-4 gap-y-1.5">
             {REASONS_BY_KIND[kind].map((r) => (
               <label key={r} className="flex items-center gap-1.5 text-sm">
@@ -115,7 +113,7 @@ export function FeedbackControl({
               maxLength={COMMENT_MAX}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
-              className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-sm text-neutral-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-700/15"
+              className="border-2 border-neutral-300 bg-white px-2.5 py-1.5 text-sm text-neutral-900 outline-none focus:border-blue-700"
             />
           </label>
           <div className="flex flex-wrap items-center gap-3">
@@ -123,11 +121,11 @@ export function FeedbackControl({
               type="button"
               disabled={busy || !reasons.length}
               onClick={() => send("wrong")}
-              className="rounded-xl bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
+              className={`${buttonClass("primary")} px-3 py-1.5 text-sm`}
             >
               {t.save}
             </button>
-            <button type="button" className="text-sm text-blue-800 underline underline-offset-2" onClick={() => setOpen(false)}>
+            <button type="button" className="text-sm text-blue-700 underline underline-offset-2" onClick={() => setOpen(false)}>
               {t.cancel}
             </button>
             {current?.verdict === "wrong" && (

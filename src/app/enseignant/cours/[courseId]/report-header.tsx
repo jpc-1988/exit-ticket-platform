@@ -33,7 +33,7 @@ export function ReportHeader({
 }) {
   const href = (p: string, c?: string) => `/enseignant/cours/${course.id}/${p}${c ? `?classe=${c}` : ""}`;
   const chip = (on: boolean) =>
-    `rounded-lg px-3 py-1.5 text-sm ${on ? "bg-blue-700 font-medium text-white" : "text-neutral-700 hover:bg-neutral-100"}`;
+    `px-3 py-1.5 text-sm ${on ? "bg-ink font-semibold text-white" : "text-ink hover:bg-wash"}`;
   return (
     <div className="flex flex-col gap-4">
       <div className="print:hidden">
@@ -41,7 +41,7 @@ export function ReportHeader({
       </div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">{title}</h1>
+          <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{title}</h1>
           {chosen && <p className="text-neutral-600">{chosen.name}</p>}
         </div>
         <div className="print:hidden">
@@ -50,7 +50,7 @@ export function ReportHeader({
       </div>
       {intro}
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <nav className="flex gap-1 rounded-xl bg-white p-1" aria-label={t.klass.reportLink}>
+        <nav className="flex border-2 border-ink" aria-label={t.klass.reportLink}>
           <Link href={href("bilan", chosen?.id)} className={chip(page === "bilan")} aria-current={page === "bilan" ? "page" : undefined}>
             {t.impact.tab}
           </Link>
@@ -59,7 +59,7 @@ export function ReportHeader({
           </Link>
         </nav>
         {sections.length > 1 && (
-          <nav className="flex flex-wrap gap-1 rounded-xl bg-white p-1" aria-label={t.level.classes}>
+          <nav className="flex flex-wrap border-2 border-ink" aria-label={t.level.classes}>
             <Link href={href(page)} className={chip(!chosen)}>
               {t.impact.allClasses}
             </Link>

@@ -5,7 +5,7 @@ import { Notice } from "@/components/ui";
 import { studentDict } from "@/lib/i18n/student";
 import { joinQuiz, type JoinState } from "./actions";
 
-export function JoinForm({ lang, highlight = false }: { lang: string; highlight?: boolean }) {
+export function JoinForm({ lang }: { lang: string }) {
   const t = studentDict(lang);
   const [state, action, pending] = useActionState<JoinState, FormData>(joinQuiz, {});
   return (
@@ -19,13 +19,13 @@ export function JoinForm({ lang, highlight = false }: { lang: string; highlight?
           placeholder="123456"
           aria-label={t.quizCode}
           dir="ltr"
-          className="h-14 w-full min-w-0 flex-1 rounded-2xl border-[1.5px] border-neutral-200 bg-white px-4 text-center text-2xl font-semibold tracking-[0.25em] text-neutral-900 tabular-nums outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-300"
+          className="h-14 w-full min-w-0 flex-1 border-2 border-neutral-300 bg-white px-4 text-center font-mono text-2xl font-semibold tracking-[0.25em] text-ink outline-none focus:border-blue-700"
           required
         />
         <button
           type="submit"
           disabled={pending}
-          className={`h-14 shrink-0 rounded-2xl px-6 text-lg font-semibold transition-colors disabled:opacity-50 ${highlight ? "bg-white text-blue-800 hover:bg-blue-50" : "bg-blue-700 text-white hover:bg-blue-800"}`}
+          className="h-14 shrink-0 bg-blue-700 px-6 text-lg font-bold text-white shadow-[0_3px_0_var(--color-blue-900)] transition-colors hover:bg-blue-800 active:translate-y-[2px] active:shadow-none disabled:opacity-50"
         >
           {pending ? "…" : t.start}
         </button>

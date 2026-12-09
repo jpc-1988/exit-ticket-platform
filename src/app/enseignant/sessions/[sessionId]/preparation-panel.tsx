@@ -73,7 +73,7 @@ export function PreparationPanel({ sessionId, initial, lang }: { sessionId: stri
           >
             {restarting ? t.resuming : t.resume}
           </Button>
-          <p className="mt-1 text-xs text-neutral-500">{t.kept}</p>
+          <p className="mt-1 text-[13px] text-neutral-500">{t.kept}</p>
         </div>
       </div>
     );
@@ -99,7 +99,7 @@ export function PreparationPanel({ sessionId, initial, lang }: { sessionId: stri
           </li>
         ))}
       </ol>
-      <p className="text-xs text-neutral-500">
+      <p className="text-[13px] text-neutral-500">
         {seconds !== null && `${t.elapsed(Math.floor(seconds / 60), seconds % 60)}. `}
         {t.expected}
         {p.retrying && ` ${t.retried}`}

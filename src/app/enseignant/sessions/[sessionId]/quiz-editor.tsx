@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Notice } from "@/components/ui";
+import { Button, Notice, TAG_CLASS, TAG_TONE } from "@/components/ui";
 import { FeedbackControl } from "@/components/feedback-control";
 import { feedbackKey, type CurrentFeedback } from "@/lib/feedback";
 import { teacherDict, type TeacherDict } from "@/lib/i18n/teacher";
@@ -43,7 +43,7 @@ export type EditorItem = {
 
 type Draft = Omit<EditorItem, "id" | "position" | "checker_passed" | "checker_note">;
 
-const input = "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm";
+const input = "w-full border-2 border-neutral-300 bg-white px-3 py-2 text-sm";
 
 export function QuizEditor({
   sessionId,
@@ -97,7 +97,7 @@ export function QuizEditor({
   return (
     <div className="flex flex-col gap-5">
       {editable && (
-        <div className="rounded-lg bg-neutral-50 p-4">
+        <div className="bg-wash p-4">
           <label className="text-sm font-medium" htmlFor="ai-instruction">
             {t.askAi}
           </label>
@@ -113,14 +113,14 @@ export function QuizEditor({
             <Button variant="secondary" onClick={propose} disabled={!!busy || !instruction.trim()}>
               {busy === "propose" ? t.thinking : t.propose}
             </Button>
-            <span className="text-xs text-neutral-500">{t.nothingChanged}</span>
+            <span className="text-[13px] text-neutral-500">{t.nothingChanged}</span>
           </div>
           {proposal && (
-            <div className="mt-4 rounded-lg border border-blue-200 bg-white p-4">
+            <div className="mt-4 border border-blue-200 bg-white p-4">
               <p className="text-sm font-medium">{t.proposal(proposal.summary)}</p>
               <ul className="mt-3 flex flex-col gap-3 text-sm">
                 {proposal.changes.map((c, i) => (
-                  <li key={i} className="rounded border border-neutral-200 p-3">
+                  <li key={i} className="border border-neutral-200 p-3">
                     <p className="text-sm font-medium text-neutral-600">
                       {c.action === "add" ? t.newQuestion : c.action === "remove" ? t.removeQ(c.position ?? 0) : t.replaceQ(c.position ?? 0)}
                     </p>
@@ -147,7 +147,7 @@ export function QuizEditor({
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
 
       {editable && unverified > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="flex flex-wrap items-center gap-3 border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           {t.unverified(unverified)}
           <Button variant="secondary" onClick={() => run("verify", () => verifyItems(sessionId))} disabled={!!busy}>
             {busy === "verify" ? t.verifying : t.verify}
@@ -157,7 +157,7 @@ export function QuizEditor({
 
       <ol className="flex flex-col gap-4">
         {items.map((it, k) => (
-          <li key={it.id} className={`rounded-lg border p-4 ${it.excluded ? "border-amber-200 bg-amber-50/50" : "border-neutral-200"}`}>
+          <li key={it.id} className={` border p-4 ${it.excluded ? "border-amber-200 bg-amber-50/50" : "border-neutral-200"}`}>
             {editing === it.id ? (
               <ItemForm
                 t={all}
@@ -197,7 +197,7 @@ export function QuizEditor({
 
       {editable &&
         (editing === "new" ? (
-          <div className="rounded-lg border border-neutral-300 p-4">
+          <div className="border-2 border-neutral-300 p-4">
             <ItemForm
               t={all}
               objectives={objectives}
@@ -221,13 +221,13 @@ function Badges({ item, t: all }: { item: EditorItem; t: TeacherDict }) {
   const t = all.editor;
   return (
     <div className="mb-2 flex flex-wrap gap-2 text-xs">
-      <span className="rounded bg-neutral-100 px-2 py-0.5 tabular-nums tracking-wide">{item.objective_key}</span>
-      <span className="rounded bg-neutral-100 px-2 py-0.5">{item.type === "mcq" ? t.mcq : t.short}</span>
-      {item.is_spaced_review && <span className="rounded bg-blue-50 px-2 py-0.5 text-blue-800">{t.reviewBadge}</span>}
-      {item.source_slides.length > 0 && <span className="rounded bg-neutral-100 px-2 py-0.5">{all.common.slideList(item.source_slides)}</span>}
-      {item.checker_passed === null && <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800">{t.notChecked}</span>}
+      <span className="font-mono tracking-wide">{item.objective_key}</span>
+      <span>{item.type === "mcq" ? t.mcq : t.short}</span>
+      {item.is_spaced_review && <span className={`${TAG_CLASS} ${TAG_TONE.blue}`}>{t.reviewBadge}</span>}
+      {item.source_slides.length > 0 && <span>{all.common.slideList(item.source_slides)}</span>}
+      {item.checker_passed === null && <span className={`${TAG_CLASS} ${TAG_TONE.amber}`}>{t.notChecked}</span>}
       {item.checker_passed === false && (
-        <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800">{t.flaggedBadge(item.checker_note)}</span>
+        <span className={`${TAG_CLASS} ${TAG_TONE.amber}`}>{t.flaggedBadge(item.checker_note)}</span>
       )}
     </div>
   );
@@ -258,7 +258,7 @@ function ItemView({
               <li key={i} className={correct ? "font-medium text-green-800" : "text-neutral-800"}>
                 {correct ? "✓ " : "○ "}
                 {o}
-                {!correct && m && <span className="block pl-5 text-xs text-neutral-500">→ {m.misconception}</span>}
+                {!correct && m && <span className="block pl-5 text-[13px] text-neutral-500">→ {m.misconception}</span>}
               </li>
             );
           })}
@@ -272,7 +272,7 @@ function ItemView({
         </div>
       )}
       {item.explanation && (
-        <p className="mt-3 border-t border-neutral-100 pt-2 text-sm text-neutral-600">
+        <p className="mt-3 border-t border-neutral-200 pt-2 text-sm text-neutral-600">
           <span className="font-medium">{t.explanationLabel} </span>
           {item.explanation}
         </p>
@@ -307,7 +307,7 @@ function ItemActions({
   const [asking, setAsking] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   return (
-    <div className="mt-3 flex flex-col gap-2 border-t border-neutral-100 pt-3">
+    <div className="mt-3 flex flex-col gap-2 border-t border-neutral-200 pt-3">
       <div className="flex flex-wrap items-center gap-4 text-sm">
         <Button variant="link" onClick={onEdit} disabled={!!busy}>{t.edit}</Button>
         <Button variant="link" onClick={() => setAsking((a) => !a)} disabled={!!busy}>
@@ -429,7 +429,7 @@ function ItemForm({
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 font-medium">{t.answers}</legend>
           {d.options.map((o, i) => (
-            <div key={i} className="flex flex-col gap-1 rounded-lg border border-neutral-200 p-2">
+            <div key={i} className="flex flex-col gap-1 border border-neutral-200 p-2">
               <div className="flex items-center gap-2">
                 <input type="radio" name="correct" checked={d.correct_option === i} onChange={() => set("correct_option", i)} aria-label={t.answerCorrect(i + 1)} />
                 <input
@@ -480,7 +480,7 @@ function ItemForm({
         <Button type="submit" disabled={busy}>{busy ? t.saving : all.common.save}</Button>
         <Button type="button" variant="secondary" onClick={onCancel}>{all.common.cancel}</Button>
       </div>
-      <p className="text-xs text-neutral-500">{t.afterSave}</p>
+      <p className="text-[13px] text-neutral-500">{t.afterSave}</p>
     </form>
   );
 }

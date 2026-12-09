@@ -20,14 +20,14 @@ export default async function TransparencyPage({ searchParams }: { searchParams:
     <main lang={lang} className="mx-auto w-full max-w-2xl px-5 py-10 sm:py-14">
       <div className="flex flex-wrap items-center justify-between gap-4 text-sm">
         <Wordmark href="/" />
-        <nav className="flex gap-1 rounded-xl bg-white p-1" aria-label="Langue / Language">
+        <nav className="flex border-2 border-ink" aria-label="Langue / Language">
           {TEACHER_LANGUAGES.map((l) => (
             <Link
               key={l}
               href={`/transparence?lang=${l}`}
               hrefLang={l}
               aria-current={l === lang ? "page" : undefined}
-              className={`rounded-lg px-3 py-1.5 ${l === lang ? "bg-blue-700 font-medium text-white" : "text-neutral-700 hover:bg-neutral-100"}`}
+              className={`px-3 py-1.5 ${l === lang ? "bg-ink font-semibold text-white" : "text-ink hover:bg-wash"}`}
             >
               {TEACHER_LANGUAGE_NAMES[l]}
             </Link>
@@ -35,17 +35,17 @@ export default async function TransparencyPage({ searchParams }: { searchParams:
         </nav>
       </div>
 
-      <h1 className="mt-10 text-3xl leading-tight font-semibold tracking-tight sm:text-4xl">{t.title}</h1>
+      <h1 className="mt-12 text-4xl leading-tight font-extrabold tracking-tight sm:text-5xl">{t.title}</h1>
       <p className="mt-4 text-[17px] leading-relaxed text-neutral-700">{t.intro}</p>
       <p className="mt-2 text-sm text-neutral-500">{t.updated}</p>
 
-      <div className="mt-10 flex flex-col gap-5">
+      <div className="mt-12 flex flex-col gap-10">
         {t.sections.map((s) => (
-          <section key={s.title} className="rounded-2xl bg-white p-6 sm:p-7">
-            <h2 className="text-xl font-semibold">{s.title}</h2>
+          <section key={s.title} className="border-t-[3px] border-ink pt-3">
+            <h2 className="text-xl font-bold">{s.title}</h2>
             <ul className="mt-4 flex flex-col gap-3 text-[15px] leading-relaxed text-neutral-800">
               {s.points.map((p) => (
-                <li key={p} className="relative pl-5 before:absolute before:top-[0.6em] before:left-0 before:h-1.5 before:w-1.5 before:rounded-full before:bg-blue-700/50">
+                <li key={p} className="relative pl-5 before:absolute before:top-[0.6em] before:left-0 before:h-1.5 before:w-1.5 before:bg-blue-700">
                   {p}
                 </li>
               ))}
@@ -54,13 +54,13 @@ export default async function TransparencyPage({ searchParams }: { searchParams:
         ))}
       </div>
 
-      <div className="mt-10 flex flex-col gap-3 text-sm text-neutral-600">
+      <div className="mt-12 flex flex-col gap-3 border-t border-neutral-200 pt-4 text-sm text-neutral-600">
         <p>
           {t.sources}{" "}
           {ANTHROPIC_SOURCES.map((s, i) => (
             <span key={s.href}>
               {i > 0 && ", "}
-              <a href={s.href} className="text-blue-800 underline underline-offset-2" rel="noopener noreferrer">
+              <a href={s.href} className="text-blue-700 underline underline-offset-2" rel="noopener noreferrer">
                 {s.label}
               </a>
             </span>
@@ -69,12 +69,12 @@ export default async function TransparencyPage({ searchParams }: { searchParams:
         </p>
         <p>
           {t.code}{" "}
-          <a href={REPO_URL} className="text-blue-800 underline underline-offset-2" rel="noopener noreferrer">
+          <a href={REPO_URL} className="text-blue-700 underline underline-offset-2" rel="noopener noreferrer">
             github.com/jpc-1988/exit-ticket-platform
           </a>
         </p>
         <p>
-          <Link href="/" className="text-blue-800 underline underline-offset-2">
+          <Link href="/" className="text-blue-700 underline underline-offset-2">
             {t.back}
           </Link>
         </p>

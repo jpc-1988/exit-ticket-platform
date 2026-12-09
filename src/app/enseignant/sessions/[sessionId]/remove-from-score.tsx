@@ -18,7 +18,7 @@ export function RemoveFromScore({ sessionId, itemId, removed, lang }: { sessionI
         type="button"
         disabled={busy}
         title={t.removeHint}
-        className="text-xs text-blue-800 underline underline-offset-2 hover:text-blue-950 disabled:opacity-50"
+        className="text-xs text-blue-700 underline underline-offset-2 hover:text-blue-950 disabled:opacity-50"
         onClick={async () => {
           setBusy(true);
           setError(null);

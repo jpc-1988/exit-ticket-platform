@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Breadcrumb, Card } from "@/components/ui";
+import { Breadcrumb, Section } from "@/components/ui";
 import { loadEvidence, type FollowUpSummary, type RecheckLine, type StepLine } from "@/lib/follow-up";
 import { requireStaff } from "@/lib/teacher";
 import { AutoRefreshWait } from "@/components/auto-refresh-wait";
@@ -76,12 +76,12 @@ export async function QuizEvidence({ sessionId, studentId }: { sessionId: string
         />
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold">{name}</h1>
+            <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{name}</h1>
             <p className="mt-1 text-sm text-neutral-600">
               {f.subtitle(session.section.name, date, session.unit?.title ?? "", session.slide_from, session.slide_to)}
             </p>
             <p className="mt-1 text-sm print:hidden">
-              <Link href={teacher ? `/enseignant/classes/${session.section.id}/eleves/${student.id}` : `/specialiste/eleves/${student.id}`} className="text-blue-800 underline underline-offset-2">
+              <Link href={teacher ? `/enseignant/classes/${session.section.id}/eleves/${student.id}` : `/specialiste/eleves/${student.id}`} className="text-blue-700 underline underline-offset-2">
                 {f.wholePath(student.first_name)}
               </Link>
             </p>
@@ -94,7 +94,7 @@ export async function QuizEvidence({ sessionId, studentId }: { sessionId: string
       </div>
 
       {flag && (
-        <Card title={f.stuck}>
+        <Section title={f.stuck}>
           {summary ? (
             <div className="flex flex-col gap-3 text-sm">
               <p>{summary.summary}</p>
@@ -112,7 +112,7 @@ export async function QuizEvidence({ sessionId, studentId }: { sessionId: string
                   </ul>
                 </div>
               )}
-              <p className="text-xs text-neutral-500 print:hidden">
+              <p className="text-[13px] text-neutral-500 print:hidden">
                 {f.aiNote}
               </p>
               {teacher && <SummaryButton flagId={flag.id} label={f.rewrite} lang={lang} />}
@@ -129,10 +129,10 @@ export async function QuizEvidence({ sessionId, studentId }: { sessionId: string
               )}
             </div>
           )}
-        </Card>
+        </Section>
       )}
 
-      <Card title={`${t.nav.quiz}${evidence.score ? ` (${fmt(evidence.score.correct, lang)}/${evidence.score.total})` : ""}`}>
+      <Section title={`${t.nav.quiz}${evidence.score ? ` (${fmt(evidence.score.correct, lang)}/${evidence.score.total})` : ""}`}>
         <ol className="flex flex-col gap-3 text-sm">
           {evidence.quiz.map((q) => (
             <li key={q.position} className="break-inside-avoid">
@@ -149,14 +149,14 @@ export async function QuizEvidence({ sessionId, studentId }: { sessionId: string
                   {q.score < 1 && q.expected && <p className="text-neutral-500">{t.editor.expected} {q.expected}</p>}
                 </div>
               )}
-              {q.error && <p className="mt-0.5 pl-4 text-xs text-neutral-500">→ {q.error}</p>}
+              {q.error && <p className="mt-0.5 pl-4 text-[13px] text-neutral-500">→ {q.error}</p>}
             </li>
           ))}
         </ol>
-      </Card>
+      </Section>
 
       {evidence.rounds.map((r) => (
-        <Card key={r.round} title={f.round(r.round, r.title)}>
+        <Section key={r.round} title={f.round(r.round, r.title)}>
           <ol className="flex flex-col gap-3 text-sm">
             {r.steps.map((s, i) => (s.type === "explain" ? null : <StepView key={i} n={i + 1} s={s} t={t} />))}
           </ol>
@@ -182,7 +182,7 @@ export async function QuizEvidence({ sessionId, studentId }: { sessionId: string
               </ol>
             </div>
           )}
-        </Card>
+        </Section>
       ))}
     </div>
   );

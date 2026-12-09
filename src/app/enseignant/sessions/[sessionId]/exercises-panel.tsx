@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Button, Notice } from "@/components/ui";
+import { Button, Notice, TAG_CLASS, TAG_TONE } from "@/components/ui";
 import { FeedbackControl } from "@/components/feedback-control";
 import { feedbackKey, type CurrentFeedback } from "@/lib/feedback";
 import { localeOf, teacherDict } from "@/lib/i18n/teacher";
@@ -126,7 +126,7 @@ export function ExercisesPanel({
 
       {running && <Notice tone="info">{message ?? t.writing}</Notice>}
       {heldSets.length > 0 && !running && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-blue-50 px-4 py-3 text-sm text-blue-900">
           <span>{t.heldNotice(heldSets.length)}</span>
           <Button onClick={() => review(null, "send")} disabled={busy !== null}>
             {t.sendAll}
@@ -152,7 +152,7 @@ export function ExercisesPanel({
 
       <ul className="flex flex-col gap-3">
         {sets.map((s) => (
-          <li key={s.id} className="rounded-lg border border-neutral-200 p-4 text-sm">
+          <li key={s.id} className="border border-neutral-200 p-4 text-sm">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="font-medium">
                 {s.objective_label && (
@@ -164,9 +164,9 @@ export function ExercisesPanel({
               </p>
               <span className="flex flex-wrap gap-2">
                 {(s.held || s.withheld) && (
-                  <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">{s.held ? t.heldTag : t.withheldTag}</span>
+                  <span className={`${TAG_CLASS} ${TAG_TONE.neutral}`}>{s.held ? t.heldTag : t.withheldTag}</span>
                 )}
-                <span className={`rounded px-2 py-0.5 text-xs ${s.tier === "fragile" ? "bg-amber-50 text-amber-800" : "bg-red-50 text-red-800"}`}>
+                <span className={`${TAG_CLASS} ${s.tier === "fragile" ? TAG_TONE.amber : TAG_TONE.red}`}>
                   {t.tierLabel[s.tier]}, {s.minutes} min
                 </span>
               </span>
@@ -202,7 +202,7 @@ export function ExercisesPanel({
             <ul className="mt-2 flex flex-wrap gap-2">
               {s.students.map((st) => (
                 <li key={st.id}>
-                  <Link href={`/enseignant/sessions/${sessionId}/eleves/${st.id}`} className={`rounded px-2 py-0.5 text-xs hover:underline ${TONE_CLASS[st.tone]}`}>
+                  <Link href={`/enseignant/sessions/${sessionId}/eleves/${st.id}`} className={`${TAG_CLASS} hover:underline ${TONE_CLASS[st.tone]}`}>
                     {st.name}, {st.label}
                   </Link>
                 </li>
@@ -212,7 +212,7 @@ export function ExercisesPanel({
               <summary className="cursor-pointer text-xs text-neutral-600">{t.seeExercise}</summary>
               <div className="mt-2 flex flex-col gap-4">
                 {s.content.rounds.map((r, ri) => (
-                  <div key={ri} className="rounded bg-neutral-50 p-3">
+                  <div key={ri} className="bg-wash p-3">
                     <p className="text-sm font-medium text-neutral-600">{s.content.rounds.length > 1 ? `${t.round(ri + 1)} : ` : ""}{r.title}</p>
                     <p className="mt-1 whitespace-pre-line">{r.intro}</p>
                     <ol className="mt-2 flex list-decimal flex-col gap-2 pl-5">

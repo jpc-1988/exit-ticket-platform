@@ -14,13 +14,14 @@ export function TeacherAuthForm({ lang, invite = "" }: { lang: string; invite?: 
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex gap-1 rounded-lg bg-neutral-100 p-1 text-sm">
+      <div className="flex border-2 border-ink text-sm">
         {(["signin", "signup"] as const).map((m) => (
           <button
             key={m}
             type="button"
             onClick={() => setMode(m)}
-            className={`flex-1 rounded px-3 py-1.5 ${mode === m ? "bg-white font-medium shadow-sm" : "text-neutral-600"}`}
+            aria-pressed={mode === m}
+            className={`flex-1 px-3 py-1.5 ${mode === m ? "bg-ink font-semibold text-white" : "text-ink hover:bg-wash"}`}
           >
             {m === "signin" ? t.signIn : t.signUp}
           </button>
