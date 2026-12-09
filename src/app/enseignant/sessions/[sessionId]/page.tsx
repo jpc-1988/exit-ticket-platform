@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Breadcrumb, Button, Card, Notice } from "@/components/ui";
+import { Breadcrumb, Button, Section, Notice } from "@/components/ui";
 import { languageName } from "@/lib/i18n/languages";
 import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
@@ -170,7 +170,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       />
     );
     exercises = (
-      <Card title={t.session.exercises}>
+      <Section title={t.session.exercises}>
         <ExercisesPanel
           sessionId={session.id}
           status={session.exercises_status}
@@ -180,7 +180,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
           feedback={feedback}
           lang={lang}
         />
-      </Card>
+      </Section>
     );
     results = (
       <Results
@@ -206,7 +206,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-10">
       <div>
         <Breadcrumb
           items={[
@@ -215,7 +215,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
             { label: t.nav.quiz },
           ]}
         />
-        <h1 className="text-2xl font-semibold">
+        <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">
           {t.session.title(session.unit?.title ?? "", session.slide_from, session.slide_to)}
         </h1>
         <p className="mt-1 text-sm text-neutral-600">{settingsSummary(session.settings, session.duration_seconds, t)}</p>
@@ -225,9 +225,9 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       {session.archive_stats !== null && <Notice tone="info">{t.yearEnd.archived}</Notice>}
       {session.status === "failed" && !hasPrep && <Notice tone="error">{t.session.failed(session.error ?? "")}</Notice>}
       {(session.status === "generating" || (session.status === "failed" && hasPrep)) && (
-        <Card title={t.prep.title}>
+        <Section title={t.prep.title}>
           <PreparationPanel sessionId={session.id} initial={prepProgress(session.status, session.error, session.generation, lang)} lang={lang} />
-        </Card>
+        </Section>
       )}
       {gen.planned_items !== undefined && items.filter((i) => !i.review_of).length < gen.planned_items && session.status !== "generating" && (
         <Notice tone="info">
@@ -242,16 +242,16 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       {gen.bank?.reused ? (
         <p className="text-sm text-neutral-600">
           {t.bank.reusedNote(gen.bank.reused)}{" "}
-          <Link href={`/enseignant/unites/${session.unit?.id}/banque`} className="text-blue-700 underline-offset-2 hover:underline">
+          <Link href={`/enseignant/unites/${session.unit?.id}/banque`} className="text-blue-700 underline underline-offset-2 hover:text-blue-900">
             {t.bank.link}
           </Link>
         </p>
       ) : null}
 
       {(session.status === "ready" || session.status === "open") && (
-        <Card>
+        <Section>
           <LivePanel sessionId={session.id} initial={await getLiveStatus(session.id)} joinCode={session.join_code} lang={lang} />
-        </Card>
+        </Section>
       )}
 
       {briefCard}
@@ -259,7 +259,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       {results}
 
       {objectives.length > 0 && session.status !== "closed" && (
-        <Card title={t.session.objectives}>
+        <Section title={t.session.objectives}>
           <ul className="flex flex-col gap-1 text-sm">
             {objectives.map((o) => (
               <li key={o.key}>
@@ -268,12 +268,12 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
               </li>
             ))}
           </ul>
-        </Card>
+        </Section>
       )}
 
       {items.length > 0 && (
-        <details className="rounded-2xl bg-white p-5 sm:p-6" open={session.status === "ready"}>
-          <summary className="cursor-pointer font-semibold">
+        <details className="border-t-[3px] border-ink pt-3" open={session.status === "ready"}>
+          <summary className="cursor-pointer text-xl font-bold">
             {t.session.questions(items.length)}
             <span className="ml-3 text-xs font-normal text-neutral-500">
               {t.session.questionsMeta(session.status === "ready", unverified)}
@@ -315,8 +315,8 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       )}
 
       {items.length > 0 && session.status !== "generating" && session.status !== "failed" && (
-        <details className="rounded-2xl bg-white p-5 sm:p-6">
-          <summary className="cursor-pointer text-sm font-medium">{t.session.reuse}</summary>
+        <details className="border-t-[3px] border-ink pt-3">
+          <summary className="cursor-pointer text-xl font-bold">{t.session.reuse}</summary>
           <div className="mt-4">
             <DuplicateForm
               sessionId={session.id}
@@ -359,7 +359,7 @@ function AiCosts({ gen, briefUsd, t }: { gen: Generation; briefUsd: number; t: T
   if (!lines.length) return null;
   const total = (gen.cost_usd ?? 0) + (gen.edits_cost_usd ?? 0) + (gen.finalize?.cost_usd ?? 0) + (gen.exercises_cost_usd ?? 0) + briefUsd;
   return (
-    <details className="text-xs text-neutral-500 print:hidden">
+    <details className="text-[13px] text-neutral-500 print:hidden">
       <summary className="cursor-pointer">{c.total(total.toFixed(3))}</summary>
       <ul className="mt-1 flex flex-col gap-0.5 pl-4">
         {lines.map((l) => (
@@ -399,7 +399,7 @@ function ArchivedStats({ stats, errors, items, t, lang }: { stats: ArchiveStats;
   const top = Object.entries(stats.errors ?? {}).sort((x, y) => y[1] - x[1]).slice(0, 5);
   const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n).toLocaleString(localeOf(lang))} %`);
   return (
-    <Card title={a.title}>
+    <Section title={a.title}>
       <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-5">
         <div>
           <dt className="text-neutral-500">{a.participants}</dt>
@@ -436,6 +436,6 @@ function ArchivedStats({ stats, errors, items, t, lang }: { stats: ArchiveStats;
           </ul>
         </div>
       )}
-    </Card>
+    </Section>
   );
 }

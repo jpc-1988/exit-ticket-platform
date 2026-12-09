@@ -25,7 +25,7 @@ export function estimatedMinutes(items: number, short: number) {
 
 export const DIFFICULTIES = ["accessible", "standard", "exigeant"] as const;
 
-const selectClass = "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base font-normal";
+const selectClass = "border-2 border-neutral-300 bg-white px-3 py-2 text-base font-normal";
 
 export function ClassSettingsForm({ sectionId, defaults, lang }: { sectionId: string; defaults: ClassSettings; lang: string }) {
   const all = teacherDict(lang);

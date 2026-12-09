@@ -1,4 +1,4 @@
-import { Breadcrumb, Button, Card, Field, Notice } from "@/components/ui";
+import { Breadcrumb, Button, Section, Field, Notice } from "@/components/ui";
 import { DELETE_WORDS, localeOf } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
 import { closeYear } from "../actions";
@@ -32,10 +32,10 @@ export default async function YearEndPage({ searchParams }: { searchParams: Prom
   const day = (iso: string) => new Date(iso).toLocaleDateString(localeOf(lang), { dateStyle: "long", timeZone: "America/New_York" });
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-10">
       <div>
         <Breadcrumb items={[{ href: "/enseignant", label: all.nav.myLevels }, { label: t.title }]} />
-        <h1 className="text-2xl font-semibold">{t.title}</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{t.title}</h1>
         <p className="mt-1 text-sm text-neutral-600">{t.intro}</p>
       </div>
 
@@ -44,26 +44,26 @@ export default async function YearEndPage({ searchParams }: { searchParams: Prom
       {error === "confirm" && <Notice tone="error">{all.common.typeToConfirm(t.confirm, word)}</Notice>}
 
       <div className="grid gap-6 sm:grid-cols-2">
-        <Card title={t.deletedTitle}>
+        <Section title={t.deletedTitle}>
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-neutral-800">
             {t.deleted.map((x) => (
               <li key={x}>{x}</li>
             ))}
           </ul>
-        </Card>
-        <Card title={t.keptTitle}>
+        </Section>
+        <Section title={t.keptTitle}>
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-neutral-800">
             {t.kept.map((x) => (
               <li key={x}>{x}</li>
             ))}
           </ul>
-        </Card>
+        </Section>
       </div>
 
-      <Card title={t.classes}>
+      <Section title={t.classes}>
         {withStudents.length ? (
           <form action={closeYear} className="flex flex-col gap-5">
-            <ul className="flex flex-col divide-y divide-neutral-100">
+            <ul className="flex flex-col divide-y divide-neutral-200">
               {withStudents.map((c) => (
                 <li key={c.id}>
                   <label className="flex items-start gap-3 py-2.5 text-sm">
@@ -88,16 +88,16 @@ export default async function YearEndPage({ searchParams }: { searchParams: Prom
         ) : (
           <p className="text-sm text-neutral-600">{t.nothing}</p>
         )}
-      </Card>
+      </Section>
 
       {closures && closures.length > 0 && (
-        <Card title={t.history}>
+        <Section title={t.history}>
           <ul className="flex flex-col gap-1 text-sm text-neutral-700">
             {closures.map((c) => (
               <li key={c.closed_at}>{t.historyLine(day(c.closed_at), c.sections, c.students)}</li>
             ))}
           </ul>
-        </Card>
+        </Section>
       )}
     </div>
   );

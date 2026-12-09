@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { Breadcrumb, Card } from "@/components/ui";
+import { Breadcrumb, Section, TAG_CLASS, TAG_TONE } from "@/components/ui";
 import { loadBank } from "@/lib/bank";
 import { MIN_ANSWERS, type BankGroup } from "@/lib/bank-core";
 import type { TeacherDict } from "@/lib/i18n/teacher";
@@ -28,7 +28,7 @@ export default async function BankPage({ params }: { params: Promise<{ unitId: s
   const reusable = visible.filter((g) => !g.quality.length).length;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-10">
       <div>
         <Breadcrumb
           items={[
@@ -38,13 +38,13 @@ export default async function BankPage({ params }: { params: Promise<{ unitId: s
             { label: t.link },
           ]}
         />
-        <h1 className="text-2xl font-semibold">{t.title(unit.title)}</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{t.title(unit.title)}</h1>
         <p className="mt-2 text-sm text-neutral-600">{t.intro}</p>
       </div>
 
-      <Card title={groups.length ? t.counts(groups.length, reusable, hidden.length) : undefined}>
+      <Section title={groups.length ? t.counts(groups.length, reusable, hidden.length) : undefined}>
         {visible.length ? (
-          <ul className="flex flex-col divide-y divide-neutral-100">
+          <ul className="flex flex-col divide-y divide-neutral-200">
             {visible.map((g) => (
               <Row key={g.key} g={g} unitId={unit.id} lang={lang} all={all} />
             ))}
@@ -52,12 +52,12 @@ export default async function BankPage({ params }: { params: Promise<{ unitId: s
         ) : (
           <p className="text-sm text-neutral-600">{t.empty}</p>
         )}
-      </Card>
+      </Section>
 
       {hidden.length > 0 && (
-        <details className="rounded-2xl bg-white p-5 sm:p-6">
-          <summary className="cursor-pointer font-semibold">{t.hiddenTitle(hidden.length)}</summary>
-          <ul className="mt-3 flex flex-col divide-y divide-neutral-100">
+        <details className="border-t-[3px] border-ink pt-3">
+          <summary className="cursor-pointer text-xl font-bold">{t.hiddenTitle(hidden.length)}</summary>
+          <ul className="mt-3 flex flex-col divide-y divide-neutral-200">
             {hidden.map((g) => (
               <Row key={g.key} g={g} unitId={unit.id} lang={lang} all={all} />
             ))}
@@ -94,18 +94,18 @@ function Row({ g, unitId, lang, all }: { g: BankGroup; unitId: string; lang: str
             {(it.rubric as { expected?: string } | null)?.expected}
           </p>
         )}
-        <p className="mt-1.5 text-xs text-neutral-500">
+        <p className="mt-1.5 text-[13px] text-neutral-500">
           {[slides, g.pCorrect !== null && g.answered ? t.success(Math.round(g.pCorrect * 100), g.answered) : null, t.uses(g.uses)].filter(Boolean).join(" · ")}
         </p>
         <ul className="mt-1.5 flex flex-wrap gap-1.5">
           {reasons.length ? (
             reasons.map((r) => (
-              <li key={r} className="rounded bg-amber-50 px-2 py-0.5 text-xs text-amber-900">
+              <li key={r} className={`${TAG_CLASS} ${TAG_TONE.amber}`}>
                 {r === "few_answers" ? t.reasons.few_answers(g.answered, MIN_ANSWERS) : t.reasons[r]}
               </li>
             ))
           ) : (
-            <li className="rounded bg-green-50 px-2 py-0.5 text-xs text-green-900">{t.reusable}</li>
+            <li className={`${TAG_CLASS} ${TAG_TONE.green}`}>{t.reusable}</li>
           )}
         </ul>
       </div>

@@ -5,7 +5,7 @@ export function LanguageSwitch({ action, lang, label }: { action: (formData: For
   return (
     <form action={action} className="flex flex-col items-end gap-1">
       <span className="text-sm text-neutral-600">{label}</span>
-      <div className="flex gap-1 rounded-xl bg-white p-1">
+      <div className="flex border-2 border-ink">
         {TEACHER_LANGUAGES.map((l) => (
           <button
             key={l}
@@ -13,7 +13,7 @@ export function LanguageSwitch({ action, lang, label }: { action: (formData: For
             name="language"
             value={l}
             aria-pressed={l === lang}
-            className={`rounded-lg px-3 py-1.5 text-sm ${l === lang ? "bg-blue-700 font-medium text-white" : "text-neutral-700 hover:bg-neutral-100"}`}
+            className={`px-3 py-1.5 text-sm ${l === lang ? "bg-ink font-semibold text-white" : "text-ink hover:bg-wash"}`}
           >
             {TEACHER_LANGUAGE_NAMES[l]}
           </button>

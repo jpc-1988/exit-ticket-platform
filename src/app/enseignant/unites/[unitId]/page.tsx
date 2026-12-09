@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Breadcrumb, Button, Card } from "@/components/ui";
+import { Breadcrumb, Button, Section } from "@/components/ui";
 import { meaningfulText, previewLine } from "@/lib/materials/text";
 import type { TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
@@ -44,7 +44,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-10">
       <div>
         <Breadcrumb
           items={[
@@ -53,13 +53,13 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
             { label: unit.title },
           ]}
         />
-        <h1 className="text-2xl font-semibold">{unit.title}</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{unit.title}</h1>
       </div>
 
-      <Card title={t.deckTitle}>
+      <Section title={t.deckTitle}>
         <p className="mb-4 text-sm text-neutral-600">{google ? t.deckHelpGoogle : t.deckHelp}</p>
         {decks.length > 0 && (
-          <ul className="mb-4 divide-y divide-neutral-100 text-sm">
+          <ul className="mb-4 divide-y divide-neutral-200 text-sm">
             {decks.map((d) => (
               <MaterialRow key={d.id} id={d.id} unitId={unit.id} title={d.title} detail={deckDetail(d.metadata, all)} removeLabel={all.common.remove} />
             ))}
@@ -78,14 +78,14 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
             lang={lang}
           />
           {google && <GoogleSlidesImport unitId={unit.id} lang={lang} config={google} />}
-          <p className="text-xs text-neutral-500">{t.videoNotRead}</p>
+          <p className="text-[13px] text-neutral-500">{t.videoNotRead}</p>
         </div>
-      </Card>
+      </Section>
 
-      <Card title={t.documents}>
+      <Section title={t.documents}>
         <p className="mb-4 text-sm text-neutral-600">{t.documentsHelp}</p>
         {documents.length > 0 && (
-          <ul className="mb-4 divide-y divide-neutral-100 text-sm">
+          <ul className="mb-4 divide-y divide-neutral-200 text-sm">
             {documents.map((d) => (
               <MaterialRow key={d.id} id={d.id} unitId={unit.id} title={d.title} detail={KIND_LABELS[d.kind]} removeLabel={all.common.remove} />
             ))}
@@ -102,24 +102,25 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
             { value: "other", label: KIND_LABELS.other },
           ]}
         />
-      </Card>
+      </Section>
 
-      <Link href={`/enseignant/unites/${unit.id}/banque`} className="rounded-2xl bg-white p-5 transition hover:bg-neutral-50 sm:p-6">
-        <span className="text-lg font-semibold text-blue-800">{all.bank.link}</span>
-        <span className="mt-1 block text-sm text-neutral-600">{all.bank.linkHint}</span>
-      </Link>
+      <Section title={all.bank.link}>
+        <Link href={`/enseignant/unites/${unit.id}/banque`} className="text-blue-700 underline underline-offset-2 hover:text-blue-900">
+          {all.bank.open}
+        </Link>
+      </Section>
 
       {slides.length > 0 && (
-        <Card title={t.understandingTitle}>
+        <Section title={t.understandingTitle}>
           <p className="mb-4 text-sm text-neutral-600">{t.understandingHelp}</p>
           <UnderstandingCheck unitId={unit.id} slideCount={slides.length} lang={lang} />
-        </Card>
+        </Section>
       )}
 
       {slides.length > 0 && (
-        <Card
+        <Section
           title={t.slidesTitle(slides.length)}
-          action={
+          aside={
             videoSlides.length > 0 && (
               <span className={`text-sm ${missingTranscripts ? "text-amber-800" : "text-neutral-500"}`}>
                 {t.videoSummary(videoSlides.length, missingTranscripts)}
@@ -128,7 +129,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
           }
         >
           <p className="mb-4 text-sm text-neutral-600">{t.transcriptHelp}</p>
-          <ol className="divide-y divide-neutral-100">
+          <ol className="divide-y divide-neutral-200">
             {slides.map((s) => (
               <li key={s.id} className="py-3">
                 <div className="flex gap-3">
@@ -137,11 +138,11 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
                     <p className="truncate text-sm font-medium">
                       {previewLine(s.text) || <em className="font-normal text-neutral-400">{t.noText}</em>}
                     </p>
-                    {s.notes && <p className="mt-0.5 truncate text-xs text-neutral-500">{t.notes} {s.notes}</p>}
+                    {s.notes && <p className="mt-0.5 truncate text-[13px] text-neutral-500">{t.notes} {s.notes}</p>}
                     {(meaningfulText(s.text) || s.notes) && (
                       <details className="mt-1">
-                        <summary className="cursor-pointer text-xs text-neutral-500 hover:text-neutral-800">{t.seeText}</summary>
-                        <div className="mt-2 space-y-2 rounded-lg bg-neutral-50 p-3 text-xs whitespace-pre-line text-neutral-700">
+                        <summary className="cursor-pointer text-[13px] text-neutral-500 hover:text-neutral-800">{t.seeText}</summary>
+                        <div className="mt-2 space-y-2 bg-wash p-3 text-xs whitespace-pre-line text-neutral-700">
                           {meaningfulText(s.text) && <p>{meaningfulText(s.text)}</p>}
                           {s.notes && (
                             <p>
@@ -167,7 +168,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
                             name="transcript"
                             rows={5}
                             defaultValue={s.video_transcript ?? ""}
-                            className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                            className="border-2 border-neutral-300 px-3 py-2 text-sm"
                             placeholder={t.transcriptPlaceholder}
                           />
                           <div>
@@ -183,7 +184,7 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
               </li>
             ))}
           </ol>
-        </Card>
+        </Section>
       )}
     </div>
   );
@@ -194,7 +195,7 @@ function MaterialRow({ id, unitId, title, detail, removeLabel }: { id: string; u
     <li className="flex items-center justify-between gap-4 py-2">
       <span className="min-w-0">
         <span className="block truncate font-medium">{title}</span>
-        <span className="text-xs text-neutral-500">{detail}</span>
+        <span className="text-[13px] text-neutral-500">{detail}</span>
       </span>
       <form action={deleteMaterial.bind(null, id, unitId)}>
         <Button variant="link" type="submit">

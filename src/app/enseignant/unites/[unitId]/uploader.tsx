@@ -59,7 +59,7 @@ function FilePicker({
 }) {
   return (
     <label
-      className={`inline-flex cursor-pointer items-center justify-center rounded-lg border border-neutral-300 bg-white px-4 py-2 font-medium hover:bg-neutral-50 ${busy ? "pointer-events-none opacity-50" : ""}`}
+      className={`inline-flex cursor-pointer items-center justify-center border-2 border-neutral-300 bg-white px-4 py-2 font-medium hover:bg-neutral-50 ${busy ? "pointer-events-none opacity-50" : ""}`}
     >
       {busy ? processing : label}
       <input
@@ -195,7 +195,7 @@ export function GoogleSlidesImport({ unitId, lang, config }: { unitId: string; l
           type="button"
           onClick={start}
           disabled={busy}
-          className="inline-flex items-center justify-center rounded-lg border border-neutral-300 bg-white px-4 py-2 font-medium hover:bg-neutral-50 disabled:pointer-events-none disabled:opacity-50"
+          className="inline-flex items-center justify-center border-2 border-neutral-300 bg-white px-4 py-2 font-medium hover:bg-neutral-50 disabled:pointer-events-none disabled:opacity-50"
         >
           {busy ? t.processing : g.button}
         </button>
@@ -252,7 +252,7 @@ export function DocumentUploader({
         <select
           value={kind}
           onChange={(e) => setKind(e.target.value as typeof kind)}
-          className="rounded-lg border border-neutral-300 bg-white px-3 py-2"
+          className="border-2 border-neutral-300 bg-white px-3 py-2"
           aria-label={t.kind}
         >
           {kinds.map((k) => (

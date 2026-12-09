@@ -78,7 +78,7 @@ export function LivePanel({ sessionId, initial, joinCode, lang }: { sessionId: s
                 type="datetime-local"
                 value={dueAt}
                 onChange={(e) => setDueAt(e.target.value)}
-                className="rounded border border-neutral-300 px-2 py-1 text-sm"
+                className="border border-neutral-300 px-2 py-1 text-sm"
               />
             </label>
             <Button variant="danger" onClick={close} disabled={closing}>
@@ -99,7 +99,7 @@ export function LivePanel({ sessionId, initial, joinCode, lang }: { sessionId: s
             {live.items.map((i) => {
               const rate = i.correct !== null && i.answered ? i.correct / i.answered : null;
               return (
-                <div key={i.id} className="rounded-lg border border-neutral-200 p-2 text-center text-xs">
+                <div key={i.id} className="border border-neutral-200 p-2 text-center text-xs">
                   <p className="font-medium">Q{i.position}</p>
                   <p className={rate === null ? "text-neutral-500" : rate >= 0.8 ? "text-green-700" : rate >= 0.5 ? "text-amber-700" : "text-red-700"}>
                     {rate === null ? (i.type === "short" ? t.writtenAnswers : "—") : `${Math.round(rate * 100)} %`}
@@ -118,7 +118,7 @@ export function LivePanel({ sessionId, initial, joinCode, lang }: { sessionId: s
         </p>
         <ul className="grid gap-1 text-sm sm:grid-cols-2">
           {live.students.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 hover:bg-neutral-50">
+            <li key={s.id} className="flex items-center justify-between gap-2 px-2 py-1 hover:bg-neutral-50">
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"

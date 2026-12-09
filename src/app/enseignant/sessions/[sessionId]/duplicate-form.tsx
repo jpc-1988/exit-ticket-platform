@@ -21,7 +21,7 @@ export function DuplicateForm({ sessionId, sections, lang }: { sessionId: string
         {t.help}
       </p>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <select value={target} onChange={(e) => setTarget(e.target.value)} className="rounded-lg border border-neutral-300 bg-white px-3 py-2" aria-label={t.target}>
+        <select value={target} onChange={(e) => setTarget(e.target.value)} className="border-2 border-neutral-300 bg-white px-3 py-2" aria-label={t.target}>
           {sections.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}

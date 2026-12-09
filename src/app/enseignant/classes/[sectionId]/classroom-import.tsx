@@ -121,7 +121,7 @@ export function ClassroomImport({
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl bg-neutral-50 p-3">
+    <div className="flex flex-col gap-3 bg-wash p-3">
       {!session ? (
         <div>
           <Button type="button" variant="secondary" onClick={connect} disabled={busy}>
@@ -135,7 +135,7 @@ export function ClassroomImport({
             <select
               value={courseId}
               onChange={(e) => setCourseId(e.target.value)}
-              className="rounded-lg border border-neutral-300 bg-white px-3 py-2 font-normal"
+              className="border-2 border-neutral-300 bg-white px-3 py-2 font-normal"
             >
               <option value="">{t.pick}</option>
               {session.courses.map((c) => (
@@ -150,7 +150,7 @@ export function ClassroomImport({
           </Button>
         </div>
       )}
-      <p className="text-xs text-neutral-500">{t.privacy}</p>
+      <p className="text-[13px] text-neutral-500">{t.privacy}</p>
       {status && <Notice tone={status.tone}>{status.text}</Notice>}
     </div>
   );

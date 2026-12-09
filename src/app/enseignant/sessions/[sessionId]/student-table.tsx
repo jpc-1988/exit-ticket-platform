@@ -1,5 +1,6 @@
 "use client";
 
+import { TAG_CLASS, TAG_TONE } from "@/components/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
@@ -23,9 +24,9 @@ export type StudentRow = {
 };
 
 const TIER = {
-  passed: "bg-green-50 text-green-800",
-  fragile: "bg-amber-50 text-amber-800",
-  not_understood: "bg-red-50 text-red-800",
+  passed: TAG_TONE.green,
+  fragile: TAG_TONE.amber,
+  not_understood: TAG_TONE.red,
 } as const;
 
 const fmt = (n: number, lang: string) => (Number.isInteger(n) ? String(n) : n.toLocaleString(localeOf(lang), { maximumFractionDigits: 1 }));
@@ -56,15 +57,15 @@ export function StudentTable({ sessionId, rows, lang }: { sessionId: string; row
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-neutral-200 text-left text-neutral-500">
-              <th className="py-2 pr-4 font-medium">{t.student}</th>
-              <th className="py-2 pr-4 font-medium">{all.history.score}</th>
-              <th className="py-2 pr-4 font-medium">{all.history.level}</th>
-              <th className="py-2 pr-4 font-medium">{all.history.practice}</th>
-              <th className="py-2 font-medium">{t.mainError}</th>
+            <tr className="border-b-2 border-neutral-300 text-left text-[13px] tracking-wide text-neutral-500 uppercase">
+              <th className="py-2 pr-4 font-semibold">{t.student}</th>
+              <th className="py-2 pr-4 font-semibold">{all.history.score}</th>
+              <th className="py-2 pr-4 font-semibold">{all.history.level}</th>
+              <th className="py-2 pr-4 font-semibold">{all.history.practice}</th>
+              <th className="py-2 font-semibold">{t.mainError}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-neutral-100">
+          <tbody className="divide-y divide-neutral-200">
             {sorted.map((r) => (
               <tr key={r.id} className="align-top">
                 <td className="py-2 pr-4 whitespace-nowrap">
@@ -80,7 +81,7 @@ export function StudentTable({ sessionId, rows, lang }: { sessionId: string; row
                 </td>
                 <td className="py-2 pr-4 whitespace-nowrap">
                   {r.practice ? (
-                    <span className={`rounded px-2 py-0.5 text-xs ${TONE_CLASS[r.practice.tone]}`}>{r.practice.label}</span>
+                    <span className={`${TAG_CLASS} ${TONE_CLASS[r.practice.tone]}`}>{r.practice.label}</span>
                   ) : (
                     <span className="text-neutral-400">—</span>
                   )}
@@ -98,7 +99,7 @@ export function StudentTable({ sessionId, rows, lang }: { sessionId: string; row
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-xs text-neutral-500">
+      <p className="mt-3 text-[13px] text-neutral-500">
         {t.hint}
       </p>
     </div>
@@ -109,7 +110,7 @@ function TierPill({ sessionId, studentId, value, computed, t }: { sessionId: str
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const cls = `rounded px-2 py-0.5 text-xs ${TIER[value]}`;
+  const cls = `${TAG_CLASS} ${TIER[value]}`;
   if (editing) {
     return (
       <select

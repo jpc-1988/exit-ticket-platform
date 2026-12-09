@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { historySummary, StudentHistoryCards } from "@/components/student-history";
 import { signalText, SupportPanel } from "@/components/support-panel";
-import { Breadcrumb, Card } from "@/components/ui";
+import { Breadcrumb, Section } from "@/components/ui";
 import { localeOf } from "@/lib/i18n/teacher";
 import { loadSupport, supportOverview } from "@/lib/support";
 import { requireSpecialist } from "@/lib/teacher";
@@ -33,20 +33,20 @@ export default async function SpecialistStudentPage({ params }: { params: Promis
   const day = (iso: string) => new Date(iso).toLocaleDateString(localeOf(lang), { day: "numeric", month: "short", timeZone: "America/New_York" });
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-10">
       <div>
         <Breadcrumb items={[{ href: "/specialiste", label: sp.title }, { label: name }]} />
-        <h1 className="text-2xl font-semibold">{name}</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{name}</h1>
         <p className="mt-1 text-sm text-neutral-600">{sp.studentLine(section.name, section.course?.name ?? "", teacher?.display_name ?? "")}</p>
         <p className="mt-1 text-sm text-neutral-600">{historySummary(row?.history, t)}</p>
       </div>
 
-      <Card title={sp.signals}>
+      <Section title={sp.signals}>
         {row?.signals.length ? (
           <ul className="flex flex-col gap-1.5 text-sm">
             {row.signals.map((s, i) => (
               <li key={i}>
-                {signalText(s, t)} <span className="text-xs text-neutral-500">{day(s.date)}</span>
+                {signalText(s, t)} <span className="text-[13px] text-neutral-500">{day(s.date)}</span>
                 {s.kind === "referral" && s.detail && <span className="block pl-4 text-neutral-600">« {s.detail} »</span>}
               </li>
             ))}
@@ -54,8 +54,8 @@ export default async function SpecialistStudentPage({ params }: { params: Promis
         ) : (
           <p className="text-sm text-neutral-600">{sp.noSignal}</p>
         )}
-        <p className="mt-3 text-xs text-neutral-500">{sp.rules}</p>
-      </Card>
+        <p className="mt-3 text-[13px] text-neutral-500">{sp.rules}</p>
+      </Section>
 
       <SupportPanel studentId={student.id} file={support} role="specialist" t={t} lang={lang} />
       <StudentHistoryCards h={row?.history} t={t} lang={lang} quizHref={(id) => `/specialiste/eleves/${student.id}/quiz/${id}`} />

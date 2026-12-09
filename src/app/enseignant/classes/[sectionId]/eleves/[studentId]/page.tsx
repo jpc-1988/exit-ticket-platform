@@ -26,7 +26,7 @@ export default async function StudentHistoryPage({ params }: { params: Promise<{
   const name = `${student.first_name}${student.last_initial ? ` ${student.last_initial}.` : ""}`;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-10">
       <div>
         <Breadcrumb
           items={[
@@ -35,7 +35,7 @@ export default async function StudentHistoryPage({ params }: { params: Promise<{
             { label: name },
           ]}
         />
-        <h1 className="text-2xl font-semibold">{name}</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{name}</h1>
         <p className="mt-1 text-sm text-neutral-600">{historySummary(h, t)}</p>
       </div>
 

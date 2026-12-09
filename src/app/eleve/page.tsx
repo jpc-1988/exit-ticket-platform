@@ -44,40 +44,40 @@ export default async function StudentHome() {
   return (
     <StudentFrame lang={lang} dir={isRtl(lang) ? "rtl" : undefined} bar={{ title: sectionName }}>
       <header className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">{t.hello(student.first_name)}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight">{t.hello(student.first_name)}</h1>
         <SignOutButton label={t.signOut} />
       </header>
 
-      <section className={`mt-8 rounded-2xl p-6 ${pending.length > 0 ? "bg-blue-700 text-white" : "bg-white"}`}>
-        <p className="text-lg font-semibold">{pending.length > 0 ? t.quizOpen : t.noQuizNow}</p>
-        <p className={`mt-1 mb-5 ${pending.length > 0 ? "text-white/85" : "text-neutral-600"}`}>{pending.length > 0 ? t.enterCodeOnBoard : t.whenTeacherLaunches}</p>
-        <JoinForm lang={lang} highlight={pending.length > 0} />
+      <section className="mt-8 border-t-[3px] border-ink pt-3">
+        <h2 className="text-xl font-bold">{pending.length > 0 ? t.quizOpen : t.noQuizNow}</h2>
+        <p className="mt-1 mb-5 text-neutral-600">{pending.length > 0 ? t.enterCodeOnBoard : t.whenTeacherLaunches}</p>
+        <JoinForm lang={lang} />
       </section>
 
-      <section className="mt-8">
-        <h2 className="text-lg font-semibold">{t.myPractice}</h2>
+      <section className="mt-10 border-t-[3px] border-ink pt-3">
+        <h2 className="text-xl font-bold">{t.myPractice}</h2>
         {practice.length === 0 ? (
           <p className="mt-1 text-neutral-600">{t.nothingToDo}</p>
         ) : (
-          <ul className="mt-3 flex flex-col gap-3">
+          <ul className="mt-2 border-b border-neutral-200">
             {practice.map((a) => {
               const content = a.set!.content as { rounds?: { title?: string }[] };
               const title = content.rounds?.[a.round - 1]?.title ?? content.rounds?.[0]?.title ?? "";
               const done = a.status === "completed";
               return (
-                <li key={a.id}>
+                <li key={a.id} className="border-t border-neutral-200 first:border-t-0">
                   <Link
                     href={`/eleve/exercices/${a.id}`}
-                    className={`flex items-center justify-between gap-4 rounded-2xl border-[1.5px] bg-white px-5 py-4 transition-colors ${done ? "border-transparent text-neutral-500" : "border-neutral-200 hover:border-blue-700"}`}
+                    className={`flex items-center justify-between gap-4 py-4 transition-colors ${done ? "text-neutral-500" : "hover:bg-wash"}`}
                   >
                     <span>
-                      <span className={`block text-sm ${a.set!.mandatory && !done ? "font-medium text-blue-800" : "text-neutral-500"}`}>
+                      <span className={`block text-sm ${a.set!.mandatory && !done ? "font-semibold text-blue-800" : "text-neutral-600"}`}>
                         {a.set!.mandatory ? t.practiceForNextClass : t.optionalPractice}
                         {a.set!.mandatory && a.due_at && !done ? `, ${t.dueBefore(fmt.format(new Date(a.due_at)))}` : ""}
                       </span>
                       <span className="mt-0.5 block text-[17px] font-medium leading-snug">{title}</span>
                     </span>
-                    <span className={`shrink-0 text-sm ${done ? "text-green-800" : "font-medium text-blue-800"}`}>
+                    <span className={`shrink-0 text-sm ${done ? "text-green-800" : "font-semibold text-blue-700 underline underline-offset-2"}`}>
                       {done ? `✓ ${t.done}` : a.status === "in_progress" ? t.continuePractice : `${t.minutesShort(a.set!.minutes)}, ${t.startPractice}`}
                     </span>
                   </Link>

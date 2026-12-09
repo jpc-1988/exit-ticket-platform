@@ -32,7 +32,7 @@ export type ReviewOption = { id: string; short: string; label: string; count: nu
 type Unit = { id: string; title: string; slideCount: number; documents: { id: string; title: string; kind: string }[] };
 
 
-const selectClass = "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base font-normal";
+const selectClass = "border-2 border-neutral-300 bg-white px-3 py-2 text-base font-normal";
 
 export function PrepareQuizForm({
   sectionId,
@@ -146,11 +146,11 @@ export function PrepareQuizForm({
           defaultValue={d?.note ?? ""}
           maxLength={2000}
           placeholder={t.notePlaceholder}
-          className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base font-normal"
+          className="border-2 border-neutral-300 bg-white px-3 py-2 text-base font-normal"
         />
       </label>
 
-      <details className="rounded-xl bg-paper p-4">
+      <details className="bg-wash p-4">
         <summary className="cursor-pointer text-sm font-medium">
           {t.documents}
           <span className="ml-2 font-normal text-neutral-500">
@@ -171,7 +171,7 @@ export function PrepareQuizForm({
                       onChange={(e) => toggleDoc(d.id, e.target.checked)}
                     />
                     <span>{d.title}</span>
-                    <span className="text-xs text-neutral-500">{KIND_LABELS[d.kind] ?? KIND_LABELS.other}</span>
+                    <span className="text-[13px] text-neutral-500">{KIND_LABELS[d.kind] ?? KIND_LABELS.other}</span>
                   </label>
                 </li>
               ))}
@@ -179,8 +179,8 @@ export function PrepareQuizForm({
           ) : (
             <p className="text-sm text-neutral-600">{t.noDocument}</p>
           )}
-          <div className="border-t border-neutral-100 pt-3">
-            <p className="mb-2 text-xs text-neutral-500">
+          <div className="border-t border-neutral-200 pt-3">
+            <p className="mb-2 text-[13px] text-neutral-500">
               {t.newDocumentHint}
             </p>
             <DocumentUploader
@@ -201,7 +201,7 @@ export function PrepareQuizForm({
         </div>
       </details>
 
-      <details className="rounded-xl bg-paper p-4" open={changed}>
+      <details className="bg-wash p-4" open={changed}>
         <summary className="cursor-pointer text-sm font-medium">
           {t.options}
           <span className="ml-2 font-normal text-neutral-500">
@@ -248,7 +248,7 @@ export function PrepareQuizForm({
       </details>
 
       {reviewOptions.length > 0 && (
-        <details className="rounded-xl bg-paper p-4" open={reviewOn}>
+        <details className="bg-wash p-4" open={reviewOn}>
           <summary className="cursor-pointer text-sm font-medium">
             {t.review}
             <span className="ml-2 font-normal text-neutral-500">
@@ -307,7 +307,7 @@ export function PrepareQuizForm({
                     </li>
                   ))}
                 </ul>
-                <p className="text-xs text-neutral-500">{t.reviewOnePerError}</p>
+                <p className="text-[13px] text-neutral-500">{t.reviewOnePerError}</p>
                 {!ticked.length && <p className="text-amber-800">{t.reviewTickOne}</p>}
               </>
             )}
@@ -316,7 +316,7 @@ export function PrepareQuizForm({
         </details>
       )}
 
-      <details className="rounded-xl bg-paper p-4">
+      <details className="bg-wash p-4">
         <summary className="cursor-pointer text-sm font-medium">
           {all.bank.formTitle}
           <span className="ml-2 font-normal text-neutral-500">{bankReuse && maxReused > 0 ? all.bank.formOn(maxReused) : all.bank.formOff}</span>
@@ -337,7 +337,7 @@ export function PrepareQuizForm({
             />
             {all.bank.formCrossClass}
           </label>
-          <p className="text-xs text-neutral-500">{all.bank.formHelp}</p>
+          <p className="text-[13px] text-neutral-500">{all.bank.formHelp}</p>
         </div>
       </details>
 

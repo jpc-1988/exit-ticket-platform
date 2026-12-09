@@ -935,7 +935,7 @@ export const fr = {
   },
   bank: {
     link: "Banque de questions",
-    linkHint: "Les questions des quiz précédents de cette unité, et celles qui peuvent être reprises.",
+    open: "Ouvrir la banque de l'unité",
     title: (unit: string) => `Banque de questions : ${unit}`,
     intro:
       "Les questions de tous les quiz de cette unité, toutes classes et toutes années. À la préparation d'un quiz sur les mêmes diapositives, une question peut être reprise si elle a au moins 8 réponses, une bonne réponse non douteuse, n'est ni trop facile (95 % ou plus) ni trop difficile (20 % ou moins), n'a pas été retirée du score, a été validée par le vérificateur et n'a pas été signalée « Problème ». Rien à relire : masquez seulement ce que vous ne voulez plus revoir.",

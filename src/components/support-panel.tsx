@@ -1,20 +1,20 @@
 import { addSupportNote, deleteSupportNote, setAccommodations, setSupportStatus } from "@/app/support-actions";
-import { Button, Card } from "@/components/ui";
+import { Button, Section, TAG_CLASS, TAG_TONE } from "@/components/ui";
 import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
 import { SUPPORT_ACTIONS, type Signal, type SupportFile, type SupportStatus } from "@/lib/support";
 
 export const STATUS_TONE: Record<SupportStatus, string> = {
-  new: "bg-amber-50 text-amber-800",
-  seen: "bg-neutral-100 text-neutral-700",
-  following: "bg-blue-50 text-blue-800",
-  closed: "bg-green-50 text-green-800",
+  new: TAG_TONE.amber,
+  seen: TAG_TONE.neutral,
+  following: TAG_TONE.blue,
+  closed: TAG_TONE.green,
 };
 const STATUSES: SupportStatus[] = ["new", "seen", "following", "closed"];
 const EXTRA = [0, 25, 50, 100] as const;
 
 export function StatusBadge({ status, t }: { status: SupportStatus | null; t: TeacherDict }) {
-  if (!status) return <span className="rounded px-2 py-0.5 text-xs bg-neutral-100 text-neutral-600">{t.support.noStatus}</span>;
-  return <span className={`rounded px-2 py-0.5 text-xs ${STATUS_TONE[status]}`}>{t.support.statuses[status]}</span>;
+  if (!status) return <span className={`${TAG_CLASS} ${TAG_TONE.neutral}`}>{t.support.noStatus}</span>;
+  return <span className={`${TAG_CLASS} ${STATUS_TONE[status]}`}>{t.support.statuses[status]}</span>;
 }
 
 export function signalText(s: Signal, t: TeacherDict) {
@@ -44,12 +44,12 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
   const canRefer = role === "teacher" && file.specialistFollows;
 
   return (
-    <Card title={role === "specialist" ? s.titleSpecialist : s.title}>
+    <Section title={role === "specialist" ? s.titleSpecialist : s.title}>
       <div className="flex flex-col gap-6 text-sm">
         <div>
           <p className="font-medium">{s.status}</p>
           {role === "specialist" ? (
-            <div className="mt-2 flex flex-wrap gap-1 rounded-xl bg-neutral-100 p-1 sm:inline-flex">
+            <div className="mt-2 flex flex-wrap border-2 border-ink sm:inline-flex">
               {STATUSES.map((st) => {
                 const on = file.status?.status === st;
                 return (
@@ -57,7 +57,7 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
                     <button
                       type="submit"
                       aria-pressed={on}
-                      className={`rounded-lg px-3 py-1.5 ${on ? "bg-white font-medium text-neutral-900 shadow-sm" : "text-neutral-700 hover:bg-white/60"}`}
+                      className={`px-3 py-1.5 ${on ? "bg-ink font-semibold text-white" : "text-ink hover:bg-wash"}`}
                     >
                       {s.statuses[st]}
                     </button>
@@ -70,8 +70,8 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
               <StatusBadge status={file.status?.status ?? null} t={t} />
             </p>
           )}
-          {file.status && <p className="mt-1 text-xs text-neutral-500">{s.statusBy(file.status.by, day(file.status.updated_at))}</p>}
-          {role === "teacher" && !file.specialistFollows && <p className="mt-1 text-xs text-neutral-500">{s.notShared}</p>}
+          {file.status && <p className="mt-1 text-[13px] text-neutral-500">{s.statusBy(file.status.by, day(file.status.updated_at))}</p>}
+          {role === "teacher" && !file.specialistFollows && <p className="mt-1 text-[13px] text-neutral-500">{s.notShared}</p>}
         </div>
 
         {/* React resets a form after its action to the values of the first render; the key
@@ -84,7 +84,7 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
           <p className="font-medium">{s.accommodations}</p>
           <label className="flex flex-wrap items-center gap-2 text-neutral-800">
             {s.extraTime}
-            <select name="extra_time_pct" defaultValue={file.accommodations.extra_time_pct} className="rounded-lg border border-neutral-300 bg-white px-2 py-1">
+            <select name="extra_time_pct" defaultValue={file.accommodations.extra_time_pct} className="border-2 border-neutral-300 bg-white px-2 py-1">
               {EXTRA.map((x) => (
                 <option key={x} value={x}>
                   {x ? `+${x} %` : s.none}
@@ -100,7 +100,7 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
             <Button type="submit" variant="secondary">
               {t.common.save}
             </Button>
-            <span className="text-xs text-neutral-500">{s.accommodationsHint}</span>
+            <span className="text-[13px] text-neutral-500">{s.accommodationsHint}</span>
           </div>
         </form>
 
@@ -116,11 +116,11 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
               rows={3}
               maxLength={2000}
               placeholder={canRefer ? s.referPlaceholder : s.notePlaceholder}
-              className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-700 focus:ring-1 focus:ring-blue-700"
+              className="w-full border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-700 focus:ring-1 focus:ring-blue-700"
             />
             <label className="flex flex-wrap items-center gap-2 text-neutral-800">
               {s.actionLabel}
-              <select name="action" defaultValue="" className="rounded-lg border border-neutral-300 bg-white px-2 py-1">
+              <select name="action" defaultValue="" className="border-2 border-neutral-300 bg-white px-2 py-1">
                 <option value="">{s.noAction}</option>
                 {SUPPORT_ACTIONS.map((a) => (
                   <option key={a} value={a}>
@@ -137,12 +137,12 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
             </div>
           </form>
           {file.notes.length ? (
-            <ul className="flex flex-col divide-y divide-neutral-100">
+            <ul className="flex flex-col divide-y divide-neutral-200">
               {file.notes.map((n) => (
                 <li key={n.id} className="py-2.5">
-                  <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-neutral-500">
-                    {n.kind === "referral" && <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800">{s.referralLabel}</span>}
-                    {n.kind === "action" && n.action && <span className="rounded bg-blue-50 px-2 py-0.5 text-blue-800">{s.actions[n.action]}</span>}
+                  <div className="flex flex-wrap items-baseline gap-x-2 text-[13px] text-neutral-500">
+                    {n.kind === "referral" && <span className={`${TAG_CLASS} ${TAG_TONE.amber}`}>{s.referralLabel}</span>}
+                    {n.kind === "action" && n.action && <span className={`${TAG_CLASS} ${TAG_TONE.blue}`}>{s.actions[n.action]}</span>}
                     <span>
                       {n.author}, {day(n.created_at)}
                     </span>
@@ -163,8 +163,8 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
           )}
         </div>
 
-        <p className="text-xs text-neutral-500">{s.privacy}</p>
+        <p className="text-[13px] text-neutral-500">{s.privacy}</p>
       </div>
-    </Card>
+    </Section>
   );
 }

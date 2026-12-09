@@ -3,7 +3,7 @@ import { uiLanguage, type UiLanguage } from "./languages";
 // Every string a student can see. Add a language by adding a dictionary.
 
 const fr = {
-  hello: (name: string) => `Bonjour, ${name} !`,
+  hello: (name: string) => `Bonjour, ${name}`,
   signOut: "Se déconnecter",
   listen: "Écouter",
   stopListening: "Arrêter",
@@ -95,7 +95,7 @@ const fr = {
 type Dict = typeof fr;
 
 const en: Dict = {
-  hello: (name) => `Hello, ${name}!`,
+  hello: (name) => `Hello, ${name}`,
   signOut: "Sign out",
   listen: "Listen",
   stopListening: "Stop",
@@ -185,7 +185,7 @@ const en: Dict = {
 };
 
 const es: Dict = {
-  hello: (name) => `¡Hola, ${name}!`,
+  hello: (name) => `Hola, ${name}`,
   signOut: "Cerrar sesión",
   listen: "Escuchar",
   stopListening: "Detener",

@@ -230,7 +230,7 @@ export default async function SectionPage({
         />
         <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
           <div>
-            <h1 className="text-5xl font-extrabold tracking-tight">{section.name}</h1>
+            <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{section.name}</h1>
             <div className="mt-5">
               <KeyValues
                 items={[

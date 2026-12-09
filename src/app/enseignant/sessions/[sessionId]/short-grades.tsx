@@ -38,13 +38,13 @@ export function ShortGrades({ sessionId, itemId, lines, lang }: { sessionId: str
   return (
     <details className="mt-2 print:hidden">
       <summary className="cursor-pointer text-xs font-medium text-blue-800">{t.checkGrades(lines.length)}</summary>
-      <p className="mt-2 text-xs text-neutral-500">{t.checkGradesHint}</p>
+      <p className="mt-2 text-[13px] text-neutral-500">{t.checkGradesHint}</p>
       {error && (
         <p role="alert" className="mt-2 text-xs text-red-800">
           {error}
         </p>
       )}
-      <ul className="mt-2 flex flex-col divide-y divide-neutral-100">
+      <ul className="mt-2 flex flex-col divide-y divide-neutral-200">
         {lines.map((l) => {
           const checked = l.gradedBy === "teacher";
           const changed = checked && l.modelScore !== null && l.modelScore !== l.score;
@@ -53,9 +53,9 @@ export function ShortGrades({ sessionId, itemId, lines, lang }: { sessionId: str
               <span className="font-medium">{l.name}</span>
               <span className="whitespace-pre-line text-neutral-700">{l.text.trim()}</span>
               <span className="flex items-center gap-2 sm:justify-self-end">
-                {changed && <span className="text-xs text-neutral-500">{t.aiGave(shown(l.modelScore!))}</span>}
+                {changed && <span className="text-[13px] text-neutral-500">{t.aiGave(shown(l.modelScore!))}</span>}
                 {checked && !changed && <span className="text-xs text-green-800">{t.checkedByYou}</span>}
-                <span className="inline-flex overflow-hidden rounded-lg border border-neutral-300">
+                <span className="inline-flex overflow-hidden border-2 border-neutral-300">
                   {GRADES.map((g) => (
                     <button
                       key={g}

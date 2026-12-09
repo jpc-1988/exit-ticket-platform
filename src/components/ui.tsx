@@ -3,7 +3,7 @@ import { DELETE_WORDS, teacherDict, teacherLang } from "@/lib/i18n/teacher";
 import type { ComponentProps } from "react";
 
 const inputClass =
-  "rounded-sm border-2 border-neutral-300 bg-white px-3 py-2 text-base font-normal outline-none focus:border-blue-700";
+  " border-2 border-neutral-300 bg-white px-3 py-2 text-base font-normal outline-none focus:border-blue-700";
 
 export function Field({
   label,
@@ -99,27 +99,23 @@ export function Section({
   );
 }
 
-/** @deprecated Use Section. Kept while the pages move over; removed at the end of the redesign. */
-export function Card({ title, action, children }: { title?: string; action?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <Section title={title} aside={action}>
-      {children}
-    </Section>
-  );
-}
-
 export type TagTone = "green" | "amber" | "red" | "blue" | "neutral";
+
+/** Base look of a status tag: a 10 px square (::before) then the word. Add a TAG_TONE class. */
+export const TAG_CLASS = "inline-flex items-center gap-1.5 text-sm font-medium before:h-2.5 before:w-2.5 before:shrink-0 before:content-['']";
+
+/** Square colour and text colour of each tone. */
+export const TAG_TONE: Record<TagTone, string> = {
+  green: "text-green-800 before:bg-green-700",
+  amber: "text-amber-800 before:bg-amber-600",
+  red: "text-red-800 before:bg-red-700",
+  blue: "text-blue-800 before:bg-blue-700",
+  neutral: "text-neutral-600 before:bg-neutral-400",
+};
 
 /** Status word with a small square in its colour (« ■ Fragile »). Replaces pill badges. */
 export function Tag({ tone, children, className = "" }: { tone: TagTone; children: React.ReactNode; className?: string }) {
-  const square = { green: "bg-green-700", amber: "bg-amber-600", red: "bg-red-700", blue: "bg-blue-700", neutral: "bg-neutral-400" }[tone];
-  const text = { green: "text-green-800", amber: "text-amber-800", red: "text-red-800", blue: "text-blue-800", neutral: "text-neutral-600" }[tone];
-  return (
-    <span className={`inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap ${text} ${className}`}>
-      <span aria-hidden className={`h-2.5 w-2.5 shrink-0 ${square}`} />
-      {children}
-    </span>
-  );
+  return <span className={`${TAG_CLASS} whitespace-nowrap ${TAG_TONE[tone]} ${className}`}>{children}</span>;
 }
 
 /** Page metadata in a row: label above, value below (student count, last quiz, class code). */

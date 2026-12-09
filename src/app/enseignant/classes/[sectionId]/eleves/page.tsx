@@ -40,7 +40,7 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ se
             { label: t.klass.allStudents },
           ]}
         />
-        <h1 className="text-5xl font-extrabold tracking-tight">{t.klass.allStudents}</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{t.klass.allStudents}</h1>
       </header>
       <Section title={section.name} aside={<span className="font-bold text-ink">{t.common.students(students.length)}</span>}>
         {students.length === 0 ? (

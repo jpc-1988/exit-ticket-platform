@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Button, Card, Field } from "@/components/ui";
+import { Button, Section, Field } from "@/components/ui";
 import { LanguageSwitch } from "@/components/language-switch";
 import { requireTeacher } from "@/lib/teacher";
 import { headers } from "next/headers";
@@ -36,14 +36,14 @@ export default async function TeacherHome() {
   const specialists = (team ?? []).flatMap((x) => (x.specialist ? [x.specialist] : []));
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">{t.home.hello(teacher?.display_name ?? "")}</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{t.home.hello(teacher?.display_name ?? "")}</h1>
         <LanguageSwitch action={setTeacherLanguage} lang={lang} label={t.home.language} />
       </div>
 
       {yearEndDue && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-5 py-4 text-sm text-amber-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-50 px-5 py-4 text-sm text-amber-900 [&>span]:font-bold">
           <span>{t.yearEnd.banner}</span>
           <Link href="/enseignant/fin-annee" className="font-medium underline underline-offset-2">
             {t.yearEnd.bannerLink}
@@ -51,13 +51,13 @@ export default async function TeacherHome() {
         </div>
       )}
 
-      <Card title={t.home.levels}>
+      <Section title={t.home.levels}>
         {courses && courses.length > 0 ? (
           <ul>
             {courses.map((c) => (
               <li key={c.id} className="border-t border-neutral-200 first:border-t-0">
-                <Link href={`/enseignant/cours/${c.id}`} className="flex items-center justify-between gap-4 py-3 hover:text-blue-800">
-                  <span className="font-medium">{c.name}</span>
+                <Link href={`/enseignant/cours/${c.id}`} className="group flex items-center justify-between gap-4 py-3">
+                  <span className="font-semibold text-blue-700 underline underline-offset-2 group-hover:text-blue-900">{c.name}</span>
                   <span className="text-sm text-neutral-500">
                     {t.home.units(c.units[0]?.count ?? 0)}, {t.home.classes(c.sections[0]?.count ?? 0)}
                   </span>
@@ -68,9 +68,9 @@ export default async function TeacherHome() {
         ) : (
           <p className="text-sm text-neutral-600">{t.home.none}</p>
         )}
-      </Card>
+      </Section>
 
-      <Card title={t.team.title}>
+      <Section title={t.team.title}>
         <div className="flex flex-col gap-5 text-sm">
           <div>
             <p className="font-medium">{t.team.specialists}</p>
@@ -83,7 +83,7 @@ export default async function TeacherHome() {
             ) : (
               <p className="mt-1 text-neutral-600">{t.team.noSpecialist}</p>
             )}
-            {specialists.length > 0 && <p className="mt-1 text-xs text-neutral-500">{t.team.shareHint}</p>}
+            {specialists.length > 0 && <p className="mt-1 text-[13px] text-neutral-500">{t.team.shareHint}</p>}
           </div>
 
           {pending.length > 0 && (
@@ -116,7 +116,7 @@ export default async function TeacherHome() {
           <form action={createInvite} className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <label className="flex flex-col gap-1 font-medium text-neutral-800">
               {t.team.inviteWho}
-              <select name="role" className="rounded-lg border border-neutral-300 bg-white px-3 py-2 font-normal">
+              <select name="role" className="border-2 border-neutral-300 bg-white px-3 py-2 font-normal">
                 <option value="specialist">{t.team.roleSpecialist}</option>
                 <option value="teacher">{t.team.roleTeacher}</option>
               </select>
@@ -126,15 +126,15 @@ export default async function TeacherHome() {
             </div>
             <Button type="submit">{t.team.create}</Button>
           </form>
-          <p className="text-xs text-neutral-500">{t.team.inviteHint}</p>
+          <p className="text-[13px] text-neutral-500">{t.team.inviteHint}</p>
         </div>
-      </Card>
+      </Section>
 
       <p className="text-sm text-neutral-600">
         {t.team.budget(money(budget.spent), money(budget.limit))}
       </p>
 
-      <Card title={t.home.newLevel}>
+      <Section title={t.home.newLevel}>
         <form action={createCourse} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">
             <Field label={t.home.levelName} name="name" placeholder={t.home.levelPlaceholder} required />
@@ -144,13 +144,13 @@ export default async function TeacherHome() {
           </div>
           <Button type="submit">{t.home.create}</Button>
         </form>
-      </Card>
+      </Section>
 
       <div className="flex flex-col gap-1.5 text-sm text-neutral-600 sm:flex-row sm:justify-between">
-        <Link href="/transparence" className="underline underline-offset-2 hover:text-neutral-900">
+        <Link href="/transparence" className="text-blue-700 underline underline-offset-2 hover:text-blue-900">
           {t.yearEnd.transparency}
         </Link>
-        <Link href="/enseignant/fin-annee" className="underline underline-offset-2 hover:text-neutral-900">
+        <Link href="/enseignant/fin-annee" className="text-blue-700 underline underline-offset-2 hover:text-blue-900">
           {t.yearEnd.homeLink}
         </Link>
       </div>

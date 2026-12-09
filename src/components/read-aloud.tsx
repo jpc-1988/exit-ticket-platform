@@ -36,7 +36,7 @@ export function ReadAloud({ text, label, stopLabel }: { text: string; label: str
       type="button"
       onClick={toggle}
       aria-pressed={speaking}
-      className="-mt-3 mb-5 inline-flex items-center gap-2 self-start rounded-full bg-blue-50 px-4 py-2 text-base font-medium text-blue-800 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+      className="-mt-3 mb-5 inline-flex items-center gap-2 self-start border-2 border-blue-700 bg-white px-4 py-2 text-base font-medium text-blue-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
     >
       <svg aria-hidden viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor">
         {speaking ? (

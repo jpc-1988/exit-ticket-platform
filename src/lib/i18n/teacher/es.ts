@@ -933,7 +933,7 @@ export const es: TeacherDict = {
   },
   bank: {
     link: "Banco de preguntas",
-    linkHint: "Las preguntas de los cuestionarios anteriores de esta unidad, y las que se pueden reutilizar.",
+    open: "Abrir el banco de la unidad",
     title: (unit: string) => `Banco de preguntas: ${unit}`,
     intro:
       "Las preguntas de todos los cuestionarios de esta unidad, todas las clases y todos los años. Al preparar un cuestionario sobre las mismas diapositivas, una pregunta se puede reutilizar si tiene al menos 8 respuestas, una respuesta correcta no dudosa, no es ni demasiado fácil (95 % o más) ni demasiado difícil (20 % o menos), no se retiró de la puntuación, la aprobó el verificador y no se marcó « Problema ». Nada que revisar: solo oculte lo que no quiera volver a ver.",
