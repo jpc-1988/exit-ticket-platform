@@ -257,12 +257,13 @@ export function Results({
                     itemId={it.id}
                     lang={lang}
                     lines={rs
-                      .filter((r) => (r.graded_by === "model" || r.graded_by === "teacher") && ((r.answer as { text?: string }).text ?? "").trim())
+                      // graded_by null: the grader returned nothing for it; the teacher grades it here.
+                      .filter((r) => (r.graded_by === "model" || r.graded_by === "teacher" || r.graded_by === null) && ((r.answer as { text?: string }).text ?? "").trim())
                       .map((r) => ({
                         studentId: r.student_id,
                         name: name(r.student_id),
                         text: (r.answer as { text: string }).text,
-                        score: Number(r.score ?? 0),
+                        score: r.score === null ? null : Number(r.score),
                         gradedBy: r.graded_by,
                         modelScore: r.model_score === null ? null : Number(r.model_score),
                       }))

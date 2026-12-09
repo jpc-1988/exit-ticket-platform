@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { prepProgress, resumePrep, runPreparation, type PrepProgress, type PrepState } from "@/lib/ai/prepare";
 import { writeBrief } from "@/lib/brief";
 import type { Json } from "@/lib/supabase/database.types";
+import { runPractice } from "@/lib/exercises/publish";
 import { finalizeSession } from "@/lib/scoring";
 import { isGrade, teacherGrade } from "@/lib/grading-check";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -53,25 +54,28 @@ export async function closeSession(sessionId: string, dueAt: string | null): Pro
     return { ok: false, error: t.session.gradingFailed };
   }
   await supabase.from("sessions").update({ error: null }).eq("id", sessionId);
-  // Brief for the next class, written after the response.
+  // Practice and the brief for the next class are written after the response, on the server:
+  // they do not depend on the teacher keeping this page open.
+  after(() => runPractice(createAdminClient(), sessionId).catch((e) => console.error("[practice]", e)));
   after(() => writeBrief(createAdminClient(), sessionId, "quiz", { teacherLanguage: lang }).catch((e) => console.error(e)));
   revalidatePath(`/enseignant/sessions/${sessionId}`);
   return { ok: true };
 }
 
-export type PublishResult = { ok: true; generated: number; remaining: number; failed: string[] } | { ok: false; error: string };
+export type PublishResult = { ok: true; generated: number; remaining: number; failed: string[]; busy: boolean } | { ok: false; error: string };
 
 /**
- * Generate and publish practice for a closed quiz, a few sets per call.
- * The client calls again while `remaining` > 0 and progress is made.
+ * Generate and publish practice for a closed quiz, one batch of sets per call.
+ * The quiz page calls again while `remaining` > 0 and progress is made, and
+ * waits while another run (the one started at close) holds the claim.
  */
 export async function publishExercises(sessionId: string): Promise<PublishResult> {
   const { supabase, session, t } = await ownedSession(sessionId);
   if (session.status !== "closed") return { ok: false, error: t.session.notClosed };
   try {
-    const { syncExercises } = await import("@/lib/exercises/publish");
-    const res = await syncExercises(supabase, createAdminClient(), sessionId);
-    revalidatePath(`/enseignant/sessions/${sessionId}`);
+    const res = await runPractice(createAdminClient(), sessionId, { oneBatch: true });
+    if (!res.busy) revalidatePath(`/enseignant/sessions/${sessionId}`);
+    if (res.failed.length && !res.generated && !res.remaining) return { ok: false, error: res.failed.join("\n") };
     return { ok: true, ...res };
   } catch (e) {
     console.error(e);
@@ -100,6 +104,8 @@ export async function setTier(
     .update({ tier_override: tier === row.tier ? null : tier })
     .eq("session_id", sessionId)
     .eq("student_id", studentId);
+  // If a run is writing practice right now, the quiz page waits for it and syncs again.
+  await supabase.from("sessions").update({ exercises_status: "pending", exercises_error: null }).eq("id", sessionId);
   return publishExercises(sessionId);
 }
 
@@ -109,8 +115,9 @@ export async function rerunScoring(sessionId: string): Promise<CloseResult> {
   if (session.status !== "closed") return { ok: false, error: t.session.notClosed };
   try {
     await finalizeSession(createAdminClient(), sessionId);
-    // Levels may have changed: practice is brought back in line (the panel resumes publishing).
+    // Levels may have changed: practice is brought back in line.
     await supabase.from("sessions").update({ error: null, exercises_status: "pending", exercises_error: null, brief_stage: null }).eq("id", sessionId);
+    after(() => runPractice(createAdminClient(), sessionId).catch((e) => console.error("[practice]", e)));
   } catch (e) {
     console.error(e);
     return { ok: false, error: e instanceof Error ? e.message : t.session.gradingFailedShort };
@@ -131,6 +138,8 @@ export async function toggleAbsent(sessionId: string, studentId: string, absent:
 
 export type LiveStatus = {
   status: string;
+  /** Student sign-in paused for this class (too many wrong codes): shown with « Débloquer » during the quiz. */
+  loginBlocked: boolean;
   students: { id: string; name: string; state: "absent" | "waiting" | "in_progress" | "submitted"; answered: number }[];
   items: { id: string; position: number; type: string; answered: number; correct: number | null }[];
 };
@@ -138,12 +147,18 @@ export type LiveStatus = {
 /** Polled every few seconds by the teacher's live view. Teacher-only (RLS). */
 export async function getLiveStatus(sessionId: string): Promise<LiveStatus> {
   const { supabase, session } = await ownedSession(sessionId);
-  const [{ data: students }, { data: subs }, { data: absences }, { data: items }] = await Promise.all([
+  const [{ data: students }, { data: subs }, { data: absences }, { data: items }, { data: section }] = await Promise.all([
     supabase.from("students").select("id, first_name, last_initial").eq("section_id", session.section_id).eq("active", true),
     supabase.from("submissions").select("student_id, submitted_at").eq("session_id", sessionId),
     supabase.from("session_absences").select("student_id").eq("session_id", sessionId),
     supabase.from("items").select("id, position, type").eq("session_id", sessionId).order("position"),
+    supabase.from("sections").select("class_code").eq("id", session.section_id).maybeSingle(),
   ]);
+  // Only while students can still join: the check is a service-role RPC (the limits table is private).
+  const { data: blocked } =
+    section && (session.status === "ready" || session.status === "open")
+      ? await createAdminClient().rpc("student_login_blocked", { p_class_code: section.class_code })
+      : { data: false };
   const { data: responses } = await supabase
     .from("responses")
     .select("item_id, student_id, score")
@@ -152,6 +167,7 @@ export async function getLiveStatus(sessionId: string): Promise<LiveStatus> {
   const absent = new Set((absences ?? []).map((a) => a.student_id));
   return {
     status: session.status,
+    loginBlocked: Boolean(blocked),
     students: (students ?? [])
       .map((s) => {
         const sub = subs?.find((x) => x.student_id === s.id);
@@ -181,6 +197,15 @@ export async function getLiveStatus(sessionId: string): Promise<LiveStatus> {
       };
     }),
   };
+}
+
+/** « Débloquer la connexion » from the live quiz page, where the teacher is when students cannot sign in. */
+export async function unblockLoginFromQuiz(sessionId: string) {
+  const { supabase, session } = await ownedSession(sessionId);
+  const { data: section } = await supabase.from("sections").select("class_code").eq("id", session.section_id).maybeSingle();
+  if (!section) return;
+  const { error } = await createAdminClient().rpc("student_login_unblock", { p_class_code: section.class_code });
+  if (error) throw new Error(error.message);
 }
 
 // ---------------------------------------------------------------- reuse in another class
@@ -318,7 +343,8 @@ export async function setShortAnswerGrade(sessionId: string, itemId: string, stu
     .eq("item_id", itemId)
     .eq("student_id", studentId)
     .maybeSingle();
-  if (!current || (current.graded_by !== "model" && current.graded_by !== "teacher")) return { ok: false, error: t.results.notGradedYet };
+  // graded_by null on a closed quiz: the grader returned nothing for it, the teacher grades it.
+  if (!current || (current.graded_by !== "model" && current.graded_by !== "teacher" && current.graded_by !== null)) return { ok: false, error: t.results.notGradedYet };
 
   const { error } = await admin.from("responses").update(teacherGrade(current, grade)).eq("item_id", itemId).eq("student_id", studentId);
   if (error) return { ok: false, error: error.message };

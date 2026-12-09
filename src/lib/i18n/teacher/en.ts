@@ -654,6 +654,8 @@ export const en: TeacherDict = {
     title: (unit: string, from: number, to: number) => `Quiz: ${unit}, slides ${from} to ${to}`,
     note: "Note:",
     failed: (error: string) => `Generation failed: ${error}`,
+    unseenSlides: (n: number[]) =>
+      `${n.length > 1 ? `Slides ${n.join(", ")}` : `Slide ${n[0]}`}: no text and no image the AI can read (deck uploaded as PowerPoint). No question is about ${n.length > 1 ? "them" : "it"}. Upload the deck as a PDF or from Google Slides so the AI sees the images.`,
     dropped: (kept: number, planned: number) => `${kept} of the ${planned} planned questions: the others did not pass the check and were removed.`,
     reviewKept: (kept: number, requested: number) => `Targeted review: ${kept}/${requested} question${requested === 1 ? "" : "s"} kept by the checker, even after rewriting.`,
     exercises: "Targeted practice",
@@ -727,6 +729,8 @@ export const en: TeacherDict = {
     checkGradesHint: "Confirm or change each grade (0, ½ or 1). What you check feeds the AI / teacher agreement on the Quality page.",
     aiGave: (g: string) => `AI: ${g}`,
     checkedByYou: "checked",
+    notGradedByAi: "to grade",
+    ungradedAnswers: (n: number) => `${n} answer${n > 1 ? "s" : ""} the AI did not grade: grade ${n > 1 ? "them" : "it"} here, then « Recompute levels ». Until then, ${n > 1 ? "they count" : "it counts"} as 0.`,
     gradesChanged: (n: number) => `${plural(n, "grade checked", "grades checked")} since levels were last computed: recompute to update levels and practice.`,
     classResults: "Class results",
     classLine: (answered: number, absent: number, notJoined: string[], avg: number | null) =>

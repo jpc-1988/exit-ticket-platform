@@ -6,7 +6,6 @@ import { generateExerciseSet, MINUTES, type MissedItem } from "@/lib/ai/exercise
 import { buildLessonContext } from "@/lib/ai/lesson-context";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
-import type { createClient } from "@/lib/supabase/server";
 import { errorIndex, type ErrorIndex } from "@/lib/errors";
 import { planExercises, type PlanEntry } from "./plan";
 
@@ -18,12 +17,56 @@ type Admin = ReturnType<typeof createAdminClient>;
  * the teacher sends the set. A real date, not 'infinity', so JS dates parse it.
  */
 export const HELD_UNTIL = "9999-12-31T00:00:00.000Z";
-type Teacher = Awaited<ReturnType<typeof createClient>>;
 
 /** Sets generated per call: each call must finish inside one function run. */
 const PER_CALL = 4;
 
 export type SyncResult = { generated: number; remaining: number; failed: string[] };
+
+/** A run holds the claim this long at most (a function run lasts 300 s at most). */
+const CLAIM_MS = 300_000;
+/** A run starts another batch only this soon after it started, so it ends inside its function run. */
+const MORE_BATCHES_MS = 60_000;
+
+export type PracticeRun = SyncResult & { busy: boolean };
+
+/**
+ * Write and assign a closed quiz's practice, holding a claim so that two runs
+ * (the run started at close, the quiz page, the class page) never write the
+ * same sets at once. `busy` = another run holds it: nothing was done.
+ */
+export async function runPractice(admin: Admin, sessionId: string, { oneBatch = false }: { oneBatch?: boolean } = {}): Promise<PracticeRun> {
+  const started = Date.now();
+  const cutoff = new Date(started - CLAIM_MS).toISOString();
+  const { data: claimed } = await admin
+    .from("sessions")
+    .update({ exercises_claimed_at: new Date(started).toISOString() })
+    .eq("id", sessionId)
+    .eq("status", "closed")
+    .or(`exercises_claimed_at.is.null,exercises_claimed_at.lt.${cutoff}`)
+    .select("id");
+  if (!claimed?.length) return { busy: true, generated: 0, remaining: 0, failed: [] };
+
+  const total: PracticeRun = { busy: false, generated: 0, remaining: 0, failed: [] };
+  try {
+    for (;;) {
+      const res = await syncExercises(admin, sessionId);
+      total.generated += res.generated;
+      total.remaining = res.remaining;
+      total.failed.push(...res.failed);
+      if (oneBatch || !res.remaining || res.failed.length || !res.generated || Date.now() - started > MORE_BATCHES_MS) break;
+    }
+  } catch (e) {
+    // Shown on the quiz page with « Réessayer »; the class page does not retry a failed run.
+    console.error("[practice]", e);
+    const message = e instanceof Error ? e.message : String(e);
+    total.failed.push(message);
+    await admin.from("sessions").update({ exercises_status: "failed", exercises_error: message }).eq("id", sessionId);
+  } finally {
+    await admin.from("sessions").update({ exercises_claimed_at: null }).eq("id", sessionId);
+  }
+  return total;
+}
 
 /**
  * Bring a closed quiz's practice up to date with its tiers:
@@ -34,7 +77,7 @@ export type SyncResult = { generated: number; remaining: number; failed: string[
  * first (« Relire avant envoi »: held until the teacher sends the set);
  * mandatory ones are due at the quiz's due_at (start of the next class).
  */
-export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: string): Promise<SyncResult> {
+async function syncExercises(admin: Admin, sessionId: string): Promise<SyncResult> {
   const { data: session, error } = await admin
     .from("sessions")
     .select("id, unit_id, slide_from, slide_to, voice_note, settings, objectives, errors, due_at, section:sections(review_practice, course:courses(teacher_id)), generation, items(*), quiz_results(*), exercise_sets(id, objective_key, tier, group_key, held, withheld)")
@@ -64,7 +107,7 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
   const failed: string[] = [];
 
   if (batch.length) {
-    const ctx = await buildLessonContext(teacher, {
+    const ctx = await buildLessonContext(admin, {
       unitId: session.unit_id,
       from: session.slide_from,
       to: session.slide_to,
@@ -132,10 +175,19 @@ export async function syncExercises(teacher: Teacher, admin: Admin, sessionId: s
     await Promise.all(batch.slice(1).map(one));
   }
 
-  await syncAssignments(admin, plan, existing, key, session.due_at, held, withheld);
+  // Tiers may have changed while the sets were written (« Niveau » changed by the teacher):
+  // assign from the current results, and count what is still missing from them.
+  let current = plan;
+  if (batch.length) {
+    const { data: results } = await admin.from("quiz_results").select("*").eq("session_id", sessionId);
+    if (results) current = planExercises(results, errorsIdx.objective);
+  }
+  await syncAssignments(admin, current, existing, key, session.due_at, held, withheld);
 
-  const gen = (session.generation ?? {}) as { exercises_cost_usd?: number };
-  const remaining = plan.filter((e) => !existing.has(key(e))).length;
+  // Read again: a concurrent cost update would otherwise be lost.
+  const { data: fresh } = await admin.from("sessions").select("generation").eq("id", sessionId).single();
+  const gen = (fresh?.generation ?? session.generation ?? {}) as { exercises_cost_usd?: number };
+  const remaining = current.filter((e) => !existing.has(key(e))).length;
   await admin
     .from("sessions")
     .update({

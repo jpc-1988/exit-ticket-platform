@@ -2,6 +2,7 @@ import "server-only";
 import { teacherDict } from "@/lib/i18n/teacher";
 import { z } from "zod";
 import { generateObject, type Usage } from "@/lib/ai/client";
+import { matchGrades } from "@/lib/grading-check";
 import { estimateCostUsd } from "@/lib/ai/cost";
 import { MODELS } from "@/lib/ai/models";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -17,6 +18,8 @@ export { ITEM_ANALYSIS_MIN_N } from "@/lib/scoring-core";
 
 export type FinalizeSummary = {
   graded_short_answers: number;
+  /** Open answers the grader did not return twice: left for the teacher. */
+  ungraded_short_answers: number;
   excluded_items: { position: number; reason: string }[];
   students_scored: number;
   cost_usd: number;
@@ -61,6 +64,7 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
 
   // ---- 1. short answers
   let graded = 0;
+  let ungraded = 0;
   for (const item of items.filter((i) => i.type === "short")) {
     // Answers already graded, by the model or checked by the teacher, are never regraded.
     const toGrade = responses.filter((r) => r.item_id === item.id && r.graded_by !== "model" && r.graded_by !== "teacher");
@@ -74,20 +78,32 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
     if (filled.length) {
       // Errors of this item's objective first; the grader may use any key of the catalogue.
       const catalogue = [...errorsIdx.catalogue].sort((a, b) => Number(b.objective_key === item.objective_key) - Number(a.objective_key === item.objective_key));
-      const grades = await gradeShortAnswers(
-        item.prompt,
-        item.rubric as Rubric,
-        catalogue,
-        filled.map((r) => ({ id: r.student_id, text: (r.answer as { text: string }).text })),
-        usage,
-      );
-      for (const r of filled) {
-        const g = grades.get(r.student_id);
-        r.score = g?.score ?? 0;
-        r.graded_by = "model";
-        r.error_key = g && g.score < 1 && g.error_key && errorsIdx.isKnown(g.error_key) ? g.error_key : null;
+      const texts = filled.map((r) => (r.answer as { text: string }).text);
+      // Answers are numbered 1…n: no student id reaches the model, and a grade read back by
+      // number cannot be lost to a miscopied 36-character id. Missing ones are asked again once.
+      const first = matchGrades(texts.length, await gradeShortAnswers(item.prompt, item.rubric as Rubric, catalogue, texts.map((text, i) => ({ id: String(i + 1), text })), usage));
+      const grades = first.byIndex;
+      if (first.missing.length) {
+        const again = await gradeShortAnswers(item.prompt, item.rubric as Rubric, catalogue, first.missing.map((i, k) => ({ id: String(k + 1), text: texts[i] })), usage);
+        const second = matchGrades(first.missing.length, again);
+        second.byIndex.forEach((g, k) => grades.set(first.missing[k], g));
       }
-      graded += filled.length;
+      filled.forEach((r, i) => {
+        const g = grades.get(i);
+        if (!g) {
+          // Still no grade: left ungraded (counts 0 until graded), shown to the teacher in « Par question »,
+          // and sent again at the next « Recalculer les niveaux ». Never a 0 recorded as the model's.
+          r.score = null;
+          r.graded_by = null;
+          r.error_key = null;
+          ungraded++;
+          return;
+        }
+        r.score = g.score;
+        r.graded_by = "model";
+        r.error_key = g.score < 1 && g.error_key && errorsIdx.isKnown(g.error_key) ? g.error_key : null;
+        graded++;
+      });
     }
     const updates = [...empty, ...filled];
     if (updates.length) {
@@ -152,6 +168,7 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
 
   const summary: FinalizeSummary = {
     graded_short_answers: graded,
+    ungraded_short_answers: ungraded,
     excluded_items: excluded,
     students_scored: participants.length,
     cost_usd: Number(estimateCostUsd(usage).toFixed(4)),
@@ -180,7 +197,7 @@ async function gradeShortAnswers(
   answers: { id: string; text: string }[],
   usage: Usage[],
 ) {
-  // Answers are keyed by pseudonymous student ids; no names reach the model.
+  // Answers are numbered 1…n by the caller; no names or student ids reach the model.
   const { data, usage: u } = await generateObject({
     model: MODELS.fast,
     system: `You grade short answers written by middle-school students (in their working language) against a rubric. Be fair and consistent: judge understanding, not spelling or style. Give "1" for full credit, "0.5" for partial credit, "0" otherwise, exactly as the rubric defines. Grade every answer, using its id. For an answer below full credit, also say which error of the catalogue it shows (its key), only if the answer clearly states that very wrong idea. Never pick the closest error by default: if none matches exactly, or the answer is empty, vague, off-topic or merely incomplete, use "".`,
@@ -194,5 +211,5 @@ async function gradeShortAnswers(
     maxTokens: 4000,
   });
   usage.push(u);
-  return new Map(data.grades.map((g) => [g.id, { score: Number(g.score), error_key: g.error_key }]));
+  return data.grades.map((g) => ({ id: g.id, grade: { score: Number(g.score), error_key: g.error_key } }));
 }

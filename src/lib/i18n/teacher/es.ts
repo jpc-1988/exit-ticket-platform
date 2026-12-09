@@ -654,6 +654,8 @@ export const es: TeacherDict = {
     title: (unit: string, from: number, to: number) => `Quiz: ${unit}, diapositivas ${from} a ${to}`,
     note: "Nota:",
     failed: (error: string) => `La generación falló: ${error}`,
+    unseenSlides: (n: number[]) =>
+      `${n.length > 1 ? `Diapositivas ${n.join(", ")}` : `Diapositiva ${n[0]}`}: sin texto ni imagen que la IA pueda leer (presentación subida en PowerPoint). Ninguna pregunta trata de ${n.length > 1 ? "ellas" : "ella"}. Suba la presentación en PDF o desde Google Slides para que la IA vea las imágenes.`,
     dropped: (kept: number, planned: number) => `${kept} de las ${planned} preguntas previstas: las demás no pasaron la verificación y se retiraron.`,
     reviewKept: (kept: number, requested: number) =>
       `Repaso dirigido: ${kept}/${requested} pregunta${requested === 1 ? "" : "s"} aceptada${kept === 1 ? "" : "s"} por el verificador, incluso tras reescribirlas.`,
@@ -729,6 +731,8 @@ export const es: TeacherDict = {
     checkGradesHint: "Confirme o cambie cada nota (0, ½ o 1). Lo que verifica alimenta el acuerdo IA / docente de la página Calidad.",
     aiGave: (g: string) => `IA: ${g}`,
     checkedByYou: "verificada",
+    notGradedByAi: "por calificar",
+    ungradedAnswers: (n: number) => `${n} respuesta${n > 1 ? "s" : ""} que la IA no calificó: califíquela${n > 1 ? "s" : ""} aquí y luego « Recalcular los niveles ». Mientras tanto, cuenta${n > 1 ? "n" : ""} 0.`,
     gradesChanged: (n: number) => `${plural(n, "nota verificada", "notas verificadas")} desde el último cálculo: recalcule para actualizar los niveles y la práctica.`,
     classResults: "Resultados de la clase",
     classLine: (answered: number, absent: number, notJoined: string[], avg: number | null) =>

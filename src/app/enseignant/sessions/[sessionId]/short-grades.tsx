@@ -10,7 +10,8 @@ export type ShortAnswerLine = {
   studentId: string;
   name: string;
   text: string;
-  score: number;
+  /** null: not graded (the grader returned nothing for it). */
+  score: number | null;
   gradedBy: string | null;
   modelScore: number | null;
 };
@@ -25,6 +26,7 @@ export function ShortGrades({ sessionId, itemId, lines, lang }: { sessionId: str
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (!lines.length) return null;
+  const ungraded = lines.filter((l) => l.score === null).length;
 
   async function grade(studentId: string, g: Grade) {
     setBusy(studentId);
@@ -36,8 +38,9 @@ export function ShortGrades({ sessionId, itemId, lines, lang }: { sessionId: str
   }
 
   return (
-    <details className="mt-2 print:hidden">
+    <details className="mt-2 print:hidden" open={ungraded > 0}>
       <summary className="cursor-pointer text-xs font-medium text-blue-800">{t.checkGrades(lines.length)}</summary>
+      {ungraded > 0 && <p className="mt-2 text-sm font-medium text-amber-800">{t.ungradedAnswers(ungraded)}</p>}
       <p className="mt-2 text-[13px] text-neutral-500">{t.checkGradesHint}</p>
       {error && (
         <p role="alert" className="mt-2 text-xs text-red-800">
@@ -55,6 +58,7 @@ export function ShortGrades({ sessionId, itemId, lines, lang }: { sessionId: str
               <span className="flex items-center gap-2 sm:justify-self-end">
                 {changed && <span className="text-[13px] text-neutral-500">{t.aiGave(shown(l.modelScore!))}</span>}
                 {checked && !changed && <span className="text-xs text-green-800">{t.checkedByYou}</span>}
+                {l.score === null && <span className="text-xs font-medium text-amber-800">{t.notGradedByAi}</span>}
                 <span className="inline-flex overflow-hidden border-2 border-neutral-300">
                   {GRADES.map((g) => (
                     <button

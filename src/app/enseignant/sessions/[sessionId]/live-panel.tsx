@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Button, Notice } from "@/components/ui";
 import { teacherDict } from "@/lib/i18n/teacher";
-import { closeSession, getLiveStatus, openSession, toggleAbsent, type LiveStatus } from "./actions";
+import { closeSession, getLiveStatus, openSession, toggleAbsent, unblockLoginFromQuiz, type LiveStatus } from "./actions";
 
 
 /**
@@ -12,7 +12,8 @@ import { closeSession, getLiveStatus, openSession, toggleAbsent, type LiveStatus
  * finished, success per question, absences, close.
  */
 export function LivePanel({ sessionId, initial, joinCode, lang }: { sessionId: string; initial: LiveStatus; joinCode: string | null; lang: string }) {
-  const t = teacherDict(lang).live;
+  const all = teacherDict(lang);
+  const t = all.live;
   const router = useRouter();
   const [live, setLive] = useState(initial);
   const [pending, startTransition] = useTransition();
@@ -87,6 +88,21 @@ export function LivePanel({ sessionId, initial, joinCode, lang }: { sessionId: s
           </div>
         )}
       </div>
+      {live.loginBlocked && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-4 bg-red-50 px-5 py-4 text-red-900">
+          <div className="max-w-3xl">
+            <p className="font-bold">{all.klass.loginBlocked}</p>
+            <p className="mt-1 text-sm">{all.klass.loginBlockedHint}</p>
+          </div>
+          <Button
+            variant="danger"
+            disabled={pending}
+            onClick={() => startTransition(async () => { await unblockLoginFromQuiz(sessionId).catch(() => null); setLive(await getLiveStatus(sessionId)); })}
+          >
+            {all.klass.unblockLogin}
+          </Button>
+        </div>
+      )}
       {closing && (
         <Notice tone="info">{t.closingInfo}</Notice>
       )}
