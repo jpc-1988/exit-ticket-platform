@@ -1,10 +1,13 @@
 import Link from "next/link";
+import { Wordmark } from "@/components/wordmark";
 
 export default function Home() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-8 px-5">
       <div>
-        <h1 className="text-3xl font-semibold">Exit Ticket</h1>
+        <h1>
+          <Wordmark />
+        </h1>
         <p className="mt-2 text-neutral-600">
           Vérifier en fin de cours ce qui a été compris, et aider ceux qui en ont besoin.
         </p>

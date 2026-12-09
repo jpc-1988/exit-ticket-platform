@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function StudentHome() {
-  const { student, admin, lang, t } = await requireStudent();
+  const { student, admin, lang, t, sectionName } = await requireStudent();
 
   const { data: open } = await admin
     .from("sessions")
@@ -42,7 +42,7 @@ export default async function StudentHome() {
   const fmt = new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" });
 
   return (
-    <StudentFrame lang={lang} dir={isRtl(lang) ? "rtl" : undefined}>
+    <StudentFrame lang={lang} dir={isRtl(lang) ? "rtl" : undefined} bar={{ title: sectionName }}>
       <header className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">{t.hello(student.first_name)}</h1>
         <SignOutButton label={t.signOut} />

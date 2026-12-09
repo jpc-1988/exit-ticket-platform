@@ -1,7 +1,10 @@
-export function SignOutButton({ label }: { label: string }) {
+export function SignOutButton({ label, onInk = false }: { label: string; onInk?: boolean }) {
   return (
     <form action="/deconnexion" method="post">
-      <button type="submit" className="text-sm text-neutral-600 hover:text-neutral-900 hover:underline">
+      <button
+        type="submit"
+        className={`text-sm underline-offset-2 hover:underline ${onInk ? "text-white/80 hover:text-white" : "text-neutral-600 hover:text-ink"}`}
+      >
         {label}
       </button>
     </form>

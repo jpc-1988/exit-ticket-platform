@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Notice } from "@/components/ui";
-import { Choice, MainButton, SecondaryButton, Segments } from "@/components/student-ui";
+import { Choice, MainButton, SecondaryButton, Segments, StudentBar, choiceLetter } from "@/components/student-ui";
 import { ReadAloud } from "@/components/read-aloud";
 import { studentDict } from "@/lib/i18n/student";
 import { saveAnswer, submitQuiz } from "../../actions";
@@ -18,8 +18,11 @@ export function QuizRunner({
   items,
   saved,
   readAloud = false,
+  sectionName,
 }: {
   lang: string;
+  /** The class's name, shown in the top bar. */
+  sectionName: string;
   sessionId: string;
   deadline: string;
   readAloud?: boolean;
@@ -115,6 +118,7 @@ export function QuizRunner({
 
   return (
     <div className="flex flex-1 flex-col">
+      <StudentBar title={sectionName} right={t.question(index + 1, items.length)} />
       <div className="flex items-center gap-4">
         <div className="flex-1">
           <Segments
@@ -133,18 +137,16 @@ export function QuizRunner({
           {minutes}:{String(seconds).padStart(2, "0")}
         </span>
       </div>
-      <p className="mt-3 text-sm text-neutral-500">{t.question(index + 1, items.length)}</p>
-
-      <h1 className="mt-2 mb-6 text-[22px] leading-snug font-semibold sm:text-2xl">{item.prompt}</h1>
+      <h1 className="mt-6 mb-6 text-[22px] leading-snug font-semibold sm:text-2xl">{item.prompt}</h1>
       {readAloud && (
-        <ReadAloud key={item.id} text={[item.prompt, ...item.options.map((o, k) => `${k + 1}. ${o}`)].join("\n")} label={t.listen} stopLabel={t.stopListening} />
+        <ReadAloud key={item.id} text={[item.prompt, ...item.options.map((o, k) => `${choiceLetter(k)}. ${o}`)].join("\n")} label={t.listen} stopLabel={t.stopListening} />
       )}
       {item.type === "mcq" ? (
         <div className="flex flex-col gap-3" role="radiogroup" aria-label={item.prompt}>
           {item.options.map((o, k) => {
             const selected = answers[item.id]?.choice === k;
             return (
-              <Choice key={k} role="radio" aria-checked={selected} state={selected ? "selected" : "idle"} onClick={() => choose(k)}>
+              <Choice key={k} role="radio" aria-checked={selected} letter={choiceLetter(k)} state={selected ? "selected" : "idle"} onClick={() => choose(k)}>
                 {o}
               </Choice>
             );
@@ -152,7 +154,7 @@ export function QuizRunner({
         </div>
       ) : (
         <textarea
-          className="w-full rounded-2xl border-[1.5px] border-neutral-200 bg-white px-4 py-3 text-[17px] leading-relaxed outline-none focus:border-blue-700 focus:ring-1 focus:ring-blue-700"
+          className="w-full border-2 border-neutral-300 bg-white px-4 py-3 text-[17px] leading-relaxed outline-none focus:border-blue-700"
           rows={5}
           maxLength={2000}
           placeholder={t.shortAnswerPlaceholder}

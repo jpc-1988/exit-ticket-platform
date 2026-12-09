@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Notice } from "@/components/ui";
-import { Choice, Feedback, MainButton, Segments, withoutLead, type ChoiceState } from "@/components/student-ui";
+import { Choice, Feedback, MainButton, Segments, StudentBar, choiceLetter, mainButtonClass, withoutLead, type ChoiceState } from "@/components/student-ui";
 import type { ExerciseStep } from "@/lib/ai/exercises";
 import { studentDict } from "@/lib/i18n/student";
 import { ReadAloud } from "@/components/read-aloud";
@@ -40,8 +40,11 @@ export function ExerciseRunner({
   review,
   saved,
   readAloud = false,
+  sectionName,
 }: {
   readAloud?: boolean;
+  /** The class's name, shown in the top bar. */
+  sectionName: string;
   lang: string;
   assignmentId: string;
   round: number;
@@ -100,19 +103,23 @@ export function ExerciseRunner({
 
   if (phase === "done") {
     return (
-      <div className="my-auto flex flex-col items-center gap-3 py-16 text-center">
-        <span aria-hidden className="grid h-14 w-14 place-items-center rounded-full bg-green-100 text-2xl text-green-800">✓</span>
-        <p className="text-2xl font-semibold">{t.practiceDone}</p>
-        <Link href="/eleve" className="mt-4 font-medium text-blue-800 underline underline-offset-2">{t.backHome}</Link>
-      </div>
+      <>
+        <StudentBar title={sectionName} />
+        <div className="my-auto flex flex-col items-center gap-3 py-16 text-center">
+          <span aria-hidden className="grid h-14 w-14 place-items-center bg-green-700 text-2xl text-white">✓</span>
+          <p className="text-2xl font-bold">{t.practiceDone}</p>
+          <Link href="/eleve" className="mt-4 font-medium text-blue-700 underline underline-offset-2">{t.backHome}</Link>
+        </div>
+      </>
     );
   }
 
   return (
     <div className="flex flex-1 flex-col">
+      <StudentBar title={sectionName} right={typeof phase === "number" ? t.step(phase + 1, steps.length) : undefined} />
       {typeof phase === "number" && (
         <>
-          <Segments total={steps.length} current={phase} done={(k) => Boolean(answers[k]?.checked)} label={`${phase + 1} / ${steps.length}`} />
+          <Segments total={steps.length} current={phase} done={(k) => Boolean(answers[k]?.checked)} label={t.step(phase + 1, steps.length)} />
           <p className="mt-3 text-sm text-neutral-500">{title}</p>
         </>
       )}
@@ -121,7 +128,7 @@ export function ExerciseRunner({
         <section className="flex flex-1 flex-col">
           <h1 className="text-[22px] leading-snug font-semibold sm:text-2xl">{title}</h1>
           {review.length > 0 && (
-            <div className="mt-5 rounded-2xl bg-white p-5">
+            <div className="mt-5 border-t-[3px] border-ink pt-3">
               <p className="mb-3 font-semibold">{t.quizReview}</p>
               <ul className="flex flex-col gap-4 text-[15px] leading-relaxed">
                 {review.map((r, i) => (
@@ -163,7 +170,7 @@ export function ExerciseRunner({
             <p className="mt-1 text-neutral-600">{t.recheckIntro}</p>
           </div>
           {recheck.map((q, i) => (
-            <div key={i} className="rounded-2xl bg-white p-4 sm:p-5">
+            <div key={i} className="border-t border-neutral-200 pt-4">
               <p className="text-[17px] leading-snug font-medium">{q.prompt}</p>
               <div className="mt-3 flex flex-col gap-2.5" role="radiogroup" aria-label={q.prompt}>
                 {q.options.map((o, k) => {
@@ -173,6 +180,7 @@ export function ExerciseRunner({
                   return (
                     <Choice
                       key={k}
+                      letter={choiceLetter(k)}
                       role="radio"
                       aria-checked={selected}
                       disabled={!!result}
@@ -199,7 +207,7 @@ export function ExerciseRunner({
               {result.outcome === "next_round" ? (
                 <MainButton onClick={() => router.refresh()}>{t.continue}</MainButton>
               ) : (
-                <Link href="/eleve" className="flex h-14 items-center justify-center rounded-2xl bg-blue-700 text-lg font-semibold text-white hover:bg-blue-800">
+                <Link href="/eleve" className={mainButtonClass}>
                   {t.backHome}
                 </Link>
               )}
@@ -255,7 +263,7 @@ function Step({
     <section className="mt-2 flex flex-1 flex-col">
       <h1 className="mb-6 text-[22px] leading-snug font-semibold whitespace-pre-line sm:text-2xl">{step.prompt}</h1>
       {readAloud && (
-        <ReadAloud text={[step.prompt, ...(step.options ?? []).map((o, k) => `${k + 1}. ${o}`)].join("\n")} label={t.listen} stopLabel={t.stopListening} />
+        <ReadAloud text={[step.prompt, ...(step.options ?? []).map((o, k) => `${choiceLetter(k)}. ${o}`)].join("\n")} label={t.listen} stopLabel={t.stopListening} />
       )}
 
       {step.type === "mcq" && (
@@ -264,7 +272,7 @@ function Step({
             const selected = answer.choice === k;
             const state: ChoiceState = checked ? (k === step.correct_option ? "right" : selected ? "wrong" : "dim") : selected ? "selected" : "idle";
             return (
-              <Choice key={k} role="radio" aria-checked={selected} disabled={checked} state={state} onClick={() => onChange({ choice: k })}>
+              <Choice key={k} role="radio" aria-checked={selected} letter={choiceLetter(k)} disabled={checked} state={state} onClick={() => onChange({ choice: k })}>
                 {o}
               </Choice>
             );
@@ -276,7 +284,7 @@ function Step({
         <label className="flex flex-col gap-2 text-sm font-medium text-neutral-600">
           {t.yourAnswer}
           <textarea
-            className="rounded-2xl border-[1.5px] border-neutral-200 bg-white px-4 py-3 text-[17px] leading-relaxed font-normal text-neutral-900 outline-none focus:border-blue-700 focus:ring-1 focus:ring-blue-700 disabled:bg-neutral-50"
+            className="border-2 border-neutral-300 bg-white px-4 py-3 text-[17px] leading-relaxed font-normal text-neutral-900 outline-none focus:border-blue-700 disabled:bg-wash"
             rows={5}
             maxLength={2000}
             disabled={checked}
@@ -293,7 +301,7 @@ function Step({
             {order.map((itemIndex, pos) => (
               <li
                 key={itemIndex}
-                className={`flex items-center gap-3 rounded-2xl border-[1.5px] bg-white px-4 py-3 text-[17px] ${checked ? (itemIndex === pos ? "border-green-700 bg-green-50" : "border-amber-600 bg-amber-50") : "border-neutral-200"}`}
+                className={`flex items-center gap-3 border-2 bg-white px-4 py-3 text-[17px] ${checked ? (itemIndex === pos ? "border-green-700 bg-green-50" : "border-amber-600 bg-amber-50") : "border-neutral-200"}`}
               >
                 <span className="w-5 text-neutral-500 tabular-nums">{pos + 1}.</span>
                 <span className="flex-1 leading-snug">{items[itemIndex]}</span>
@@ -305,7 +313,7 @@ function Step({
                         type="button"
                         aria-label={d < 0 ? "↑" : "↓"}
                         disabled={d < 0 ? pos === 0 : pos === order.length - 1}
-                        className="grid h-10 w-10 place-items-center rounded-xl border border-neutral-300 text-lg hover:bg-neutral-50 disabled:opacity-25"
+                        className="grid h-10 w-10 place-items-center border-2 border-neutral-300 text-lg hover:border-ink disabled:opacity-25"
                         onClick={() => {
                           const o = [...order];
                           [o[pos + d], o[pos]] = [o[pos], o[pos + d]];

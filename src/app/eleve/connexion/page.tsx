@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Wordmark } from "@/components/wordmark";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { UI_LANGUAGES, uiLanguage } from "@/lib/i18n/languages";
@@ -26,7 +27,9 @@ export default async function StudentLoginPage({ searchParams }: { searchParams:
   return (
     <main lang={lang} className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-5 py-10">
       <div>
-        <p className="mb-6 text-[17px] font-semibold tracking-tight text-blue-800">Exit Ticket</p>
+        <p className="mb-6">
+          <Wordmark href="/" />
+        </p>
         <h1 className="text-[28px] font-semibold">{t.studentSpace}</h1>
         <p className="mt-1 text-sm text-neutral-600">
           {t.teacherQuestion}{" "}

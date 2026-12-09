@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ExercisePage({ params }: { params: Promise<{ assignmentId: string }> }) {
   const { assignmentId } = await params;
-  const { student, admin, lang, t } = await requireStudent();
+  const { student, admin, lang, t, sectionName } = await requireStudent();
 
   const { data: a } = await admin
     .from("assignments")
@@ -30,11 +30,11 @@ export default async function ExercisePage({ params }: { params: Promise<{ assig
 
   if (a.status === "completed") {
     return (
-      <StudentFrame lang={lang}>
+      <StudentFrame lang={lang} bar={{ title: sectionName }}>
         <div className="my-auto flex flex-col items-center gap-3 py-16 text-center">
-          <span aria-hidden className="grid h-14 w-14 place-items-center rounded-full bg-green-100 text-2xl text-green-800">✓</span>
-          <p className="text-2xl font-semibold">{t.practiceDone}</p>
-          <Link href="/eleve" className="mt-4 font-medium text-blue-800 underline underline-offset-2">
+          <span aria-hidden className="grid h-14 w-14 place-items-center bg-green-700 text-2xl text-white">✓</span>
+          <p className="text-2xl font-bold">{t.practiceDone}</p>
+          <Link href="/eleve" className="mt-4 font-medium text-blue-700 underline underline-offset-2">
             {t.backHome}
           </Link>
         </div>
@@ -99,6 +99,7 @@ export default async function ExercisePage({ params }: { params: Promise<{ assig
         review={review}
         saved={Array.isArray(saved) ? (saved as unknown[]) : []}
         readAloud={help.readAloud}
+        sectionName={sectionName}
       />
     </StudentFrame>
   );

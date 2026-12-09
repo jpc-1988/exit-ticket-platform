@@ -19,12 +19,12 @@ export async function requireStudent() {
   const admin = createAdminClient();
   const { data: student } = await admin
     .from("students")
-    .select("id, section_id, first_name, active, section:sections(language)")
+    .select("id, section_id, first_name, active, section:sections(language, name)")
     .eq("auth_user_id", user.id)
     .maybeSingle();
   if (!student || !student.active) redirect("/eleve/connexion");
   const lang = student.section?.language ?? "fr";
-  return { student, admin, lang, t: studentDict(lang) };
+  return { student, admin, lang, t: studentDict(lang), sectionName: student.section?.name ?? "" };
 }
 
 /** Grace period after a student's personal deadline, for slow networks. */
