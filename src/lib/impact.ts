@@ -4,7 +4,9 @@ import { MODELS } from "@/lib/ai/models";
 import { teacherDict } from "@/lib/i18n/teacher";
 import { classHistory } from "@/lib/review";
 import { auditItems, type ItemAudit } from "@/lib/item-audit";
+import { gradingCheck, type GradingCheck } from "@/lib/grading-check";
 import type { Database } from "@/lib/supabase/database.types";
+import { addArchivedPractice, setSignal, type ArchivedPractice, type ArchivedSet } from "@/lib/impact-core";
 
 export { auditItems, type ItemAudit, type ItemFlag } from "@/lib/item-audit";
 
@@ -22,7 +24,8 @@ type Archive = {
   avg_pct: number | null;
   tiers: Partial<Record<"passed" | "fragile" | "not_understood", number>>;
   items?: Record<string, { answered: number; score_sum: number }>;
-  practice?: { mandatory_assigned: number; mandatory_completed: number; recheck1_passed: number; recheck2_passed: number; failed_twice: number };
+  practice?: ArchivedPractice;
+  sets?: Record<string, ArchivedSet>;
 };
 
 export type Rate = { n: number; of: number };
@@ -57,7 +60,7 @@ export async function impactReport(db: Client, sectionIds: string[], nowMs: numb
     db
       .from("sessions")
       .select(
-        "id, section_id, status, created_at, closed_at, slide_from, slide_to, generation, archive_stats, unit:units(title), quiz_results(score_pct, tier, tier_override), session_absences(student_id), exercise_sets(mandatory, assignments(status, optional, due_at, completed_at, rechecks(round, passed)))",
+        "id, section_id, status, created_at, closed_at, slide_from, slide_to, generation, brief, archive_stats, unit:units(title), quiz_results(score_pct, tier, tier_override), session_absences(student_id), exercise_sets(mandatory, assignments(status, optional, due_at, completed_at, release_at, rechecks(round, passed)))",
       )
       .in("section_id", ids)
       .order("created_at"),
@@ -99,29 +102,19 @@ export async function impactReport(db: Client, sectionIds: string[], nowMs: numb
     };
   });
 
-  // Practice → re-check (mandatory sets: two rounds, each ending with a 3-question re-check).
+  // Practice → re-check (mandatory sets: two rounds, each ending with a re-check).
   const practice = { sent: 0, r1: { n: 0, of: 0 }, r2: { n: 0, of: 0 }, failedTwice: 0, passedAfterPractice: { n: 0, of: 0 } };
   const mandatoryDone = { n: 0, of: 0 };
   const onTime = { n: 0, of: 0 };
   for (const s of closed) {
     const a = s.archive_stats as Archive | null;
     if (a?.practice) {
-      const p = a.practice;
-      practice.sent += p.mandatory_assigned;
-      practice.r1.n += p.recheck1_passed;
-      practice.r2.n += p.recheck2_passed;
-      practice.failedTwice += p.failed_twice;
-      // Archived counts keep passes, not attempts: tried = passed at round 1 + went on to round 2.
-      practice.r1.of += p.recheck1_passed + p.recheck2_passed + p.failed_twice;
-      practice.r2.of += p.recheck2_passed + p.failed_twice;
-      practice.passedAfterPractice.n += p.recheck1_passed + p.recheck2_passed;
-      practice.passedAfterPractice.of += p.recheck1_passed + p.recheck2_passed + p.failed_twice;
-      mandatoryDone.n += p.mandatory_completed;
-      mandatoryDone.of += p.mandatory_assigned;
+      addArchivedPractice(a.practice, practice, mandatoryDone, onTime);
       continue;
     }
     for (const set of s.exercise_sets.filter((x) => x.mandatory)) {
-      for (const as of set.assignments.filter((x) => !x.optional)) {
+      // Practice held for the teacher's review is not sent yet.
+      for (const as of set.assignments.filter((x) => !x.optional && Date.parse(x.release_at) <= nowMs)) {
         practice.sent++;
         const r1 = as.rechecks.find((r) => r.round === 1 && r.passed !== null);
         const r2 = as.rechecks.find((r) => r.round === 2 && r.passed !== null);
@@ -171,7 +164,7 @@ export async function impactReport(db: Client, sectionIds: string[], nowMs: numb
 
   const live = quizzes.filter((q) => q.expected !== null);
   const answered = { n: live.reduce((x, q) => x + q.participants, 0), of: live.reduce((x, q) => x + (q.expected ?? 0), 0) };
-  const total = all.reduce((x, s) => x + sessionCostUsd(s.generation), 0);
+  const total = all.reduce((x, s) => x + sessionCostUsd(s.generation, s.brief), 0);
   const answers = quizzes.reduce((x, q) => x + q.participants, 0);
   return {
     quizzes,
@@ -216,19 +209,24 @@ export type SetAudit = {
 
 type Gen = { planned_items?: number; dropped_items?: number; rewritten_items?: number; calls?: { model?: string }[] };
 
-export async function qualityAudit(db: Client, sectionIds: string[], lang: string): Promise<{ quizzes: QuizAudit[]; sets: SetAudit[] }> {
+export async function qualityAudit(db: Client, sectionIds: string[], lang: string): Promise<{ quizzes: QuizAudit[]; sets: SetAudit[]; grading: GradingCheck }> {
   const ids = sectionIds.length ? sectionIds : ["00000000-0000-0000-0000-000000000000"];
   const { data: sessions } = await db
     .from("sessions")
     .select(
-      "id, section_id, status, created_at, closed_at, slide_from, slide_to, generation, archive_stats, unit:units(title), items(id, session_id, position, prompt, type, options, correct_option, excluded, exclusion_reason, checker_passed, checker_note, is_spaced_review), exercise_sets(id, mandatory, checker_passed, checker_note, content, assignments(optional, rechecks(round, passed)))",
+      "id, section_id, status, created_at, closed_at, slide_from, slide_to, generation, brief, archive_stats, unit:units(title), items(id, session_id, position, prompt, type, options, correct_option, excluded, exclusion_reason, checker_passed, checker_note, is_spaced_review), exercise_sets(id, mandatory, checker_passed, checker_note, content, assignments(optional, rechecks(round, passed)))",
     )
     .in("section_id", ids)
     .in("status", ["ready", "open", "closed"])
     .order("created_at", { ascending: false });
   const list = sessions ?? [];
   const itemIds = list.filter((s) => s.status === "closed" && !s.archive_stats).flatMap((s) => s.items.map((i) => i.id));
-  const { data: responses } = itemIds.length ? await db.from("responses").select("item_id, answer, score").in("item_id", itemIds) : { data: [] };
+  const { data: responses } = itemIds.length
+    ? await db.from("responses").select("item_id, answer, score, graded_by, model_score").in("item_id", itemIds)
+    : { data: [] };
+  // Teacher check of the model's grades on open questions (live quizzes only).
+  const shortIds = new Set(list.flatMap((s) => s.items.filter((i) => i.type === "short").map((i) => i.id)));
+  const grading = gradingCheck((responses ?? []).filter((r) => shortIds.has(r.item_id)));
 
   const quizzes: QuizAudit[] = list.map((s) => {
     const g = (s.generation ?? {}) as Gen;
@@ -249,7 +247,7 @@ export async function qualityAudit(db: Client, sectionIds: string[], lang: strin
       excluded: items.filter((i) => i.excluded).length,
       unusedOptions: 0,
       fallbackCalls: (g.calls ?? []).filter((c) => c.model === MODELS.fallback).length,
-      cost: sessionCostUsd(s.generation),
+      cost: sessionCostUsd(s.generation, s.brief),
       items: s.status === "closed" ? auditItems(items, responses ?? [], archive?.items) : auditItems(items, []),
     };
   }).map((q) => ({ ...q, unusedOptions: q.items.reduce((x, i) => x + i.unusedOptions, 0) }));
@@ -258,7 +256,9 @@ export async function qualityAudit(db: Client, sectionIds: string[], lang: strin
     s.exercise_sets.map((x) => {
       const assigned = x.assignments.filter((a) => (x.mandatory ? !a.optional : true));
       const r1 = assigned.flatMap((a) => a.rechecks.filter((r) => r.round === 1 && r.passed !== null));
-      const passed = r1.filter((r) => r.passed).length;
+      // Once the year is closed the assignments are gone; read the archived counts.
+      const kept = (s.archive_stats as Archive | null)?.sets?.[x.id];
+      const rate = kept ? { n: kept.r1_passed, of: kept.r1_attempted } : { n: r1.filter((r) => r.passed).length, of: r1.length };
       const content = x.content as { rounds?: { title?: string }[] } | null;
       return {
         set_id: x.id,
@@ -267,13 +267,13 @@ export async function qualityAudit(db: Client, sectionIds: string[], lang: strin
         mandatory: x.mandatory,
         flagged: x.checker_passed === false,
         note: x.checker_note,
-        students: assigned.length,
-        r1: { n: passed, of: r1.length },
-        signal: r1.length >= 4 && passed === r1.length ? "too_easy" : r1.length >= 3 && passed === 0 ? "too_hard" : null,
+        students: kept ? kept.students : assigned.length,
+        r1: rate,
+        signal: setSignal(rate),
       };
     }),
   );
-  return { quizzes, sets };
+  return { quizzes, sets, grading };
 }
 
 /** Questions of recent closed quizzes whose answers suggest a wrong key, for the class's « À suivre ». */

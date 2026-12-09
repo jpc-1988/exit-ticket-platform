@@ -16,6 +16,7 @@ import { currentFeedback } from "@/lib/feedback";
 import { classHistory, reviewCandidates, type StudentHistory } from "@/lib/review";
 import { PrepareQuizForm, type QuizDraft } from "./prepare-quiz-form";
 import { RemoveQuizButton } from "./remove-quiz-button";
+import { classroomEnabled } from "@/lib/google/config";
 import { RosterImportForm } from "./roster-import-form";
 
 // Quiz generation (two model passes + checks) runs in this route's Server Action.
@@ -31,7 +32,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const { data: section } = await supabase
     .from("sections")
     .select(
-      "id, name, class_code, current_unit_id, last_slide_covered, language, passed_threshold, fragile_threshold, quiz_minutes, quiz_items, short_items, difficulty, course:courses(id, name, units(id, title, position, slides(count), materials(id, title, kind))), students(id, first_name, last_initial, login_code), sessions(id, status, slide_from, slide_to, created_at, unit:units(title))",
+      "id, name, class_code, current_unit_id, last_slide_covered, language, passed_threshold, fragile_threshold, quiz_minutes, quiz_items, short_items, difficulty, review_practice, course:courses(id, name, units(id, title, position, slides(count), materials(id, title, kind))), students(id, first_name, last_initial, login_code), sessions(id, status, slide_from, slide_to, created_at, unit:units(title))",
     )
     .eq("id", sectionId)
     .maybeSingle();
@@ -57,10 +58,12 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       .order("created_at", { ascending: false }),
     supabase
       .from("assignments")
-      .select("id, student_id, due_at, status, set:exercise_sets!inner(mandatory, session:sessions(id, created_at, slide_from, slide_to))")
+      .select("id, student_id, due_at, status, round, set:exercise_sets!inner(mandatory, session:sessions(id, created_at, slide_from, slide_to))")
       .eq("set.mandatory", true)
       .eq("optional", false)
       .neq("status", "completed")
+      // Held for the teacher's review (« Relire avant envoi »): not the student's to do yet.
+      .lte("release_at", new Date().toISOString())
       .in("student_id", studentIds.length ? studentIds : none),
     supabase
       .from("flags")
@@ -94,11 +97,13 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     href: f.session_id ? `/enseignant/sessions/${f.session_id}/eleves/${f.student_id}` : null,
     persistent: (f.details as { persistent?: string } | null)?.persistent ?? null,
   }));
-  const notDone = (pendingWork ?? [])
+  const pending = (pendingWork ?? [])
     .map((a) => ({
       id: a.id,
       name: studentName(a.student_id),
       started: a.status === "in_progress",
+      // Round 2 is only reached by failing the round-1 re-check.
+      failedOnce: a.round === 2,
       late: a.due_at ? Date.parse(a.due_at) < nowMs : false,
       due: a.due_at,
       quiz: a.set?.session ? t.klass.quizOfRange(quizDate(a.set.session.created_at), a.set.session.slide_from, a.set.session.slide_to) : null,
@@ -106,6 +111,9 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
       href: a.set?.session ? `/enseignant/sessions/${a.set.session.id}/eleves/${a.student_id}` : null,
     }))
     .sort((x, y) => Number(y.late) - Number(x.late) || x.name.localeCompare(y.name, locale));
+  // A failed first re-check shows at once, before the next lesson, not only after round 2.
+  const failedOnce = pending.filter((a) => a.failedOnce);
+  const notDone = pending.filter((a) => !a.failedOnce);
 
   const history = await classHistory(supabase, section.id, nowMs, lang);
 
@@ -176,7 +184,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
 
   const lastDate = lastClosed ? new Date(lastClosed.created_at).toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "America/New_York" }) : null;
   const nextFrom = defaultUnit && section.current_unit_id === defaultUnit.id ? section.last_slide_covered + 1 : 1;
-  const hasFollowUp = toSee.length > 0 || notDone.length > 0 || (badExercises ?? []).length > 0 || (badItems ?? []).length > 0;
+  const hasFollowUp = toSee.length > 0 || failedOnce.length > 0 || notDone.length > 0 || (badExercises ?? []).length > 0 || (badItems ?? []).length > 0;
   const NOT_DONE_SHOWN = 5;
 
   return (
@@ -273,6 +281,18 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
                           </button>
                         </form>
                       }
+                    />
+                  ))}
+                </FollowGroup>
+              )}
+              {failedOnce.length > 0 && (
+                <FollowGroup title={t.klass.failedOnce} count={failedOnce.length} hint={t.klass.failedOnceHint}>
+                  {failedOnce.map((a) => (
+                    <Row
+                      key={a.id}
+                      who={a.href ? <Link href={a.href} className="text-blue-800 underline-offset-2 hover:underline">{a.name}</Link> : a.name}
+                      what={t.klass.failedOnceLine(a.quiz, a.late ? null : a.dueLabel)}
+                      end={a.late ? <span className="rounded-full bg-amber-100 px-3 py-0.5 text-sm font-medium text-amber-800">{t.status.late}</span> : undefined}
                     />
                   ))}
                 </FollowGroup>
@@ -477,7 +497,18 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
             )}
             <div className="mt-4 border-t border-neutral-200 pt-4">
               <p className="mb-2 text-sm font-medium">{t.klass.addStudents}</p>
-              <RosterImportForm sectionId={section.id} lang={lang} />
+              <RosterImportForm
+                sectionId={section.id}
+                lang={lang}
+                classroom={
+                  classroomEnabled()
+                    ? {
+                        clientId: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "",
+                        existing: students.map((s) => [s.first_name, s.last_initial ?? ""] as [string, string]),
+                      }
+                    : undefined
+                }
+              />
             </div>
           </details>
 
@@ -495,6 +526,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
                   quizItems: section.quiz_items,
                   shortItems: section.short_items,
                   difficulty: section.difficulty as "accessible" | "standard" | "exigeant",
+                  reviewPractice: section.review_practice,
                 }}
                 lang={lang}
               />

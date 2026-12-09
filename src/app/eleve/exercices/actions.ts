@@ -57,12 +57,12 @@ export type RecheckResult =
   | { ok: false; error: string };
 
 /**
- * Score the 3-question re-check in code. Pass → done. Fail on round 1 →
+ * Score the re-check in code (5 questions, or 3 in sets written before). Pass → done. Fail on round 1 →
  * round 2 (already written). Fail on round 2 → done, and the teacher is
  * flagged.
  */
 export async function submitRecheck(assignmentId: string, choices: number[]): Promise<RecheckResult> {
-  const parsed = z.array(z.number().int().min(0).max(3)).length(3).safeParse(choices);
+  const parsed = z.array(z.number().int().min(0).max(3)).min(3).max(10).safeParse(choices);
   try {
     const { admin, a, t, student } = await ownAssignment(assignmentId);
     if (!parsed.success) return { ok: false, error: t.answerAllRecheck };
@@ -72,6 +72,7 @@ export async function submitRecheck(assignmentId: string, choices: number[]): Pr
     const round = content.rounds[a.round - 1];
     const recheck = round?.recheck ?? [];
     if (recheck.length < 3) return { ok: false, error: t.quizNotFound };
+    if (parsed.data.length !== recheck.length) return { ok: false, error: t.answerAllRecheck };
     const { correct, passed, score_pct, outcome } = scoreRecheck(parsed.data, recheck, a.round, content.rounds.length);
 
     await admin.from("rechecks").upsert(

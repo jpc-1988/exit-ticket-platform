@@ -14,6 +14,8 @@ export type ClassSettings = {
   quizItems: number;
   shortItems: number;
   difficulty: "accessible" | "standard" | "exigeant";
+  /** « Relire avant envoi »: practice waits for the teacher. */
+  reviewPractice?: boolean;
 };
 
 /** Rough time a grade 6–8 student needs: MCQ ≈ 30 s, short answer ≈ 90 s. */
@@ -85,6 +87,13 @@ export function ClassSettingsForm({ sectionId, defaults, lang }: { sectionId: st
           required
         />
       </div>
+      <label className="flex items-start gap-3 text-sm font-medium text-neutral-800">
+        <input type="checkbox" name="reviewPractice" defaultChecked={defaults.reviewPractice ?? false} className="mt-0.5 h-4 w-4" />
+        <span>
+          {t.reviewPractice}
+          <span className="block text-xs font-normal text-neutral-500">{t.reviewPracticeHint}</span>
+        </span>
+      </label>
       {need > minutes && (
         <Notice tone="info">
           {t.needsMoreTime(items, short, Math.ceil(need), minutes)}

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import { Breadcrumb, Button, Card, Notice } from "@/components/ui";
 import { languageName } from "@/lib/i18n/languages";
 import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
@@ -22,6 +23,7 @@ import { briefDue, writeBrief, type Brief } from "@/lib/brief";
 import { studentsToSee } from "@/lib/to-see";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { currentFeedback } from "@/lib/feedback";
+import { briefCostUsd } from "@/lib/ai/budget";
 
 // Closing a quiz grades short answers and computes tiers in this route's Server Action.
 export const maxDuration = 300;
@@ -36,10 +38,11 @@ type Generation = {
   has_pdf?: boolean;
   edits_cost_usd?: number;
   exercises_cost_usd?: number;
-  finalize?: { cost_usd?: number };
+  finalize?: { cost_usd?: number; at?: string };
   review?: { requested: number; kept: number; problems: string[] } | null;
   dropped_items?: number;
   planned_items?: number;
+  bank?: { offered: number; reused: number; saved_usd: number | null } | null;
 };
 
 export default async function SessionPage({ params }: { params: Promise<{ sessionId: string }> }) {
@@ -79,14 +82,14 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
     const [{ data: quizResults }, { data: scores }, { data: responses }, { data: students }, { data: absences }, { data: subs }] = await Promise.all([
       supabase.from("quiz_results").select("*").eq("session_id", session.id),
       supabase.from("objective_scores").select("*").eq("session_id", session.id),
-      supabase.from("responses").select("item_id, student_id, answer, score, error_key").in("item_id", items.map((i) => i.id)),
+      supabase.from("responses").select("item_id, student_id, answer, score, error_key, graded_by, model_score, updated_at").in("item_id", items.map((i) => i.id)),
       supabase.from("students").select("id, first_name, last_initial").eq("section_id", session.section.id),
       supabase.from("session_absences").select("student_id").eq("session_id", session.id),
       supabase.from("submissions").select("student_id").eq("session_id", session.id),
     ]);
     const { data: sets } = await supabase
       .from("exercise_sets")
-      .select("id, objective_key, tier, group_key, misconceptions, minutes, checker_passed, checker_note, content, assignments(student_id, status, round, optional, due_at, rechecks(round, passed))")
+      .select("id, objective_key, tier, group_key, misconceptions, minutes, checker_passed, checker_note, content, held, withheld, assignments(student_id, status, round, optional, due_at, release_at, rechecks(round, passed))")
       .eq("session_id", session.id)
       .order("objective_key");
     const nameOf = (id: string) => {
@@ -147,6 +150,8 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       checker_passed: x.checker_passed,
       checker_note: x.checker_note,
       content: x.content as unknown as ExerciseContent,
+      held: x.held,
+      withheld: x.withheld,
       students: x.assignments
         .map((a) => ({ id: a.student_id, name: nameOf(a.student_id), optional: a.optional, ...practiceStatus(a, nowMs, seen.has(a.student_id), lang) }))
         .sort((a, b) => Number(a.optional) - Number(b.optional) || a.name.localeCompare(b.name, locale)),
@@ -194,6 +199,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         practice={Object.fromEntries(practiceOf)}
         review={reviewReport}
         feedback={feedback}
+        scoredAt={gen.finalize?.at ?? null}
         lang={lang}
       />
     );
@@ -233,6 +239,14 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
           {t.session.reviewKept(gen.review.kept, gen.review.requested)}
         </Notice>
       )}
+      {gen.bank?.reused ? (
+        <p className="text-sm text-neutral-600">
+          {t.bank.reusedNote(gen.bank.reused)}{" "}
+          <Link href={`/enseignant/unites/${session.unit?.id}/banque`} className="text-blue-700 underline-offset-2 hover:underline">
+            {t.bank.link}
+          </Link>
+        </p>
+      ) : null}
 
       {(session.status === "ready" || session.status === "open") && (
         <Card>
@@ -313,7 +327,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         </details>
       )}
 
-      <AiCosts gen={gen} t={t} />
+      <AiCosts gen={gen} briefUsd={briefCostUsd(session.brief)} t={t} />
 
       {session.status !== "open" && (
         <form action={deleteSession.bind(null, session.id, session.section.id)} className="print:hidden">
@@ -332,16 +346,18 @@ function requestTime() {
 }
 
 /** Technical detail, folded: what the AI calls of this quiz cost. */
-function AiCosts({ gen, t }: { gen: Generation; t: TeacherDict }) {
+function AiCosts({ gen, briefUsd, t }: { gen: Generation; briefUsd: number; t: TeacherDict }) {
   const c = t.session.costs;
   const lines = [
     gen.cost_usd !== undefined && c.generation(gen.cost_usd.toFixed(3), gen.ms !== undefined ? Math.round(gen.ms / 1000) : null),
     gen.edits_cost_usd && c.edits(gen.edits_cost_usd.toFixed(3)),
     gen.finalize?.cost_usd !== undefined && c.grading(gen.finalize.cost_usd.toFixed(3)),
     gen.exercises_cost_usd && c.exercises(gen.exercises_cost_usd.toFixed(3)),
+    briefUsd > 0 && c.briefs(briefUsd.toFixed(3)),
+    gen.bank?.reused && t.bank.cost(gen.bank.reused, gen.bank.saved_usd !== null ? gen.bank.saved_usd.toFixed(3) : null),
   ].filter(Boolean) as string[];
   if (!lines.length) return null;
-  const total = (gen.cost_usd ?? 0) + (gen.edits_cost_usd ?? 0) + (gen.finalize?.cost_usd ?? 0) + (gen.exercises_cost_usd ?? 0);
+  const total = (gen.cost_usd ?? 0) + (gen.edits_cost_usd ?? 0) + (gen.finalize?.cost_usd ?? 0) + (gen.exercises_cost_usd ?? 0) + briefUsd;
   return (
     <details className="text-xs text-neutral-500 print:hidden">
       <summary className="cursor-pointer">{c.total(total.toFixed(3))}</summary>

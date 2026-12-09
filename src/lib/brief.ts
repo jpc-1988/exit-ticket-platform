@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { generateObject } from "@/lib/ai/client";
 import { estimateCostUsd } from "@/lib/ai/cost";
+import { briefCostUsd } from "@/lib/ai/budget";
 import { MODELS } from "@/lib/ai/models";
 import { errorIndex } from "@/lib/errors";
 import { languageForPrompt } from "@/lib/i18n/languages";
@@ -33,7 +34,13 @@ const briefSchema = z.object({
     ),
 });
 
-export type Brief = z.infer<typeof briefSchema> & { stage: BriefStage; written_at: string; cost_usd: number };
+export type Brief = z.infer<typeof briefSchema> & {
+  stage: BriefStage;
+  written_at: string;
+  cost_usd: number;
+  /** Every brief written for this quiz so far, this one included (a rewrite replaces the text, not the cost). */
+  cost_total_usd?: number;
+};
 
 /** Minutes a claim on writing a brief holds, so two page loads do not both write it. */
 const CLAIM_MINUTES = 3;
@@ -65,7 +72,13 @@ export async function writeBrief(admin: Client, sessionId: string, stage: BriefS
   const claimedAt = new Date().toISOString();
   const cutoff = new Date(Date.now() - CLAIM_MINUTES * 60_000).toISOString();
   let claim = admin.from("sessions").update({ brief_claimed_at: claimedAt }).eq("id", sessionId);
-  if (!force) claim = claim.or(`brief_claimed_at.is.null,brief_claimed_at.lt.${cutoff}`);
+  if (!force) {
+    claim = claim.or(`brief_claimed_at.is.null,brief_claimed_at.lt.${cutoff}`);
+    // Not if this stage was written meanwhile: a page that computed "due" before another
+    // request finished writing (the claim is released at the end) would write it twice.
+    claim = claim.or(`brief_stage.is.null,brief_stage.neq.${stage}`);
+    if (stage === "quiz") claim = claim.or("brief_stage.is.null,brief_stage.neq.exercises");
+  }
   const { data: claimed } = await claim.select("id");
   if (!claimed?.length) return null;
 
@@ -73,7 +86,7 @@ export async function writeBrief(admin: Client, sessionId: string, stage: BriefS
     const { data: s } = await admin
       .from("sessions")
       .select(
-        "id, unit_id, slide_from, slide_to, settings, objectives, errors, section:sections(course:courses(grade_level)), items(*), quiz_results(score_pct, tier, tier_override, errors), objective_scores(objective_key, score_pct), exercise_sets(group_key, mandatory, misconceptions, assignments(status, optional, rechecks(round, passed)))",
+        "id, unit_id, slide_from, slide_to, settings, objectives, errors, brief, section:sections(course:courses(grade_level)), items(*), quiz_results(score_pct, tier, tier_override, errors), objective_scores(objective_key, score_pct), exercise_sets(group_key, mandatory, misconceptions, assignments(status, optional, rechecks(round, passed)))",
       )
       .eq("id", sessionId)
       .single();
@@ -150,7 +163,15 @@ export async function writeBrief(admin: Client, sessionId: string, stage: BriefS
       schema: briefSchema,
       maxTokens: 2_000,
     });
-    const brief: Brief = { ...data, reprendre: data.reprendre.slice(0, 2), stage, written_at: new Date().toISOString(), cost_usd: Number(estimateCostUsd([usage]).toFixed(4)) };
+    const cost = Number(estimateCostUsd([usage]).toFixed(4));
+    const brief: Brief = {
+      ...data,
+      reprendre: data.reprendre.slice(0, 2),
+      stage,
+      written_at: new Date().toISOString(),
+      cost_usd: cost,
+      cost_total_usd: Number((briefCostUsd(s.brief) + cost).toFixed(4)),
+    };
     await admin.from("sessions").update({ brief: brief as unknown as Json, brief_stage: stage, brief_claimed_at: null }).eq("id", sessionId);
     return brief;
   } catch (e) {

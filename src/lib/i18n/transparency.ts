@@ -22,8 +22,9 @@ const fr: Transparency = {
       title: "Ce que fait l'IA",
       points: [
         "Elle rédige le quiz de fin de cours à partir des diapositives de l'enseignant·e : objectifs, questions, et la liste des erreurs typiques que chaque mauvaise réponse révèle. Un second passage vérifie chaque question ; une question refusée est réécrite ou retirée. L'enseignant·e peut modifier ou supprimer n'importe quelle question.",
+        "Elle peut reprendre de bonnes questions des quiz précédents sur les mêmes diapositives (banque de questions). Elle voit alors ces questions et leur taux de réussite global, jamais une réponse ni un nom d'élève. Une classe ne retrouve jamais une question qu'elle a déjà eue dans l'année.",
         "À la demande de l'enseignant·e, elle résume ce qu'elle comprend de ses diapositives, pour qu'il ou elle puisse le vérifier.",
-        "Elle corrige les réponses écrites courtes à partir d'un barème rédigé avec le quiz.",
+        "Elle corrige les réponses écrites courtes à partir d'un barème rédigé avec le quiz ; l'enseignant·e peut confirmer ou changer chaque note.",
         "Elle rédige des exercices ciblés pour les groupes d'élèves qui ont fait la même erreur, relus par un second passage.",
         "Elle propose à l'enseignant·e une ouverture pour le cours suivant, à partir des résultats de la classe (sans aucun nom).",
         "Quand un élève échoue deux fois à la vérification qui suit l'exercice, elle résume ses réponses pour préparer un entretien. Ce résumé n'est visible que par l'adulte et ne contient pas le nom de l'élève.",
@@ -67,6 +68,14 @@ const fr: Transparency = {
       ],
     },
     {
+      title: "Imports depuis Google (facultatifs)",
+      points: [
+        "L'enseignant·e peut importer un diaporama depuis Google Slides au lieu de déposer un fichier. L'accès demandé à Google ne porte que sur le fichier choisi (autorisation « drive.file »), sert à cet import et n'est pas conservé. Le diaporama est copié en PDF, avec les notes de l'orateur et les liens des vidéos, comme un fichier déposé.",
+        "Les vidéos ne sont ni regardées ni transcrites. Pour une vidéo YouTube ou Vimeo, seul son lien est envoyé au site de la vidéo, pour en connaître le titre.",
+        "Si l'établissement l'autorise, l'enseignant·e peut reprendre la liste d'une classe Google Classroom. Seuls le prénom et l'initiale du nom sont repris, aucune adresse e-mail n'est demandée à Google, la liste passe par le navigateur de l'enseignant·e qui la vérifie avant l'ajout, et l'accès n'est pas conservé.",
+      ],
+    },
+    {
       title: "Combien de temps",
       points: [
         "Supprimer un élève ou une classe efface immédiatement toutes ses données, y compris son compte de connexion.",
@@ -89,8 +98,9 @@ const en: Transparency = {
       title: "What the AI does",
       points: [
         "It writes the end-of-lesson quiz from the teacher's slides: objectives, questions, and the list of typical errors each wrong answer reveals. A second pass checks every question; a rejected question is rewritten or removed. The teacher can edit or delete any question.",
+        "It may reuse good questions from earlier quizzes on the same slides (question bank). It then sees those questions and their overall success rate, never a student's answer or name. A class never gets a question it already had that year.",
         "On request, it summarises what it understands of the teacher's slides, so the teacher can check it.",
-        "It marks short written answers against a rubric written with the quiz.",
+        "It marks short written answers against a rubric written with the quiz; the teacher can confirm or change each grade.",
         "It writes targeted practice for groups of students who made the same error, reviewed by a second pass.",
         "It suggests to the teacher how to open the next lesson, from the class's results (no names).",
         "When a student fails the check that follows practice twice, it summarises their answers to prepare a one-to-one talk. Only adults see this summary, and it does not contain the student's name.",
@@ -134,6 +144,14 @@ const en: Transparency = {
       ],
     },
     {
+      title: "Imports from Google (optional)",
+      points: [
+        "Teachers can import a deck from Google Slides instead of uploading a file. The access asked of Google covers only the chosen file (the “drive.file” permission), is used for that import and is not kept. The deck is copied as a PDF, with speaker notes and video links, like an uploaded file.",
+        "Videos are neither watched nor transcribed. For a YouTube or Vimeo video, only its link is sent to the video site, to get its title.",
+        "If the school allows it, teachers can bring in a Google Classroom class list. Only first names and last initials are kept, no email address is requested from Google, the list goes through the teacher's browser for them to check before adding, and access is not kept.",
+      ],
+    },
+    {
       title: "How long",
       points: [
         "Deleting a student or a class immediately erases all of their data, including their login account.",
@@ -156,8 +174,9 @@ const es: Transparency = {
       title: "Lo que hace la IA",
       points: [
         "Redacta el quiz de final de clase a partir de las diapositivas del docente: objetivos, preguntas y la lista de errores típicos que revela cada respuesta incorrecta. Una segunda pasada revisa cada pregunta; una pregunta rechazada se reescribe o se retira. El docente puede modificar o eliminar cualquier pregunta.",
+        "Puede reutilizar buenas preguntas de cuestionarios anteriores sobre las mismas diapositivas (banco de preguntas). Ve entonces esas preguntas y su porcentaje global de aciertos, nunca una respuesta ni el nombre de un alumno. Una clase nunca recibe una pregunta que ya tuvo ese año.",
         "A petición del docente, resume lo que entiende de sus diapositivas para que pueda comprobarlo.",
-        "Corrige las respuestas escritas breves según una rúbrica redactada con el quiz.",
+        "Corrige las respuestas escritas breves según una rúbrica redactada con el quiz; el docente puede confirmar o cambiar cada nota.",
         "Redacta ejercicios específicos para los grupos de alumnos que cometieron el mismo error, revisados por una segunda pasada.",
         "Propone al docente cómo empezar la clase siguiente, a partir de los resultados del grupo (sin ningún nombre).",
         "Cuando un alumno falla dos veces la comprobación que sigue al ejercicio, resume sus respuestas para preparar una entrevista. Solo los adultos ven este resumen, que no contiene el nombre del alumno.",
@@ -198,6 +217,14 @@ const es: Transparency = {
       points: [
         "La base de datos está alojada por Supabase en Estados Unidos (Ohio); la aplicación, por Vercel, en Estados Unidos.",
         "La IA la proporciona Anthropic (modelos Claude) y solo se llama desde el servidor. Según las condiciones de la API de Anthropic, los intercambios se eliminan de sus servidores en un plazo de 30 días y no se usan para entrenar sus modelos.",
+      ],
+    },
+    {
+      title: "Importaciones desde Google (opcionales)",
+      points: [
+        "El docente puede importar una presentación desde Google Slides en lugar de subir un archivo. El acceso solicitado a Google solo abarca el archivo elegido (el permiso «drive.file»), sirve para esa importación y no se conserva. La presentación se copia en PDF, con las notas del orador y los enlaces de los vídeos, como un archivo subido.",
+        "Los vídeos no se ven ni se transcriben. Para un vídeo de YouTube o Vimeo, solo se envía su enlace al sitio del vídeo, para conocer su título.",
+        "Si el centro lo autoriza, el docente puede traer la lista de una clase de Google Classroom. Solo se conservan el nombre y la inicial del apellido, no se pide ninguna dirección de correo a Google, la lista pasa por el navegador del docente, que la revisa antes de añadirla, y el acceso no se conserva.",
       ],
     },
     {

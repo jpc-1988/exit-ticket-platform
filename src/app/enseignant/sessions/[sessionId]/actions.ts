@@ -6,6 +6,7 @@ import { prepProgress, resumePrep, runPreparation, type PrepProgress, type PrepS
 import { writeBrief } from "@/lib/brief";
 import type { Json } from "@/lib/supabase/database.types";
 import { finalizeSession } from "@/lib/scoring";
+import { isGrade, teacherGrade } from "@/lib/grading-check";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireTeacher } from "@/lib/teacher";
 
@@ -288,4 +289,123 @@ export async function restartPreparation(sessionId: string) {
     .update({ status: "generating", error: null, prep_claimed_at: null, generation: { prep: resumePrep(prep) } as unknown as NonNullable<Json> })
     .eq("id", sessionId);
   revalidatePath(`/enseignant/sessions/${sessionId}`);
+}
+
+export type GradeResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * The teacher confirms or changes the score the model gave one short answer of
+ * a closed quiz. Levels are not recomputed here: the results page offers
+ * « Recalculer » once the teacher has checked what they wanted.
+ */
+export async function setShortAnswerGrade(sessionId: string, itemId: string, studentId: string, grade: number): Promise<GradeResult> {
+  const { supabase, t } = await requireTeacher();
+  if (!isGrade(grade)) return { ok: false, error: t.common.quizNotFound };
+  // Ownership through RLS: the teacher's client sees only their own quizzes.
+  const { data: session } = await supabase
+    .from("sessions")
+    .select("id, status, archive_stats, items(id, type)")
+    .eq("id", sessionId)
+    .maybeSingle();
+  if (!session) return { ok: false, error: t.common.quizNotFound };
+  if (session.status !== "closed" || session.archive_stats) return { ok: false, error: t.session.notClosed };
+  if (!session.items.some((i) => i.id === itemId && i.type === "short")) return { ok: false, error: t.common.quizNotFound };
+
+  const admin = createAdminClient();
+  const { data: current } = await admin
+    .from("responses")
+    .select("score, graded_by, model_score, error_key")
+    .eq("item_id", itemId)
+    .eq("student_id", studentId)
+    .maybeSingle();
+  if (!current || (current.graded_by !== "model" && current.graded_by !== "teacher")) return { ok: false, error: t.results.notGradedYet };
+
+  const { error } = await admin.from("responses").update(teacherGrade(current, grade)).eq("item_id", itemId).eq("student_id", studentId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(`/enseignant/sessions/${sessionId}`);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------- « Relire avant envoi »
+
+export type PracticeReviewResult = { ok: true } | { ok: false; error: string };
+
+/** A practice set of a quiz the teacher owns (RLS), read for a review action. */
+async function ownedSet(sessionId: string, setId: string) {
+  const { supabase, session, t } = await ownedSession(sessionId);
+  const { data: set } = await supabase
+    .from("exercise_sets")
+    .select("id, held, withheld, content")
+    .eq("id", setId)
+    .eq("session_id", sessionId)
+    .maybeSingle();
+  return { supabase, session, t, set };
+}
+
+/** Send held practice to the students: one set, or every held set of the quiz. */
+export async function sendPractice(sessionId: string, setId: string | null): Promise<PracticeReviewResult> {
+  const { supabase, session, t } = await ownedSession(sessionId);
+  if (session.status !== "closed") return { ok: false, error: t.session.notClosed };
+  const { data: sets } = await supabase.from("exercise_sets").select("id").eq("session_id", sessionId).eq("held", true);
+  const ids = (sets ?? []).map((s) => s.id).filter((id) => setId === null || id === setId);
+  if (!ids.length) return { ok: true };
+  const admin = createAdminClient();
+  const now = new Date().toISOString();
+  const { error } = await admin.from("assignments").update({ release_at: now }).in("exercise_set_id", ids).gt("release_at", now);
+  if (error) return { ok: false, error: error.message };
+  await admin.from("exercise_sets").update({ held: false }).in("id", ids);
+  revalidatePath(`/enseignant/sessions/${sessionId}`);
+  return { ok: true };
+}
+
+/** Do not send a held set: its unreleased assignments go, and it is never re-assigned. */
+export async function withholdPractice(sessionId: string, setId: string): Promise<PracticeReviewResult> {
+  const { supabase, session, t, set } = await ownedSet(sessionId, setId);
+  if (session.status !== "closed") return { ok: false, error: t.session.notClosed };
+  if (!set || !set.held) return { ok: false, error: t.exercises.notHeld };
+  const admin = createAdminClient();
+  await admin.from("assignments").delete().eq("exercise_set_id", setId).gt("release_at", new Date().toISOString());
+  await admin.from("exercise_sets").update({ held: false, withheld: true }).eq("id", setId);
+  await logSetEdit(supabase, sessionId, setId, set.content, "deleted");
+  revalidatePath(`/enseignant/sessions/${sessionId}`);
+  return { ok: true };
+}
+
+/**
+ * Have a held or withheld set written again: it is deleted (its assignments
+ * were never released) and the next publishing pass writes a new one for the
+ * same group, held again for review.
+ */
+export async function regeneratePractice(sessionId: string, setId: string): Promise<PracticeReviewResult> {
+  const { supabase, session, t, set } = await ownedSet(sessionId, setId);
+  if (session.status !== "closed") return { ok: false, error: t.session.notClosed };
+  if (!set || (!set.held && !set.withheld)) return { ok: false, error: t.exercises.notHeld };
+  const admin = createAdminClient();
+  const { data: released } = await admin
+    .from("assignments")
+    .select("id")
+    .eq("exercise_set_id", setId)
+    .lte("release_at", new Date().toISOString())
+    .limit(1);
+  if (released?.length) return { ok: false, error: t.exercises.notHeld };
+  await logSetEdit(supabase, sessionId, setId, set.content, "regenerated");
+  const { error } = await admin.from("exercise_sets").delete().eq("id", setId);
+  if (error) return { ok: false, error: error.message };
+  await supabase.from("sessions").update({ exercises_status: "pending", exercises_error: null }).eq("id", sessionId);
+  revalidatePath(`/enseignant/sessions/${sessionId}`);
+  return { ok: true };
+}
+
+/** The teacher's choice on a set is implicit feedback on the AI's output (`ai_feedback`, verdict "edited"). */
+async function logSetEdit(supabase: Awaited<ReturnType<typeof requireTeacher>>["supabase"], sessionId: string, setId: string, content: Json, kind: "deleted" | "regenerated") {
+  const title = ((content as { rounds?: { title?: string }[] } | null)?.rounds?.[0]?.title ?? "").slice(0, 4000);
+  const { error } = await supabase.from("ai_feedback").insert({
+    session_id: sessionId,
+    target_kind: "exercise_set",
+    target_id: setId,
+    verdict: "edited",
+    edit: { kind },
+    snapshot: title,
+  });
+  if (error) console.error("ai_feedback edit log:", error.message);
 }

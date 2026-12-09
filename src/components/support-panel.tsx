@@ -1,7 +1,7 @@
 import { addSupportNote, deleteSupportNote, setAccommodations, setSupportStatus } from "@/app/support-actions";
 import { Button, Card } from "@/components/ui";
 import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
-import type { Signal, SupportFile, SupportStatus } from "@/lib/support";
+import { SUPPORT_ACTIONS, type Signal, type SupportFile, type SupportStatus } from "@/lib/support";
 
 export const STATUS_TONE: Record<SupportStatus, string> = {
   new: "bg-amber-50 text-amber-800",
@@ -118,6 +118,17 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
               placeholder={canRefer ? s.referPlaceholder : s.notePlaceholder}
               className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-700 focus:ring-1 focus:ring-blue-700"
             />
+            <label className="flex flex-wrap items-center gap-2 text-neutral-800">
+              {s.actionLabel}
+              <select name="action" defaultValue="" className="rounded-lg border border-neutral-300 bg-white px-2 py-1">
+                <option value="">{s.noAction}</option>
+                {SUPPORT_ACTIONS.map((a) => (
+                  <option key={a} value={a}>
+                    {s.actions[a]}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div className="flex flex-wrap gap-3">
               {canRefer && <Button formAction={addSupportNote.bind(null, studentId, "referral")}>{s.refer}</Button>}
               <Button variant={canRefer ? "secondary" : "primary"} formAction={addSupportNote.bind(null, studentId, "note")}>
@@ -131,6 +142,7 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
                 <li key={n.id} className="py-2.5">
                   <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-neutral-500">
                     {n.kind === "referral" && <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800">{s.referralLabel}</span>}
+                    {n.kind === "action" && n.action && <span className="rounded bg-blue-50 px-2 py-0.5 text-blue-800">{s.actions[n.action]}</span>}
                     <span>
                       {n.author}, {day(n.created_at)}
                     </span>
@@ -142,7 +154,7 @@ export function SupportPanel({ studentId, file, role, t, lang }: { studentId: st
                       </form>
                     )}
                   </div>
-                  <p className="mt-1 whitespace-pre-line text-neutral-800">{n.body}</p>
+                  {!(n.kind === "action" && n.action && n.body === s.actions[n.action]) && <p className="mt-1 whitespace-pre-line text-neutral-800">{n.body}</p>}
                 </li>
               ))}
             </ul>

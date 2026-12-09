@@ -22,6 +22,9 @@ export type QuizDraft = {
   difficulty: ClassSettings["difficulty"];
   reviewCount: number;
   reviewIds: string[];
+  /** Question bank choices (absent in drafts from before the bank: both on). */
+  bankReuse?: boolean;
+  bankCrossClass?: boolean;
 };
 
 export type ReviewOption = { id: string; short: string; label: string; count: number; date: string };
@@ -71,6 +74,9 @@ export function PrepareQuizForm({
   // One question per error: no more errors ticked than questions asked (most frequent pre-ticked).
   const [ticked, setTicked] = useState<string[]>(() => (draftTicked.length ? draftTicked : reviewOptions.slice(0, 2).map((o) => o.id)));
   const reviewN = reviewOn ? Math.min(reviewCount, ticked.length) : 0;
+  const [bankReuse, setBankReuse] = useState(d?.bankReuse ?? true);
+  const [bankCrossClass, setBankCrossClass] = useState(d?.bankCrossClass ?? true);
+  const maxReused = Math.floor(items / 2);
   const unit = units.find((u) => u.id === unitId) ?? units[0];
   const from = Math.min(d && d.unitId === unitId ? d.from : defaultFrom, unit.slideCount);
   const to = Math.min(d && d.unitId === unitId ? d.to : from + 5, unit.slideCount);
@@ -309,6 +315,31 @@ export function PrepareQuizForm({
           </div>
         </details>
       )}
+
+      <details className="rounded-xl bg-paper p-4">
+        <summary className="cursor-pointer text-sm font-medium">
+          {all.bank.formTitle}
+          <span className="ml-2 font-normal text-neutral-500">{bankReuse && maxReused > 0 ? all.bank.formOn(maxReused) : all.bank.formOff}</span>
+        </summary>
+        <div className="mt-3 flex flex-col gap-2 text-sm">
+          <label className="flex items-start gap-2 font-medium">
+            <input type="checkbox" name="bankReuse" className="mt-1" checked={bankReuse} onChange={(e) => setBankReuse(e.target.checked)} />
+            {all.bank.formReuse}
+          </label>
+          <label className="flex items-start gap-2 pl-6">
+            <input
+              type="checkbox"
+              name="bankCrossClass"
+              className="mt-1"
+              checked={bankCrossClass}
+              disabled={!bankReuse}
+              onChange={(e) => setBankCrossClass(e.target.checked)}
+            />
+            {all.bank.formCrossClass}
+          </label>
+          <p className="text-xs text-neutral-500">{all.bank.formHelp}</p>
+        </div>
+      </details>
 
       {reviewN > 0 && need > minutes && (
         <Notice tone="info">

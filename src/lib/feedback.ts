@@ -58,7 +58,7 @@ export function briefTarget(writtenAt: string, point: number | "acquis") {
 
 /**
  * Clean a teacher's input: the verdict, reasons allowed for this kind (only
- * for "wrong", deduplicated, in display order) and a trimmed comment.
+ * for "wrong", deduplicated, in display order) and a trimmed comment (only for "wrong").
  * Returns null when the input is not acceptable.
  */
 export function normaliseFeedback(
@@ -72,7 +72,8 @@ export function normaliseFeedback(
   const k = kind as FeedbackKind;
   const given = Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === "string") : [];
   const kept = verdict === "wrong" ? REASONS_BY_KIND[k].filter((r) => given.includes(r)) : [];
-  const text = typeof comment === "string" ? comment.trim().slice(0, COMMENT_MAX) : "";
+  // A comment goes with "wrong" only (the "good" click has no comment box).
+  const text = verdict === "wrong" && typeof comment === "string" ? comment.trim().slice(0, COMMENT_MAX) : "";
   return { kind: k, verdict, reasons: kept, comment: text || null };
 }
 

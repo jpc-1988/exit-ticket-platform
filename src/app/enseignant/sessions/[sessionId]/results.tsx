@@ -7,6 +7,7 @@ import { FeedbackControl } from "@/components/feedback-control";
 import { feedbackKey, type CurrentFeedback } from "@/lib/feedback";
 import { RemoveFromScore } from "./remove-from-score";
 import { RerunScoringButton } from "./rerun-button";
+import { ShortGrades } from "./short-grades";
 import { StudentTable, type StudentRow } from "./student-table";
 
 type Objective = { key: string; label: string };
@@ -31,8 +32,11 @@ export function Results({
   practice,
   review,
   feedback,
+  scoredAt,
   lang,
 }: {
+  /** When levels were last computed (finalizeSession), to spot grades checked since. */
+  scoredAt: string | null;
   lang: string;
   /** The teacher's verdicts on this quiz's AI output, by feedbackKey. */
   feedback: Record<string, CurrentFeedback>;
@@ -44,7 +48,7 @@ export function Results({
   /** Closed before levels were computed on the whole quiz. */
   legacyScored: boolean;
   objectiveScores: Tables<"objective_scores">[];
-  responses: { item_id: string; student_id: string; answer: Json; score: number | null; error_key: string | null }[];
+  responses: { item_id: string; student_id: string; answer: Json; score: number | null; error_key: string | null; graded_by: string | null; model_score: number | null; updated_at: string }[];
   students: { id: string; first_name: string; last_initial: string }[];
   absentIds: string[];
   participantIds: string[];
@@ -99,8 +103,17 @@ export function Results({
     practice: practice[r.student_id] ?? null,
   }));
 
+  // Grades the teacher checked after levels were computed: levels are stale until « Recalculer ».
+  const regraded = scoredAt ? responses.filter((r) => r.graded_by === "teacher" && r.updated_at > scoredAt).length : 0;
+
   return (
     <div className="flex flex-col gap-6">
+      {regraded > 0 && (
+        <Card>
+          <p className="mb-3 text-sm text-neutral-700">{t.gradesChanged(regraded)}</p>
+          <RerunScoringButton sessionId={sessionId} label={t.recompute} lang={lang} />
+        </Card>
+      )}
       <Card title={t.classResults}>
         <p className="text-sm text-neutral-600">
           {t.classLine(participantIds.length, absentIds.length, notJoined.map((s) => s.first_name), results.length ? Math.round(avg) : null)}
@@ -225,6 +238,24 @@ export function Results({
                   </span>
                 </div>
                 {it.type === "mcq" ? <McqError item={it} responses={rs} idx={idx} t={all} /> : <ShortError responses={rs} idx={idx} t={all} />}
+                {it.type === "short" && (
+                  <ShortGrades
+                    sessionId={sessionId}
+                    itemId={it.id}
+                    lang={lang}
+                    lines={rs
+                      .filter((r) => (r.graded_by === "model" || r.graded_by === "teacher") && ((r.answer as { text?: string }).text ?? "").trim())
+                      .map((r) => ({
+                        studentId: r.student_id,
+                        name: name(r.student_id),
+                        text: (r.answer as { text: string }).text,
+                        score: Number(r.score ?? 0),
+                        gradedBy: r.graded_by,
+                        modelScore: r.model_score === null ? null : Number(r.model_score),
+                      }))
+                      .sort((a, b) => a.name.localeCompare(b.name))}
+                  />
+                )}
                 {it.excluded && <p className="mt-1 text-xs text-amber-800">{t.excluded(it.exclusion_reason ?? "")}</p>}
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2">
                   {it.teacher_written ? <span /> : <FeedbackControl sessionId={sessionId} kind="item" targetId={it.id} current={feedback[feedbackKey("item", it.id)]} lang={lang} />}

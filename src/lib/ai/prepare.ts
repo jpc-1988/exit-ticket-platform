@@ -2,6 +2,8 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { loadBank } from "@/lib/bank";
+import { adoptBankItem, applyReuse, maxReuse, selectCandidates, type BankGroup } from "@/lib/bank-core";
 import { teacherDict } from "@/lib/i18n/teacher";
 import type { ReviewCandidate } from "@/lib/review";
 import { earlierLessonText } from "@/lib/review";
@@ -30,7 +32,8 @@ import { generateReviewItems, type ReviewItem } from "./review";
  * Quiz preparation as small, resumable steps (CLAUDE.md: no teacher review,
  * so quality and reliability come from the pipeline):
  *
- *   plan    one call: objectives, error catalogue, and what each item checks
+ *   plan    one call: objectives, error catalogue, and what each item checks;
+ *           may keep good questions of the unit's bank instead (lib/bank-core.ts)
  *   write   items written in parallel, two per call (+ review questions)
  *   check   checker in parallel, each call seeing the whole quiz (independence)
  *   fix     refused items rewritten in parallel, then checked again
@@ -51,6 +54,7 @@ const slotSchema = z.object({
   answer: z.string().describe("The right answer's idea, in a few words of the teacher's language (so items written separately do not give it away)."),
   source_slides: z.array(z.number().int()),
   error_keys: z.array(z.string()).describe("Catalogue errors this item's wrong options (or a wrong short answer) would reveal: 2–3 for an mcq, 1–2 for a short answer."),
+  reuse: z.string().optional().describe('Plan step only, when a question bank is given: the id ("B1", …) of the bank question this slot keeps unchanged. Omit for a new question.'),
 });
 
 /**
@@ -73,7 +77,10 @@ type Slot = z.infer<typeof slotSchema> & {
   fixTries: number;
   /** Successful rewrites after a refusal (two rounds at most). */
   rewrites: number;
-  verdict?: { ok: boolean; problem?: string; unverified?: boolean };
+  /** `form`: refused only because the key could be guessed from its form (rule 7), not for a fact or a key. */
+  verdict?: { ok: boolean; problem?: string; unverified?: boolean; form?: boolean };
+  /** Taken from the bank (the earlier question's id); cleared if the checker made us rewrite it. */
+  reused?: string;
 };
 
 type Phase = "plan" | "write" | "check" | "fix" | "finish";
@@ -95,6 +102,10 @@ export type PrepState = {
     problems: string[];
   };
   usage: Usage[];
+  /** Question bank: questions offered to the plan and kept. */
+  bank?: { offered: number; reused: number };
+  /** Cost of the first writing calls and the items they wrote, to estimate what the bank saved. */
+  writing?: { usd: number; items: number };
   phases: { phase: Phase; ms: number }[];
   /** What went wrong and was retried (diagnosis, French or API text). */
   log: string[];
@@ -180,13 +191,21 @@ export async function runPreparation(admin: Client, sessionId: string): Promise<
   try {
     const { data: s } = await admin
       .from("sessions")
-      .select("id, status, unit_id, slide_from, slide_to, voice_note, settings, generation, section:sections(language)")
+      .select("id, status, section_id, unit_id, slide_from, slide_to, voice_note, settings, generation, section:sections(course:courses(teacher_id))")
       .eq("id", sessionId)
       .single();
     if (!s || s.status !== "generating") return "done";
     const prep = (s.generation as { prep?: PrepState } | null)?.prep;
     if (!prep) return "done";
-    const settings = s.settings as { language: string; item_count: number; short_items: number; difficulty: QuizOptions["difficulty"]; document_ids?: string[]; teacher_language?: string };
+    const settings = s.settings as {
+      language: string;
+      item_count: number;
+      short_items: number;
+      difficulty: QuizOptions["difficulty"];
+      document_ids?: string[];
+      teacher_language?: string;
+      bank?: { reuse: boolean; cross_class: boolean };
+    };
     const opts: QuizOptions & { count: number; shortCount: number } = {
       itemCount: settings.item_count,
       shortItems: settings.short_items,
@@ -212,6 +231,21 @@ export async function runPreparation(admin: Client, sessionId: string): Promise<
       system: generationSystem(opts, ctx.gradeLevel, false),
       opts,
       prep,
+      bank: settings.bank?.reuse
+        ? {
+            unitId: s.unit_id,
+            teacherId: s.section?.course?.teacher_id ?? null,
+            target: {
+              sectionId: s.section_id,
+              language: opts.language,
+              teacherLanguage: opts.teacherLanguage ?? "fr",
+              from: s.slide_from,
+              to: s.slide_to,
+              crossClass: settings.bank.cross_class,
+              now: new Date(),
+            },
+          }
+        : null,
       save: async () => {
         await admin.from("sessions").update({ generation: { prep } as unknown as NonNullable<Json> }).eq("id", sessionId);
       },
@@ -248,6 +282,8 @@ type Run = {
   system: string;
   opts: QuizOptions & { count: number; shortCount: number };
   prep: PrepState;
+  /** Reuse from the question bank, if the teacher left it on. */
+  bank: null | { unitId: string; teacherId: string | null; target: Parameters<typeof selectCandidates>[1] };
   save: () => Promise<void>;
 };
 
@@ -277,6 +313,8 @@ async function plan(r: Run): Promise<Outcome> {
   prep.tries.plan++;
   await r.save();
   const last = prep.tries.plan >= MAX_PLAN;
+  const candidates = await bankCandidates(r);
+  const refs = new Map(candidates.map((g, k) => [`B${k + 1}`, g]));
   try {
     const { data, usage } = await generateObject({
       model: modelFor(prep.tries.plan),
@@ -293,6 +331,8 @@ For each item, a slot: its objective, its type, what exactly it checks ("focus")
 - error_keys use the catalogue's keys only.
 Be brief: focus and answer in one short sentence each, error labels in one sentence.${prep.log.some((l) => l.startsWith("plan")) ? " A previous attempt was cut off for length: be terser still, at most 6 errors." : ""}`,
         },
+        // After the slides (not in the cached prefix the writers share).
+        ...(candidates.length ? [{ type: "text" as const, text: bankText(candidates, opts.count) }] : []),
       ],
       schema: stepSchema,
       // ~450 tokens per slot plus objectives and catalogue; 6,000 was cut off at 14 items on 25 slides.
@@ -308,7 +348,18 @@ Be brief: focus and answer in one short sentence each, error labels in one sente
     }
     prep.objectives = objectives;
     prep.errors = cleanErrors(data.errors ?? [], keys);
-    prep.slots = balanceTypes(slots.slice(0, opts.count), opts.shortCount).map((s) => ({ ...s, writeTries: 0, checkTries: 0, fixTries: 0, rewrites: 0 }));
+    const types = new Map([...refs].map(([ref, g]) => [ref, g.item.type]));
+    const planned = balanceTypes(applyReuse(slots.slice(0, opts.count), types, opts.count, opts.shortCount), opts.shortCount);
+    prep.slots = planned.map(({ reuse, ...s }) => {
+      const slot: Slot = { ...s, writeTries: 0, checkTries: 0, fixTries: 0, rewrites: 0 };
+      const g = reuse ? refs.get(reuse) : undefined;
+      if (!g) return slot;
+      // The earlier question as it was, its wrong options tied to the new catalogue.
+      const { item, addErrors } = adoptBankItem(g, { ...s, reuse }, prep.errors ?? [], reuse!);
+      prep.errors = [...(prep.errors ?? []), ...addErrors.map((e) => ({ key: e.key, label: e.label, short: e.short ?? e.label, objective_key: e.objective_key ?? s.objective_key }))];
+      return isWellFormed(item, keys) ? { ...slot, item, reused: g.item.id } : slot;
+    });
+    prep.bank = { offered: candidates.length, reused: prep.slots.filter((s) => s.reused).length };
     prep.phase = "write";
     return "next";
   } catch (e) {
@@ -318,23 +369,52 @@ Be brief: focus and answer in one short sentence each, error labels in one sente
   }
 }
 
-/** Exactly `shortCount` short answers, whatever the plan said. */
-function balanceTypes<T extends { type: "mcq" | "short" }>(slots: T[], shortCount: number): T[] {
+/** Exactly `shortCount` short answers, whatever the plan said (a question kept from the bank keeps its type). */
+function balanceTypes<T extends { type: "mcq" | "short"; reuse?: string }>(slots: T[], shortCount: number): T[] {
   const out = slots.map((s) => ({ ...s }));
   let shorts = out.filter((s) => s.type === "short").length;
   for (let i = out.length - 1; i >= 0 && shorts > shortCount; i--) {
-    if (out[i].type === "short") {
+    if (out[i].type === "short" && !out[i].reuse) {
       out[i].type = "mcq";
       shorts--;
     }
   }
   for (let i = out.length - 1; i >= 0 && shorts < shortCount; i--) {
-    if (out[i].type === "mcq") {
+    if (out[i].type === "mcq" && !out[i].reuse) {
       out[i].type = "short";
       shorts++;
     }
   }
   return out;
+}
+
+/** Good questions of the unit's bank for this quiz; none if reuse is off or the bank cannot be read. */
+async function bankCandidates(r: Run): Promise<BankGroup[]> {
+  if (!r.bank || maxReuse(r.opts.count) < 1) return [];
+  try {
+    const groups = await loadBank(r.admin, r.bank.unitId, r.bank.teacherId ?? undefined);
+    return selectCandidates(groups, r.bank.target, r.opts.count);
+  } catch (e) {
+    note(r.prep, "banque de questions", e);
+    return [];
+  }
+}
+
+function bankText(candidates: BankGroup[], count: number) {
+  const describe = (g: BankGroup, k: number) => {
+    const it = g.item;
+    const head = `B${k + 1} (${it.type}, slides ${it.source_slides.join(", ") || `${g.session.slide_from}–${g.session.slide_to}`}, ${Math.round((g.pCorrect ?? 0) * 100)}% right over ${g.answered} answers): ${it.prompt}`;
+    if (it.type === "short") return `${head}\n   Expected: ${(it.rubric as { expected?: string } | null)?.expected ?? ""}`;
+    const wrong = it.misconceptions.filter((m) => m.option !== it.correct_option).sort((a, b) => a.option - b.option);
+    return `${head}
+${(it.options ?? []).map((o, i) => `   ${i === it.correct_option ? "[right]" : `[wrong ${wrong.findIndex((m) => m.option === i) + 1}]`} ${o}`).join("\n")}
+   Wrong ideas, in order: ${wrong.map((m, j) => `${j + 1}. ${g.session.errors.find((e) => e.key === m.error_key)?.label ?? m.misconception}`).join(" ")}`;
+  };
+  return `Question bank: questions of earlier quizzes on these slides, given to other students, that worked (right answer clear, neither too easy nor too hard). You may keep at most ${maxReuse(count)} of them instead of planning new ones: for a slot that keeps one, set "reuse" to its id, give it that question's type and an objective of today, and still fill focus and answer (the writers of the other slots only see the plan).
+- keep one only if it checks exactly something today's objectives need, as well as a new question would; prefer new questions where today's lesson or the teacher's note differs;
+- a kept question still counts in the mcq / short numbers above, and the other slots must not check the same thing nor give its answer away;
+- for a kept mcq, error_keys are the catalogue keys of its wrong ideas, in the order listed (add those wrong ideas to the catalogue if they are not there).
+${candidates.map(describe).join("\n")}`;
 }
 
 // ---------------------------------------------------------------- write
@@ -370,6 +450,11 @@ Each item follows its slot: same objective_key and type, checks its focus, groun
     ...CALL,
   });
   prep.usage.push(usage);
+  if (!rejected) {
+    prep.writing ??= { usd: 0, items: 0 };
+    prep.writing.usd += estimateCostUsd([usage]);
+    prep.writing.items += indices.length;
+  }
   const keys = new Set(prep.objectives?.map((o) => o.key));
   return slots.map((slot, k) => {
     const it = data.items?.[k];
@@ -460,7 +545,16 @@ async function verify(r: Run): Promise<Outcome> {
           model: tries <= 2 ? MODELS.fast : MODELS.design,
           ...CALL,
         });
-        for (const v of verdicts) prep.slots[v.index].verdict = { ok: v.ok, problem: v.problem };
+        for (const v of verdicts) {
+          if ("missing" in v && v.missing) {
+            // The checker skipped it: ask again (stronger model from the 3rd try), never rewrite or
+            // drop a question nobody judged. Still nothing after MAX_CHECK: kept, flagged unverified.
+            note(prep, `vérification question ${v.index + 1} (essai ${tries})`, new Error("pas de verdict"));
+            if (tries >= MAX_CHECK) prep.slots[v.index].verdict = { ok: false, problem: "Vérification automatique impossible.", unverified: true };
+            continue;
+          }
+          prep.slots[v.index].verdict = { ok: v.ok, problem: v.problem, ...(!v.ok && v.rule === 7 ? { form: true } : {}) };
+        }
       } catch (e) {
         note(prep, `vérification questions ${only.map((i) => i + 1).join(", ")} (essai ${tries})`, e);
         if (tries >= MAX_CHECK) {
@@ -490,6 +584,7 @@ async function fix(r: Run): Promise<Outcome> {
         const [item] = await writeSlots(r, [i], s.fixTries, { item: s.item!, problem: s.verdict?.problem ?? "unspecified" });
         if (!item) throw new Error("réponse incomplète");
         s.item = item;
+        s.reused = undefined;
         s.rewrites++;
         s.verdict = undefined;
         s.checkTries = 0;
@@ -510,15 +605,24 @@ async function finish(r: Run): Promise<Outcome> {
   prep.tries.finish++;
   try {
     const errors = prep.errors ?? [];
-    // Drop what still fails, but keep a usable quiz (at least 4 items).
+    // Drop what still fails on substance, but keep a usable quiz (at least 4 items). A question
+    // still refused only for its form (rule 7) after the rewrites is kept, flagged for the
+    // teacher (checker_passed false, so never in the bank): a slightly visible key costs less
+    // than a missing question, an objective left untested or no open question.
     const passCount = prep.slots.filter((s) => s.verdict?.ok).length;
     const minItems = Math.min(4, prep.slots.length);
-    const kept = prep.slots.filter((s) => s.verdict?.ok || passCount < minItems);
+    const kept = prep.slots.filter((s) => s.verdict?.ok || s.verdict?.form || passCount < minItems);
     const dropped = prep.slots.length - kept.length;
     const droppedDetail = prep.slots
       .filter((s) => !kept.includes(s))
       .map((s) => ({ objective_key: s.objective_key, type: s.type, prompt: s.item?.prompt, problem: s.verdict?.problem, rewrites: s.rewrites }));
-    const items = kept.map((s) => ({ ...keepKnownErrors(shuffleOptions(s.item!), errors), checker_passed: Boolean(s.verdict?.ok), checker_note: s.verdict?.ok ? null : (s.verdict?.problem ?? null) }));
+    const items = kept.map((s) => ({
+      ...keepKnownErrors(shuffleOptions(s.item!), errors),
+      checker_passed: Boolean(s.verdict?.ok),
+      checker_note: s.verdict?.ok ? null : (s.verdict?.problem ?? null),
+      bank_source_id: s.reused ?? null,
+    }));
+    const reused = items.filter((it) => it.bank_source_id).length;
 
     // Idempotent: a finish cut halfway is redone from scratch.
     await admin.from("items").delete().eq("session_id", sessionId);
@@ -539,6 +643,7 @@ async function finish(r: Run): Promise<Outcome> {
         explanation: it.explanation,
         checker_passed: it.checker_passed,
         checker_note: it.checker_note,
+        bank_source_id: it.bank_source_id,
       })),
       // Review questions come after today's, in addition to them.
       ...review.map((it, i) => ({
@@ -568,6 +673,15 @@ async function finish(r: Run): Promise<Outcome> {
       dropped_detail: droppedDetail.length ? droppedDetail : undefined,
       planned_items: r.opts.count,
       review: prep.review ? { requested: prep.review.count, kept: review.length, problems: prep.review.problems } : null,
+      // Question bank: offered to the plan, kept in the quiz, and the writing cost avoided (estimated
+      // from this quiz's own writing calls; the checker still reads every question).
+      bank: prep.bank
+        ? {
+            offered: prep.bank.offered,
+            reused,
+            saved_usd: prep.writing?.items ? Number(((prep.writing.usd / prep.writing.items) * reused).toFixed(4)) : null,
+          }
+        : null,
       cost_usd: Number(estimateCostUsd(prep.usage).toFixed(4)),
       calls: prep.usage,
       phases: prep.phases,

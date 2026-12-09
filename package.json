@@ -36,5 +36,8 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "image-size": "^2.3.0"
   }
 }

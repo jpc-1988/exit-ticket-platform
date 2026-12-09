@@ -6,6 +6,8 @@ import type { Enums, Json, TablesInsert } from "@/lib/supabase/database.types";
 import { extractDocumentText, extractPdfSlides, type ExtractedSlide } from "@/lib/materials/extract";
 import { localeOf, type TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
+import { fetchGoogleDeck, GoogleImportError, type GoogleSlideExtras } from "@/lib/google/slides";
+import { videoTitles } from "@/lib/materials/video-titles";
 
 const BUCKET = "materials";
 
@@ -20,7 +22,14 @@ type MaterialMeta = {
   page_count?: number;
   /** PDF decks are stored as page chunks. */
   chunks?: { path: string; from: number; to: number }[];
+  /** Imported from Google Slides (the file id, not a token). */
+  source?: "google";
+  google_file_id?: string;
+  /** Video titles by URL (oEmbed or the slide's alt text), context for the AI. */
+  video_titles?: Record<string, string>;
 };
+
+type Chunk = { path: string; from: number; to: number };
 
 function storagePaths(m: { storage_path: string | null; metadata: Json }) {
   const meta = m.metadata as MaterialMeta | null;
@@ -64,6 +73,29 @@ export async function registerPdfDeck(input: z.infer<typeof pdfDeckSchema>): Pro
     return { ok: false, error: t.unitNotFound };
   }
 
+  const recorded = await recordPdfDeck(supabase, unitId, { fileName, size, pageCount, chunks }, all);
+  if (!recorded.ok) await cleanup();
+  return recorded;
+}
+
+/**
+ * Read the stored chunks' text and video links, then record the deck.
+ * `extras` (Google import) adds speaker notes and videos per page.
+ */
+async function recordPdfDeck(
+  supabase: Client,
+  unitId: string,
+  deck: {
+    fileName: string;
+    size: number;
+    pageCount: number;
+    chunks: Chunk[];
+    google?: { fileId: string; extras: GoogleSlideExtras[] | null };
+  },
+  all: TeacherDict,
+): Promise<RegisterResult> {
+  const t = all.upload;
+  const { fileName, size, pageCount, chunks, google } = deck;
   try {
     const slides: ExtractedSlide[] = [];
     for (const chunk of [...chunks].sort((a, b) => a.from - b.from)) {
@@ -73,7 +105,27 @@ export async function registerPdfDeck(input: z.infer<typeof pdfDeckSchema>): Pro
     }
     if (slides.length !== pageCount) throw new Error(t.pageMismatch);
 
-    const meta: MaterialMeta = { format: "pdf", mime: "application/pdf", size, page_count: pageCount, chunks };
+    let titles: Record<string, string> = {};
+    if (google?.extras) {
+      google.extras.forEach((x, i) => {
+        const s = slides[i];
+        if (!s) return;
+        if (x.notes) s.notes = x.notes;
+        s.videoUrls = [...new Set([...s.videoUrls, ...x.videoUrls])];
+        titles = { ...titles, ...x.videoTitles };
+      });
+    }
+    titles = await videoTitles(slides.flatMap((s) => s.videoUrls), titles);
+
+    const meta: MaterialMeta = {
+      format: "pdf",
+      mime: "application/pdf",
+      size,
+      page_count: pageCount,
+      chunks,
+      ...(google ? { source: "google" as const, google_file_id: google.fileId } : {}),
+      ...(Object.keys(titles).length ? { video_titles: titles } : {}),
+    };
     const { data: material, error } = await supabase
       .from("materials")
       .insert({
@@ -81,7 +133,9 @@ export async function registerPdfDeck(input: z.infer<typeof pdfDeckSchema>): Pro
         kind: "slides",
         title: fileName,
         storage_path: null,
-        extracted_text: slides.map((s) => `[${s.number}] ${s.text}`).join("\n\n"),
+        extracted_text: slides
+          .map((s) => `[${s.number}] ${s.text}${s.notes ? `\nNotes : ${s.notes}` : ""}`)
+          .join("\n\n"),
         metadata: meta as NonNullable<Json>,
       })
       .select("id")
@@ -94,10 +148,83 @@ export async function registerPdfDeck(input: z.infer<typeof pdfDeckSchema>): Pro
     revalidatePath(`/enseignant/unites/${unitId}`);
     return { ok: true, summary: deckSummary(slides, all) };
   } catch (e) {
+    console.error(e);
+    return { ok: false, error: e instanceof Error ? e.message : t.readFailed };
+  }
+}
+
+// ---------------------------------------------------------------- Google Slides
+
+const googleSchema = z.object({
+  unitId: z.uuid(),
+  fileId: z.string().regex(/^[\w-]{10,200}$/),
+  accessToken: z.string().min(10).max(4096),
+});
+
+/**
+ * Import a deck the teacher picked in the Google Picker. The access token
+ * (scope drive.file: only that file) is used for this request and dropped.
+ * The PDF export goes through the same chunks as a manual PDF upload.
+ */
+export async function importGoogleSlides(input: z.infer<typeof googleSchema>): Promise<RegisterResult> {
+  const { supabase, user, t: all } = await requireTeacher();
+  const t = all.upload;
+  const parsed = googleSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: t.badRequest };
+  const { unitId, fileId, accessToken } = parsed.data;
+  if (!(await ownedUnit(supabase, unitId))) return { ok: false, error: t.unitNotFound };
+
+  let deck;
+  try {
+    const { PDFDocument } = await import("pdf-lib");
+    deck = await fetchGoogleDeck(fileId, accessToken, async (pdf) =>
+      (await PDFDocument.load(pdf, { ignoreEncryption: true })).getPageCount(),
+    );
+  } catch (e) {
+    if (e instanceof GoogleImportError) return { ok: false, error: t.google.errors[e.code] };
+    console.error("Google Slides import failed", e instanceof Error ? e.message : e);
+    return { ok: false, error: t.google.errors.export };
+  }
+
+  const { splitPdf } = await import("@/lib/materials/split-pdf");
+  const batch = crypto.randomUUID();
+  const uploaded: Chunk[] = [];
+  const cleanup = () => (uploaded.length ? supabase.storage.from(BUCKET).remove(uploaded.map((u) => u.path)) : null);
+  let pageCount: number;
+  try {
+    const split = await splitPdf(new Blob([deck.pdf as BlobPart], { type: "application/pdf" }));
+    pageCount = split.pageCount;
+    for (const chunk of split.chunks) {
+      const path = `${user.id}/${unitId}/${batch}/p${String(chunk.from).padStart(4, "0")}-${chunk.to}.pdf`;
+      const { error } = await supabase.storage
+        .from(BUCKET)
+        .upload(path, new Blob([chunk.bytes as BlobPart], { type: "application/pdf" }), { contentType: "application/pdf" });
+      if (error) throw new Error(t.sendFailed(error.message));
+      uploaded.push({ path, from: chunk.from, to: chunk.to });
+    }
+  } catch (e) {
     await cleanup();
     console.error(e);
     return { ok: false, error: e instanceof Error ? e.message : t.readFailed };
   }
+
+  const recorded = await recordPdfDeck(
+    supabase,
+    unitId,
+    {
+      fileName: deck.name,
+      size: deck.pdf.byteLength,
+      pageCount,
+      chunks: uploaded,
+      google: { fileId, extras: deck.extras },
+    },
+    all,
+  );
+  if (!recorded.ok) {
+    await cleanup();
+    return recorded;
+  }
+  return deck.extras ? recorded : { ...recorded, summary: `${recorded.summary} ${t.google.noNotes}` };
 }
 
 // ---------------------------------------------------------------- PPTX deck
@@ -133,7 +260,13 @@ export async function registerPptxDeck(input: z.infer<typeof pptxDeckSchema>): P
   if (!(await ownedUnit(supabase, unitId))) return { ok: false, error: t.unitNotFound };
 
   try {
-    const meta: MaterialMeta = { format: "pptx", size, page_count: slides.length };
+    const titles = await videoTitles(slides.flatMap((s) => s.videoUrls));
+    const meta: MaterialMeta = {
+      format: "pptx",
+      size,
+      page_count: slides.length,
+      ...(Object.keys(titles).length ? { video_titles: titles } : {}),
+    };
     const { data: material, error } = await supabase
       .from("materials")
       .insert({
@@ -248,7 +381,8 @@ async function mergeSlides(
         number: s.number,
         material_id: materialId,
         text: s.text,
-        notes: prev?.notes ?? null,
+        // A Google import brings its own speaker notes.
+        notes: s.notes ?? prev?.notes ?? null,
         video_urls: videoUrls,
         video_transcript: prev?.video_transcript ?? null,
       };

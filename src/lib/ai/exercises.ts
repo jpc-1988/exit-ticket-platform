@@ -3,6 +3,8 @@ import { z } from "zod";
 import { languageForPrompt } from "@/lib/i18n/languages";
 import { teacherDict } from "@/lib/i18n/teacher";
 import { MIXED, type PlanEntry } from "@/lib/exercises/plan";
+import { RECHECK_SIZE } from "@/lib/exercises/recheck";
+import { recheckCopies } from "@/lib/exercises/overlap";
 import { cacheable, generateObject, TruncatedError, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
@@ -34,7 +36,7 @@ const roundSchema = z.object({
   title: z.string().describe("Short, encouraging title for the student."),
   intro: z.string().describe("A fresh re-explanation of the idea, 80–150 words, from a different angle than the slides."),
   steps: z.array(stepSchema),
-  recheck: z.array(recheckSchema).optional().describe("Mandatory practice only: exactly 3 new MCQ checking the targeted idea(s)."),
+  recheck: z.array(recheckSchema).optional().describe(`Mandatory practice only: exactly ${RECHECK_SIZE} new MCQ checking the targeted idea(s).`),
 });
 
 export const exerciseSetSchema = z.object({ rounds: z.array(roundSchema) });
@@ -74,7 +76,7 @@ Length: intro 80–150 words; each step's text under 80 words; each feedback and
 
 Tone: warm, encouraging, never judging; short sentences; vocabulary suited to the age group. All student-facing text in ${lang}; keep proper nouns as is.
 
-Re-check (mandatory practice only): 3 NEW multiple-choice questions on the targeted idea(s), of similar difficulty to the quiz, not reusing the quiz questions or the exercise steps, each with exactly one defensible answer.`;
+Re-check (mandatory practice only): ${RECHECK_SIZE} NEW multiple-choice questions on the targeted idea(s), each with exactly one defensible answer. New means a different situation, example or angle: never a quiz question or an exercise step reworded. Difficulty at or slightly below the quiz questions the group missed, never harder: no extra reasoning step, no rarer vocabulary, no detail the lesson did not stress.`;
 }
 
 type Objective = { key: string; label: string };
@@ -101,8 +103,8 @@ ${missed.length ? missed.map((m, i) => `${i + 1}. ${m.prompt}\n   Right answer: 
 Write ${
     mandatory
       ? `TWO rounds:
-- round 1: about ${MINUTES.not_understood} minutes, 4–6 steps, then "recheck" with exactly 3 MCQ on the targeted idea(s);
-- round 2 (for students who fail the round-1 re-check): about 8 minutes, yet another angle, more guided, 3–4 steps, then "recheck" with exactly 3 different MCQ.`
+- round 1: about ${MINUTES.not_understood} minutes, 4–6 steps, then "recheck" with exactly ${RECHECK_SIZE} MCQ on the targeted idea(s);
+- round 2 (for students who fail the round-1 re-check): about 8 minutes, yet another angle, more guided, 3–4 steps, then "recheck" with exactly ${RECHECK_SIZE} different MCQ.`
       : `ONE round of about ${MINUTES.fragile} minutes, 3–4 steps, no recheck.`
   }`;
 }
@@ -132,6 +134,31 @@ const patchSchema = z.object({
 
 type Patch = z.infer<typeof patchSchema>["patches"][number];
 
+/**
+ * Kept with each set (`exercise_sets.generation`) to audit it afterwards: the
+ * models and code version (the prompts are in the code at that commit), what
+ * the writer was given, its first draft, every review and every correction.
+ */
+export type GenerationLog = {
+  at: string;
+  commit: string | null;
+  writer: string;
+  reviewer: string;
+  inputs: {
+    tier: string;
+    group: string;
+    students: number;
+    optional_students: number;
+    objectives: string[];
+    errors: string[];
+    missed: MissedItem[];
+    quiz: string[];
+  };
+  draft: ExerciseContent;
+  reviews: Verdict[];
+  corrections: Patch[][];
+};
+
 /** Patch rounds after a failed review: only the faulty passages are rewritten. */
 const PATCH_ROUNDS = 2;
 
@@ -142,8 +169,17 @@ const PATCH_ROUNDS = 2;
  */
 export async function generateExerciseSet(
   ctx: LessonContext,
-  opts: { language: string; teacherLanguage?: string; entry: PlanEntry; objectives: Objective[]; errors: TargetError[]; missed: MissedItem[] },
-): Promise<{ content: ExerciseContent; checkerPassed: boolean; checkerNote?: string; usage: Usage[] }> {
+  opts: {
+    language: string;
+    teacherLanguage?: string;
+    entry: PlanEntry;
+    objectives: Objective[];
+    errors: TargetError[];
+    missed: MissedItem[];
+    /** Every scored quiz question, in order: the re-check must not reword one. */
+    quizPrompts: string[];
+  },
+): Promise<{ content: ExerciseContent; checkerPassed: boolean; checkerNote?: string; usage: Usage[]; log: GenerationLog }> {
   const usage: Usage[] = [];
   const blocks = cacheable(ctx.blocks);
   const sys = system(ctx.gradeLevel, opts.language);
@@ -173,8 +209,29 @@ export async function generateExerciseSet(
     return normalize(res.data, mandatory, tl);
   };
 
+  const quiz: QuizForReview = { prompts: opts.quizPrompts, missed: opts.missed };
   let content = await write();
-  let verdict = await review(blocks, content, opts.language, usage, tl);
+  const log: GenerationLog = {
+    at: new Date().toISOString(),
+    commit: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
+    writer: MODELS.design,
+    reviewer: MODELS.fast,
+    inputs: {
+      tier: opts.entry.tier,
+      group: opts.entry.group_key,
+      students: opts.entry.studentIds.length,
+      optional_students: opts.entry.optionalStudentIds.length,
+      objectives: opts.objectives.map((o) => o.label),
+      errors: opts.errors.map((e) => e.label),
+      missed: opts.missed,
+      quiz: opts.quizPrompts,
+    },
+    draft: structuredClone(content),
+    reviews: [],
+    corrections: [],
+  };
+  let verdict = await review(blocks, content, quiz, opts.language, usage, tl);
+  log.reviews.push(verdict);
   // Targeted correction: the model returns only the passages to replace
   // (a few hundred tokens), instead of rewriting the whole set.
   for (let i = 0; i < PATCH_ROUNDS && !verdict.ok; i++) {
@@ -208,6 +265,7 @@ Fix ONLY these problems, staying faithful to the lesson material. Return the min
       break;
     }
     usage.push(patch.usage);
+    log.corrections.push(patch.data.patches);
     let patched: ExerciseContent;
     try {
       patched = normalize(applyPatches(content, patch.data.patches), mandatory, tl);
@@ -215,9 +273,10 @@ Fix ONLY these problems, staying faithful to the lesson material. Return the min
       break; // a correction that breaks the structure is discarded
     }
     content = patched;
-    verdict = await review(blocks, content, opts.language, usage, tl);
+    verdict = await review(blocks, content, quiz, opts.language, usage, tl);
+    log.reviews.push(verdict);
   }
-  return { content, checkerPassed: verdict.ok, checkerNote: verdict.ok ? undefined : verdict.problem, usage };
+  return { content, checkerPassed: verdict.ok, checkerNote: verdict.ok ? undefined : verdict.problem, usage, log };
 }
 
 function applyPatches(content: ExerciseContent, patches: Patch[]): ExerciseContent {
@@ -249,17 +308,52 @@ function applyPatches(content: ExerciseContent, patches: Patch[]): ExerciseConte
   return next;
 }
 
+/** What the reviewer compares the re-check with: every quiz question, and those the group missed. */
+type QuizForReview = { prompts: string[]; missed: MissedItem[] };
+
+function quizForReview(quiz: QuizForReview) {
+  return `Today's quiz questions (no re-check question may reword one of them):
+${quiz.prompts.map((p, i) => `Q${i + 1}. ${p}`).join("\n") || "(none)"}
+
+Quiz questions this group missed (the re-check targets the same idea, at the same level or slightly easier):
+${quiz.missed.map((m) => `- ${m.prompt}\n  Right answer: ${m.correct}`).join("\n") || "(none specific)"}`;
+}
+
+/**
+ * Model review, then the code check for reworded quiz questions. A copy found
+ * in code fails the set even if the model passed it, so the correction loop
+ * rewrites that question.
+ */
 async function review(
   blocks: ReturnType<typeof cacheable>,
   content: ExerciseContent,
+  quiz: QuizForReview,
+  language: string,
+  usage: Usage[],
+  teacherLanguage = "fr",
+): Promise<Verdict> {
+  const model = await reviewByModel(blocks, content, quiz, language, usage, teacherLanguage);
+  const copies = recheckCopies(content.rounds, quiz.prompts);
+  if (!copies.length) return { ...model, copies: 0 };
+  const t = teacherDict(teacherLanguage).ai;
+  const found = copies.map((c) => t.recheckCopy(c.round, c.question, c.quizIndex + 1)).join("\n");
+  return { ok: false, problem: [model.ok ? null : model.problem, found].filter(Boolean).join("\n"), modelOk: model.ok, copies: copies.length };
+}
+
+type Verdict = { ok: boolean; problem?: string; modelOk?: boolean; copies?: number };
+
+async function reviewByModel(
+  blocks: ReturnType<typeof cacheable>,
+  content: ExerciseContent,
+  quiz: QuizForReview,
   language: string,
   usage: Usage[],
   teacherLanguage = "fr",
 ) {
   const ask = (maxTokens: number) => generateObject({
     model: MODELS.fast,
-    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; no right answer stands out by being longer or more detailed than the wrong ones; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate. Be strict on answer keys and facts. Write each problem in ${languageForPrompt(teacherLanguage)}, for the teacher, in one or two sentences: where (round, step), what is wrong, what would be right. At most 6 problems, the most serious first.`,
-    content: [...blocks, { type: "text", text: `Exercises to review:\n${JSON.stringify(content)}` }],
+    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; no right answer stands out by being longer or more detailed than the wrong ones; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate; each re-check question tests the same idea as the quiz questions the group missed, is a new question (not one of the quiz questions reworded) and is not harder than them (no extra reasoning step, no rarer vocabulary, no detail the lesson did not stress). Be strict on answer keys and facts. Write each problem in ${languageForPrompt(teacherLanguage)}, for the teacher, in one or two sentences: where (round number and step number, counted from 1; never the JSON field or step type names), what is wrong, what would be right. Judge the exercises only: the course or level name in the material is not part of them. At most 6 problems, the most serious first.`,
+    content: [...blocks, { type: "text", text: `Exercises to review:\n${JSON.stringify(content)}\n\n${quizForReview(quiz)}` }],
     schema: verdictSchema,
     maxTokens,
   });
@@ -296,11 +390,11 @@ function normalize(content: ExerciseContent, mandatory: boolean, teacherLanguage
       return Boolean(s.prompt.trim());
     }),
     recheck: mandatory
-      ? (r.recheck ?? []).filter((q) => q.options.length === 4 && q.correct_option >= 0 && q.correct_option < 4).slice(0, 3)
+      ? (r.recheck ?? []).filter((q) => q.options.length === 4 && q.correct_option >= 0 && q.correct_option < 4).slice(0, RECHECK_SIZE)
       : undefined,
   }));
   if (!rounds.length || rounds.some((r) => r.steps.length === 0)) throw new Error(t.exerciseIncomplete);
-  if (mandatory && (rounds.length < 2 || rounds.some((r) => (r.recheck?.length ?? 0) < 3))) {
+  if (mandatory && (rounds.length < 2 || rounds.some((r) => (r.recheck?.length ?? 0) < RECHECK_SIZE))) {
     throw new Error(t.mandatoryIncomplete);
   }
   return { rounds };

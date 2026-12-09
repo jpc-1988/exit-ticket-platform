@@ -264,7 +264,9 @@ export type Database = {
           checker_passed: boolean | null
           content: NonNullable<Json>
           created_at: string
+          generation: Json | null
           group_key: string
+          held: boolean
           id: string
           mandatory: boolean
           minutes: number
@@ -274,6 +276,7 @@ export type Database = {
           round: number
           session_id: string
           tier: Database["public"]["Enums"]["tier"]
+          withheld: boolean
         }
         ComputedFields: never
         Insert: {
@@ -281,6 +284,8 @@ export type Database = {
           checker_passed?: boolean | null
           content: NonNullable<Json>
           created_at?: string
+          generation?: Json | null
+          held?: boolean
           group_key?: string
           id?: string
           mandatory: boolean
@@ -291,12 +296,15 @@ export type Database = {
           round?: number
           session_id: string
           tier: Database["public"]["Enums"]["tier"]
+          withheld?: boolean
         }
         Update: {
           checker_note?: string | null
           checker_passed?: boolean | null
           content?: NonNullable<Json>
           created_at?: string
+          generation?: Json | null
+          held?: boolean
           group_key?: string
           id?: string
           mandatory?: boolean
@@ -307,6 +315,7 @@ export type Database = {
           round?: number
           session_id?: string
           tier?: Database["public"]["Enums"]["tier"]
+          withheld?: boolean
         }
         Relationships: [
           {
@@ -441,6 +450,8 @@ export type Database = {
       }
       items: {
         Row: {
+          bank_hidden: boolean
+          bank_source_id: string | null
           checker_note: string | null
           checker_passed: boolean | null
           correct_option: number | null
@@ -464,6 +475,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          bank_hidden?: boolean
+          bank_source_id?: string | null
           checker_note?: string | null
           checker_passed?: boolean | null
           correct_option?: number | null
@@ -486,6 +499,8 @@ export type Database = {
           type: Database["public"]["Enums"]["item_type"]
         }
         Update: {
+          bank_hidden?: boolean
+          bank_source_id?: string | null
           checker_note?: string | null
           checker_passed?: boolean | null
           correct_option?: number | null
@@ -508,6 +523,13 @@ export type Database = {
           type?: Database["public"]["Enums"]["item_type"]
         }
         Relationships: [
+          {
+            foreignKeyName: "items_bank_source_id_fkey"
+            columns: ["bank_source_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "items_session_id_fkey"
             columns: ["session_id"]
@@ -761,6 +783,7 @@ export type Database = {
           error_key: string | null
           graded_by: string | null
           item_id: string
+          model_score: number | null
           score: number | null
           student_id: string
           updated_at: string
@@ -771,6 +794,7 @@ export type Database = {
           error_key?: string | null
           graded_by?: string | null
           item_id: string
+          model_score?: number | null
           score?: number | null
           student_id: string
           updated_at?: string
@@ -780,6 +804,7 @@ export type Database = {
           error_key?: string | null
           graded_by?: string | null
           item_id?: string
+          model_score?: number | null
           score?: number | null
           student_id?: string
           updated_at?: string
@@ -850,6 +875,7 @@ export type Database = {
           passed_threshold: number
           quiz_items: number
           quiz_minutes: number
+          review_practice: boolean
           short_items: number
         }
         ComputedFields: never
@@ -867,6 +893,7 @@ export type Database = {
           passed_threshold?: number
           quiz_items?: number
           quiz_minutes?: number
+          review_practice?: boolean
           short_items?: number
         }
         Update: {
@@ -883,6 +910,7 @@ export type Database = {
           passed_threshold?: number
           quiz_items?: number
           quiz_minutes?: number
+          review_practice?: boolean
           short_items?: number
         }
         Relationships: [
@@ -1169,6 +1197,7 @@ export type Database = {
       }
       support_notes: {
         Row: {
+          action: string | null
           author_id: string | null
           body: string
           created_at: string
@@ -1178,6 +1207,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          action?: string | null
           author_id?: string | null
           body: string
           created_at?: string
@@ -1186,6 +1216,7 @@ export type Database = {
           student_id: string
         }
         Update: {
+          action?: string | null
           author_id?: string | null
           body?: string
           created_at?: string
@@ -1389,7 +1420,24 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      item_answer_stats: {
+        Row: {
+          answered: number | null
+          choices: number[] | null
+          item_id: string | null
+          score_sum: number | null
+          session_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "items_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       close_year: { Args: { p_sections: string[] }; Returns: Json }
