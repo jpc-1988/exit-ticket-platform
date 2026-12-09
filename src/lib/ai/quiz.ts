@@ -59,6 +59,7 @@ const verdictSchema = z.object({
       index: z.number().int().describe("0-based index of the item in the list."),
       ok: z.boolean(),
       problem: z.string().optional().describe("If not ok: the precise problem, in the teacher's language (the teacher may read it)."),
+      rule: z.number().int().min(1).max(7).optional().describe("If not ok: the number of the main rule the item fails."),
     }),
   ),
 });
@@ -142,8 +143,8 @@ For EACH item decide ok = true only if ALL of these hold:
 4. Clear, correct, age-appropriate ${lang}; no trick wording; no negative question.
 5. Not about a video without transcript, nor about classroom logistics.
 6. Independent: its answer is not given away, hinted at or presupposed by the wording of ANY other item in the list, options included (e.g. one question, or one of its wrong options, states the right answer of another). When two items conflict this way, fail the later one.
-7. Not guessable from form: the key is not noticeably longer or more detailed than the wrong options, and not the only option of its kind (e.g. the only one stating a cause when the question asks which statement is an explanation).
-If not ok, state the precise problem in at most two sentences, in ${languageForPrompt(teacherLanguage)} (the teacher may read it). For an ok item, give no problem. Be strict on 1, 2, 6 and 7: an arguable distractor is a failure.`;
+7. Not guessable from form: a student who has not learned the lesson could not pick the key from its form alone, because it is clearly longer or more detailed than every wrong option, or the only option of its kind (e.g. the only one stating a cause when the question asks which statement is an explanation). A small difference in length or precision is fine.
+If not ok, state the precise problem in at most two sentences, in ${languageForPrompt(teacherLanguage)} (the teacher may read it), and give the number of the main rule it fails. For an ok item, give no problem. Be strict on 1, 2 and 6: an arguable distractor is a failure. On 7, fail only a cue that would really give the answer away.`;
 }
 
 // ---------------------------------------------------------------- helpers
@@ -212,14 +213,14 @@ export async function check(
   if (skipped.length) console.warn(`[check] no verdict for items ${skipped.join(", ")}; got indexes ${data.verdicts.map((x) => x.index).join(", ")}`);
   return only.map((i) => {
     const it = items[i];
-    const v: { index: number; ok: boolean; problem?: string; missing?: boolean } = data.verdicts.find((x) => x.index === i) ?? {
+    const v: { index: number; ok: boolean; problem?: string; rule?: number; missing?: boolean } = data.verdicts.find((x) => x.index === i) ?? {
       index: i,
       ok: false,
       problem: "Not reviewed.",
       missing: true,
     };
     const cue = lengthCue(it.options ?? [], it.correct_option ?? null);
-    return cue && v.ok ? { index: i, ok: false, problem: cue } : v;
+    return cue && v.ok ? { index: i, ok: false, problem: cue, rule: 7 } : v;
   });
 }
 

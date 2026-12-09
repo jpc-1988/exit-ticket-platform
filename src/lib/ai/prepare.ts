@@ -77,7 +77,8 @@ type Slot = z.infer<typeof slotSchema> & {
   fixTries: number;
   /** Successful rewrites after a refusal (two rounds at most). */
   rewrites: number;
-  verdict?: { ok: boolean; problem?: string; unverified?: boolean };
+  /** `form`: refused only because the key could be guessed from its form (rule 7), not for a fact or a key. */
+  verdict?: { ok: boolean; problem?: string; unverified?: boolean; form?: boolean };
   /** Taken from the bank (the earlier question's id); cleared if the checker made us rewrite it. */
   reused?: string;
 };
@@ -552,7 +553,7 @@ async function verify(r: Run): Promise<Outcome> {
             if (tries >= MAX_CHECK) prep.slots[v.index].verdict = { ok: false, problem: "Vérification automatique impossible.", unverified: true };
             continue;
           }
-          prep.slots[v.index].verdict = { ok: v.ok, problem: v.problem };
+          prep.slots[v.index].verdict = { ok: v.ok, problem: v.problem, ...(!v.ok && v.rule === 7 ? { form: true } : {}) };
         }
       } catch (e) {
         note(prep, `vérification questions ${only.map((i) => i + 1).join(", ")} (essai ${tries})`, e);
@@ -604,10 +605,13 @@ async function finish(r: Run): Promise<Outcome> {
   prep.tries.finish++;
   try {
     const errors = prep.errors ?? [];
-    // Drop what still fails, but keep a usable quiz (at least 4 items).
+    // Drop what still fails on substance, but keep a usable quiz (at least 4 items). A question
+    // still refused only for its form (rule 7) after the rewrites is kept, flagged for the
+    // teacher (checker_passed false, so never in the bank): a slightly visible key costs less
+    // than a missing question, an objective left untested or no open question.
     const passCount = prep.slots.filter((s) => s.verdict?.ok).length;
     const minItems = Math.min(4, prep.slots.length);
-    const kept = prep.slots.filter((s) => s.verdict?.ok || passCount < minItems);
+    const kept = prep.slots.filter((s) => s.verdict?.ok || s.verdict?.form || passCount < minItems);
     const dropped = prep.slots.length - kept.length;
     const droppedDetail = prep.slots
       .filter((s) => !kept.includes(s))
