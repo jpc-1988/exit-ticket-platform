@@ -4,6 +4,7 @@ import { MODELS } from "@/lib/ai/models";
 import { teacherDict } from "@/lib/i18n/teacher";
 import { classHistory } from "@/lib/review";
 import { auditItems, type ItemAudit } from "@/lib/item-audit";
+import { gradingCheck, type GradingCheck } from "@/lib/grading-check";
 import type { Database } from "@/lib/supabase/database.types";
 import { addArchivedPractice, setSignal, type ArchivedPractice, type ArchivedSet } from "@/lib/impact-core";
 
@@ -207,7 +208,7 @@ export type SetAudit = {
 
 type Gen = { planned_items?: number; dropped_items?: number; rewritten_items?: number; calls?: { model?: string }[] };
 
-export async function qualityAudit(db: Client, sectionIds: string[], lang: string): Promise<{ quizzes: QuizAudit[]; sets: SetAudit[] }> {
+export async function qualityAudit(db: Client, sectionIds: string[], lang: string): Promise<{ quizzes: QuizAudit[]; sets: SetAudit[]; grading: GradingCheck }> {
   const ids = sectionIds.length ? sectionIds : ["00000000-0000-0000-0000-000000000000"];
   const { data: sessions } = await db
     .from("sessions")
@@ -219,7 +220,12 @@ export async function qualityAudit(db: Client, sectionIds: string[], lang: strin
     .order("created_at", { ascending: false });
   const list = sessions ?? [];
   const itemIds = list.filter((s) => s.status === "closed" && !s.archive_stats).flatMap((s) => s.items.map((i) => i.id));
-  const { data: responses } = itemIds.length ? await db.from("responses").select("item_id, answer, score").in("item_id", itemIds) : { data: [] };
+  const { data: responses } = itemIds.length
+    ? await db.from("responses").select("item_id, answer, score, graded_by, model_score").in("item_id", itemIds)
+    : { data: [] };
+  // Teacher check of the model's grades on open questions (live quizzes only).
+  const shortIds = new Set(list.flatMap((s) => s.items.filter((i) => i.type === "short").map((i) => i.id)));
+  const grading = gradingCheck((responses ?? []).filter((r) => shortIds.has(r.item_id)));
 
   const quizzes: QuizAudit[] = list.map((s) => {
     const g = (s.generation ?? {}) as Gen;
@@ -266,7 +272,7 @@ export async function qualityAudit(db: Client, sectionIds: string[], lang: strin
       };
     }),
   );
-  return { quizzes, sets };
+  return { quizzes, sets, grading };
 }
 
 /** Questions of recent closed quizzes whose answers suggest a wrong key, for the class's « À suivre ». */

@@ -62,7 +62,8 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
   // ---- 1. short answers
   let graded = 0;
   for (const item of items.filter((i) => i.type === "short")) {
-    const toGrade = responses.filter((r) => r.item_id === item.id && r.graded_by !== "model");
+    // Answers already graded, by the model or checked by the teacher, are never regraded.
+    const toGrade = responses.filter((r) => r.item_id === item.id && r.graded_by !== "model" && r.graded_by !== "teacher");
     const empty = toGrade.filter((r) => !((r.answer as { text?: string }).text ?? "").trim());
     const filled = toGrade.filter((r) => !empty.includes(r));
     for (const r of empty) {
@@ -157,7 +158,7 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
   };
   await admin
     .from("sessions")
-    .update({ generation: { ...(session.generation as object), finalize: { ...summary, calls: usage } } as NonNullable<Json> })
+    .update({ generation: { ...(session.generation as object), finalize: { ...summary, calls: usage, at: new Date().toISOString() } } as NonNullable<Json> })
     .eq("id", sessionId);
   return summary;
 }

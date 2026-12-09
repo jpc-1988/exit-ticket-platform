@@ -6,6 +6,7 @@ import { prepProgress, resumePrep, runPreparation, type PrepProgress, type PrepS
 import { writeBrief } from "@/lib/brief";
 import type { Json } from "@/lib/supabase/database.types";
 import { finalizeSession } from "@/lib/scoring";
+import { isGrade, teacherGrade } from "@/lib/grading-check";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireTeacher } from "@/lib/teacher";
 
@@ -288,4 +289,39 @@ export async function restartPreparation(sessionId: string) {
     .update({ status: "generating", error: null, prep_claimed_at: null, generation: { prep: resumePrep(prep) } as unknown as NonNullable<Json> })
     .eq("id", sessionId);
   revalidatePath(`/enseignant/sessions/${sessionId}`);
+}
+
+export type GradeResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * The teacher confirms or changes the score the model gave one short answer of
+ * a closed quiz. Levels are not recomputed here: the results page offers
+ * « Recalculer » once the teacher has checked what they wanted.
+ */
+export async function setShortAnswerGrade(sessionId: string, itemId: string, studentId: string, grade: number): Promise<GradeResult> {
+  const { supabase, t } = await requireTeacher();
+  if (!isGrade(grade)) return { ok: false, error: t.common.quizNotFound };
+  // Ownership through RLS: the teacher's client sees only their own quizzes.
+  const { data: session } = await supabase
+    .from("sessions")
+    .select("id, status, archive_stats, items(id, type)")
+    .eq("id", sessionId)
+    .maybeSingle();
+  if (!session) return { ok: false, error: t.common.quizNotFound };
+  if (session.status !== "closed" || session.archive_stats) return { ok: false, error: t.session.notClosed };
+  if (!session.items.some((i) => i.id === itemId && i.type === "short")) return { ok: false, error: t.common.quizNotFound };
+
+  const admin = createAdminClient();
+  const { data: current } = await admin
+    .from("responses")
+    .select("score, graded_by, model_score, error_key")
+    .eq("item_id", itemId)
+    .eq("student_id", studentId)
+    .maybeSingle();
+  if (!current || (current.graded_by !== "model" && current.graded_by !== "teacher")) return { ok: false, error: t.results.notGradedYet };
+
+  const { error } = await admin.from("responses").update(teacherGrade(current, grade)).eq("item_id", itemId).eq("student_id", studentId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(`/enseignant/sessions/${sessionId}`);
+  return { ok: true };
 }
