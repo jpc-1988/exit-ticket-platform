@@ -51,7 +51,7 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 - After every migration: run the Supabase security advisor and regenerate `src/lib/supabase/database.types.ts`.
 
 ## Staging and tests (`docs/staging.md`)
-- Never test on production (`hsvkgjntrvxfjiywursp`). Claude tests on the local Supabase stack (`supabase start`, Docker) with `supabase/seed.sql` and `scripts/anthropic-mock.mjs` in place of the Anthropic API (no cost); Vercel previews use the hosted staging project `exit-ticket-staging` (`gjtcghevgnamrzonjese`).
+- Never test on production (`hsvkgjntrvxfjiywursp`). Claude tests on the local Supabase stack (`supabase start`, Docker) with `supabase/seed.sql` and `scripts/anthropic-mock.mjs` in place of the Anthropic API (no cost); Vercel previews use the hosted staging project `exit-ticket-staging` (`gjtcghevgnamrzonjese`): its URL, publishable key and secret key are set for Preview only in Vercel, production's for Production only; previews have no Anthropic key, so AI actions fail there.
 - A new migration goes to the local stack first, then staging, then production.
 - The seed refuses to run where any other staff account exists. Its teacher's password is random and never goes in a chat or a commit.
 
