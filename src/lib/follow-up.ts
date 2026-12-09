@@ -205,7 +205,7 @@ export async function summarizeFollowUp(admin: Client, flagId: string, teacherLa
   const tl = teacherLanguage ?? (session?.settings as { teacher_language?: string } | null)?.teacher_language ?? "fr";
   const { data, usage } = await generateObject({
     model: MODELS.fast,
-    system: `You help a middle-school Humanities teacher prepare a short one-to-one talk with a student who failed a quiz and then two rounds of targeted practice. You get the student's answers (no name). Be factual and kind: say what the answers show, not what the student "is". Never invent answers that are not in the evidence. Questions for the student are in ${languageForPrompt(evidence.language)}; everything else in ${languageForPrompt(tl)}.`,
+    system: `You help a middle-school Humanities teacher prepare a short one-to-one talk with a student who failed a quiz and then two rounds of targeted practice. You get the student's answers (no name). Be factual and kind: say what the answers show, not what the student "is". You do not know the student's gender: refer to them as "the student" (or the equivalent in the language you write in), never with a gendered pronoun. Never invent answers that are not in the evidence. Questions for the student are in ${languageForPrompt(evidence.language)}; everything else in ${languageForPrompt(tl)}.`,
     content: [{ type: "text", text: evidenceText(evidence) }],
     schema: summarySchema,
     maxTokens: 1_500,

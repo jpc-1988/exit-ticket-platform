@@ -57,7 +57,7 @@ export async function impactReport(db: Client, sectionIds: string[], nowMs: numb
     db
       .from("sessions")
       .select(
-        "id, section_id, status, created_at, closed_at, slide_from, slide_to, generation, archive_stats, unit:units(title), quiz_results(score_pct, tier, tier_override), session_absences(student_id), exercise_sets(mandatory, assignments(status, optional, due_at, completed_at, rechecks(round, passed)))",
+        "id, section_id, status, created_at, closed_at, slide_from, slide_to, generation, brief, archive_stats, unit:units(title), quiz_results(score_pct, tier, tier_override), session_absences(student_id), exercise_sets(mandatory, assignments(status, optional, due_at, completed_at, rechecks(round, passed)))",
       )
       .in("section_id", ids)
       .order("created_at"),
@@ -171,7 +171,7 @@ export async function impactReport(db: Client, sectionIds: string[], nowMs: numb
 
   const live = quizzes.filter((q) => q.expected !== null);
   const answered = { n: live.reduce((x, q) => x + q.participants, 0), of: live.reduce((x, q) => x + (q.expected ?? 0), 0) };
-  const total = all.reduce((x, s) => x + sessionCostUsd(s.generation), 0);
+  const total = all.reduce((x, s) => x + sessionCostUsd(s.generation, s.brief), 0);
   const answers = quizzes.reduce((x, q) => x + q.participants, 0);
   return {
     quizzes,
@@ -221,7 +221,7 @@ export async function qualityAudit(db: Client, sectionIds: string[], lang: strin
   const { data: sessions } = await db
     .from("sessions")
     .select(
-      "id, section_id, status, created_at, closed_at, slide_from, slide_to, generation, archive_stats, unit:units(title), items(id, session_id, position, prompt, type, options, correct_option, excluded, exclusion_reason, checker_passed, checker_note, is_spaced_review), exercise_sets(id, mandatory, checker_passed, checker_note, content, assignments(optional, rechecks(round, passed)))",
+      "id, section_id, status, created_at, closed_at, slide_from, slide_to, generation, brief, archive_stats, unit:units(title), items(id, session_id, position, prompt, type, options, correct_option, excluded, exclusion_reason, checker_passed, checker_note, is_spaced_review), exercise_sets(id, mandatory, checker_passed, checker_note, content, assignments(optional, rechecks(round, passed)))",
     )
     .in("section_id", ids)
     .in("status", ["ready", "open", "closed"])
@@ -249,7 +249,7 @@ export async function qualityAudit(db: Client, sectionIds: string[], lang: strin
       excluded: items.filter((i) => i.excluded).length,
       unusedOptions: 0,
       fallbackCalls: (g.calls ?? []).filter((c) => c.model === MODELS.fallback).length,
-      cost: sessionCostUsd(s.generation),
+      cost: sessionCostUsd(s.generation, s.brief),
       items: s.status === "closed" ? auditItems(items, responses ?? [], archive?.items) : auditItems(items, []),
     };
   }).map((q) => ({ ...q, unusedOptions: q.items.reduce((x, i) => x + i.unusedOptions, 0) }));

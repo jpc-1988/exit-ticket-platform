@@ -640,6 +640,7 @@ export const en: TeacherDict = {
       edits: (usd: string) => `AI edits: $${usd}`,
       grading: (usd: string) => `Grading of open answers: $${usd}`,
       exercises: (usd: string) => `Practice: $${usd}`,
+      briefs: (usd: string) => `Next-class briefs: $${usd}`,
       total: (usd: string) => `AI cost of this quiz ≈ $${usd}`,
     },
     gradingFailedShort: "Grading failed.",

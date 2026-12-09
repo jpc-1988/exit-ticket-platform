@@ -206,10 +206,18 @@ export async function check(
     maxRetries: opts.maxRetries,
   });
   usage.push(u);
-  // Any item the checker skipped counts as not verified; a key that stands out by its length fails in code.
+  // Any item the checker skipped counts as not verified (`missing`: the caller may ask again);
+  // a key that stands out by its length fails in code.
+  const skipped = only.filter((i) => !data.verdicts.some((x) => x.index === i));
+  if (skipped.length) console.warn(`[check] no verdict for items ${skipped.join(", ")}; got indexes ${data.verdicts.map((x) => x.index).join(", ")}`);
   return only.map((i) => {
     const it = items[i];
-    const v = data.verdicts.find((x) => x.index === i) ?? { index: i, ok: false, problem: "Not reviewed." };
+    const v: { index: number; ok: boolean; problem?: string; missing?: boolean } = data.verdicts.find((x) => x.index === i) ?? {
+      index: i,
+      ok: false,
+      problem: "Not reviewed.",
+      missing: true,
+    };
     const cue = lengthCue(it.options ?? [], it.correct_option ?? null);
     return cue && v.ok ? { index: i, ok: false, problem: cue } : v;
   });

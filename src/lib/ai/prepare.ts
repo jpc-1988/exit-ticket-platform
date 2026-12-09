@@ -544,7 +544,16 @@ async function verify(r: Run): Promise<Outcome> {
           model: tries <= 2 ? MODELS.fast : MODELS.design,
           ...CALL,
         });
-        for (const v of verdicts) prep.slots[v.index].verdict = { ok: v.ok, problem: v.problem };
+        for (const v of verdicts) {
+          if ("missing" in v && v.missing) {
+            // The checker skipped it: ask again (stronger model from the 3rd try), never rewrite or
+            // drop a question nobody judged. Still nothing after MAX_CHECK: kept, flagged unverified.
+            note(prep, `vérification question ${v.index + 1} (essai ${tries})`, new Error("pas de verdict"));
+            if (tries >= MAX_CHECK) prep.slots[v.index].verdict = { ok: false, problem: "Vérification automatique impossible.", unverified: true };
+            continue;
+          }
+          prep.slots[v.index].verdict = { ok: v.ok, problem: v.problem };
+        }
       } catch (e) {
         note(prep, `vérification questions ${only.map((i) => i + 1).join(", ")} (essai ${tries})`, e);
         if (tries >= MAX_CHECK) {

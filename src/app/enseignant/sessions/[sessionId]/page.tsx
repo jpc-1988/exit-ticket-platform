@@ -23,6 +23,7 @@ import { briefDue, writeBrief, type Brief } from "@/lib/brief";
 import { studentsToSee } from "@/lib/to-see";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { currentFeedback } from "@/lib/feedback";
+import { briefCostUsd } from "@/lib/ai/budget";
 
 // Closing a quiz grades short answers and computes tiers in this route's Server Action.
 export const maxDuration = 300;
@@ -323,7 +324,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         </details>
       )}
 
-      <AiCosts gen={gen} t={t} />
+      <AiCosts gen={gen} briefUsd={briefCostUsd(session.brief)} t={t} />
 
       {session.status !== "open" && (
         <form action={deleteSession.bind(null, session.id, session.section.id)} className="print:hidden">
@@ -342,17 +343,18 @@ function requestTime() {
 }
 
 /** Technical detail, folded: what the AI calls of this quiz cost. */
-function AiCosts({ gen, t }: { gen: Generation; t: TeacherDict }) {
+function AiCosts({ gen, briefUsd, t }: { gen: Generation; briefUsd: number; t: TeacherDict }) {
   const c = t.session.costs;
   const lines = [
     gen.cost_usd !== undefined && c.generation(gen.cost_usd.toFixed(3), gen.ms !== undefined ? Math.round(gen.ms / 1000) : null),
     gen.edits_cost_usd && c.edits(gen.edits_cost_usd.toFixed(3)),
     gen.finalize?.cost_usd !== undefined && c.grading(gen.finalize.cost_usd.toFixed(3)),
     gen.exercises_cost_usd && c.exercises(gen.exercises_cost_usd.toFixed(3)),
+    briefUsd > 0 && c.briefs(briefUsd.toFixed(3)),
     gen.bank?.reused && t.bank.cost(gen.bank.reused, gen.bank.saved_usd !== null ? gen.bank.saved_usd.toFixed(3) : null),
   ].filter(Boolean) as string[];
   if (!lines.length) return null;
-  const total = (gen.cost_usd ?? 0) + (gen.edits_cost_usd ?? 0) + (gen.finalize?.cost_usd ?? 0) + (gen.exercises_cost_usd ?? 0);
+  const total = (gen.cost_usd ?? 0) + (gen.edits_cost_usd ?? 0) + (gen.finalize?.cost_usd ?? 0) + (gen.exercises_cost_usd ?? 0) + briefUsd;
   return (
     <details className="text-xs text-neutral-500 print:hidden">
       <summary className="cursor-pointer">{c.total(total.toFixed(3))}</summary>
