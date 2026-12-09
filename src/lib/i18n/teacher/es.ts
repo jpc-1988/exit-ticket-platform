@@ -879,7 +879,7 @@ export const es: TeacherDict = {
     subtitle: (klass: string, date: string, unit: string, from: number, to: number) => `${klass}, quiz del ${date}, ${unit}, diapositivas ${from} a ${to}`,
     wholePath: (name: string) => `Todo el recorrido de ${name}: quiz, ejercicios, errores`,
     quizScore: (correct: string, total: number, pct: number) => `Quiz: ${correct}/${total} (${pct} %)`,
-    stuck: "Dónde sigue bloqueado",
+    stuck: "Lo que aún no está claro",
     recurring: "Idea recurrente:",
     questions: "Preguntas para la entrevista",
     aiNote: "Resumen redactado por la IA a partir de las respuestas de abajo (sin el nombre del alumno).",

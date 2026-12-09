@@ -161,7 +161,10 @@ export async function writeBrief(admin: Client, sessionId: string, stage: BriefS
       system: `You advise a middle-school Humanities teacher (${grade ? `grade ${grade}` : "grades 6–8"}) on how to open the next class, from the results of today's exit ticket${stage === "exercises" ? " and of the targeted practice that followed" : ""}. Be concrete and brief. Choose at most 2 points: the frequent errors${stage === "exercises" ? " that the practice did not fix" : ""}, in order of how many students they affect. Each activity takes 5 minutes, uses the lesson's own slides (cite slide numbers from the text given), and makes students reason, not just listen. Do not invent facts beyond the slides. If almost everyone succeeded, say so and suggest a short consolidation instead. Write in ${languageForPrompt(tl)}; questions put to students in ${languageForPrompt(language)}.`,
       content: [{ type: "text", text: `${lines.join("\n")}\n\nSlides of the lesson:\n${slideText}` }],
       schema: briefSchema,
-      maxTokens: 2_000,
+      // Room for a stage-2 brief in French: 2 000 tokens truncated one in the 8A stress test, and a
+      // truncated brief is retried (and billed) every few minutes while the teacher loads pages.
+      // Only the tokens written are billed, so a higher cap costs nothing in the normal case.
+      maxTokens: 4_000,
     });
     const cost = Number(estimateCostUsd([usage]).toFixed(4));
     const brief: Brief = {
