@@ -26,14 +26,17 @@ export default async function StudentHome() {
   );
 
   // Practice: what is still to do, mandatory first; plus today's finished ones.
+  const dayAgo = hoursAgo(24);
+  // Finished more than a day ago: filtered in the query, so a year of finished practice never
+  // pushes unfinished work out of the 30 rows read.
   const { data: assignments } = await admin
     .from("assignments")
     .select("id, status, due_at, completed_at, round, optional, set:exercise_sets(mandatory, minutes, content)")
     .eq("student_id", student.id)
     .lte("release_at", new Date().toISOString())
+    .or(`status.neq.completed,completed_at.gt.${new Date(dayAgo).toISOString()}`)
     .order("created_at", { ascending: false })
     .limit(30);
-  const dayAgo = hoursAgo(24);
   const practice = (assignments ?? [])
     // A fragile student borrows round 1 of a mandatory set: optional for them.
     .map((a) => ({ ...a, set: a.set ? { ...a.set, mandatory: a.set.mandatory && !a.optional, minutes: a.optional ? 8 : a.set.minutes } : null }))

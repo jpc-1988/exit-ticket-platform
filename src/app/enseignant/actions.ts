@@ -227,6 +227,14 @@ export async function resolveFlag(flagId: string, sectionId: string) {
   revalidatePath(`/enseignant/classes/${sectionId}`);
 }
 
+/** « Vu avec l'élève » on a student's row: every flag in it (one per quiz). RLS keeps it to the teacher's own flags. */
+export async function resolveFlags(flagIds: string[], sectionId: string) {
+  const { supabase } = await requireTeacher();
+  if (!flagIds.length) return;
+  await supabase.from("flags").update({ resolved_at: new Date().toISOString() }).in("id", flagIds.slice(0, 50));
+  revalidatePath(`/enseignant/classes/${sectionId}`);
+}
+
 // ---------------------------------------------------------------- teacher
 
 /** The language the teacher works in: interface and AI-written analysis. */
