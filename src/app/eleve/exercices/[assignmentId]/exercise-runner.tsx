@@ -65,7 +65,7 @@ export function ExerciseRunner({
   // Resume after the last checked step.
   const firstOpen = answers.findIndex((a) => !a.checked);
   const [phase, setPhase] = useState<number | "intro" | "recheck" | "done">(saved.length ? (firstOpen < 0 ? "recheck" : firstOpen) : "intro");
-  const [rc, setRc] = useState<(number | undefined)[]>([undefined, undefined, undefined]);
+  const [rc, setRc] = useState<(number | undefined)[]>(() => recheck.map(() => undefined));
   const [result, setResult] = useState<Extract<RecheckResult, { ok: true }> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

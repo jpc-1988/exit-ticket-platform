@@ -774,6 +774,7 @@ export type Database = {
           error_key: string | null
           graded_by: string | null
           item_id: string
+          model_score: number | null
           score: number | null
           student_id: string
           updated_at: string
@@ -784,6 +785,7 @@ export type Database = {
           error_key?: string | null
           graded_by?: string | null
           item_id: string
+          model_score?: number | null
           score?: number | null
           student_id: string
           updated_at?: string
@@ -793,6 +795,7 @@ export type Database = {
           error_key?: string | null
           graded_by?: string | null
           item_id?: string
+          model_score?: number | null
           score?: number | null
           student_id?: string
           updated_at?: string

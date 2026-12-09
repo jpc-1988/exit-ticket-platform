@@ -3,6 +3,7 @@ import { z } from "zod";
 import { languageForPrompt } from "@/lib/i18n/languages";
 import { teacherDict } from "@/lib/i18n/teacher";
 import { MIXED, type PlanEntry } from "@/lib/exercises/plan";
+import { RECHECK_SIZE } from "@/lib/exercises/recheck";
 import { cacheable, generateObject, TruncatedError, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
@@ -34,7 +35,7 @@ const roundSchema = z.object({
   title: z.string().describe("Short, encouraging title for the student."),
   intro: z.string().describe("A fresh re-explanation of the idea, 80–150 words, from a different angle than the slides."),
   steps: z.array(stepSchema),
-  recheck: z.array(recheckSchema).optional().describe("Mandatory practice only: exactly 3 new MCQ checking the targeted idea(s)."),
+  recheck: z.array(recheckSchema).optional().describe(`Mandatory practice only: exactly ${RECHECK_SIZE} new MCQ checking the targeted idea(s).`),
 });
 
 export const exerciseSetSchema = z.object({ rounds: z.array(roundSchema) });
@@ -74,7 +75,7 @@ Length: intro 80–150 words; each step's text under 80 words; each feedback and
 
 Tone: warm, encouraging, never judging; short sentences; vocabulary suited to the age group. All student-facing text in ${lang}; keep proper nouns as is.
 
-Re-check (mandatory practice only): 3 NEW multiple-choice questions on the targeted idea(s), of similar difficulty to the quiz, not reusing the quiz questions or the exercise steps, each with exactly one defensible answer.`;
+Re-check (mandatory practice only): ${RECHECK_SIZE} NEW multiple-choice questions on the targeted idea(s), of similar difficulty to the quiz, not reusing the quiz questions or the exercise steps, each with exactly one defensible answer.`;
 }
 
 type Objective = { key: string; label: string };
@@ -101,8 +102,8 @@ ${missed.length ? missed.map((m, i) => `${i + 1}. ${m.prompt}\n   Right answer: 
 Write ${
     mandatory
       ? `TWO rounds:
-- round 1: about ${MINUTES.not_understood} minutes, 4–6 steps, then "recheck" with exactly 3 MCQ on the targeted idea(s);
-- round 2 (for students who fail the round-1 re-check): about 8 minutes, yet another angle, more guided, 3–4 steps, then "recheck" with exactly 3 different MCQ.`
+- round 1: about ${MINUTES.not_understood} minutes, 4–6 steps, then "recheck" with exactly ${RECHECK_SIZE} MCQ on the targeted idea(s);
+- round 2 (for students who fail the round-1 re-check): about 8 minutes, yet another angle, more guided, 3–4 steps, then "recheck" with exactly ${RECHECK_SIZE} different MCQ.`
       : `ONE round of about ${MINUTES.fragile} minutes, 3–4 steps, no recheck.`
   }`;
 }
@@ -296,11 +297,11 @@ function normalize(content: ExerciseContent, mandatory: boolean, teacherLanguage
       return Boolean(s.prompt.trim());
     }),
     recheck: mandatory
-      ? (r.recheck ?? []).filter((q) => q.options.length === 4 && q.correct_option >= 0 && q.correct_option < 4).slice(0, 3)
+      ? (r.recheck ?? []).filter((q) => q.options.length === 4 && q.correct_option >= 0 && q.correct_option < 4).slice(0, RECHECK_SIZE)
       : undefined,
   }));
   if (!rounds.length || rounds.some((r) => r.steps.length === 0)) throw new Error(t.exerciseIncomplete);
-  if (mandatory && (rounds.length < 2 || rounds.some((r) => (r.recheck?.length ?? 0) < 3))) {
+  if (mandatory && (rounds.length < 2 || rounds.some((r) => (r.recheck?.length ?? 0) < RECHECK_SIZE))) {
     throw new Error(t.mandatoryIncomplete);
   }
   return { rounds };

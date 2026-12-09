@@ -38,7 +38,7 @@ type Generation = {
   has_pdf?: boolean;
   edits_cost_usd?: number;
   exercises_cost_usd?: number;
-  finalize?: { cost_usd?: number };
+  finalize?: { cost_usd?: number; at?: string };
   review?: { requested: number; kept: number; problems: string[] } | null;
   dropped_items?: number;
   planned_items?: number;
@@ -82,7 +82,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
     const [{ data: quizResults }, { data: scores }, { data: responses }, { data: students }, { data: absences }, { data: subs }] = await Promise.all([
       supabase.from("quiz_results").select("*").eq("session_id", session.id),
       supabase.from("objective_scores").select("*").eq("session_id", session.id),
-      supabase.from("responses").select("item_id, student_id, answer, score, error_key").in("item_id", items.map((i) => i.id)),
+      supabase.from("responses").select("item_id, student_id, answer, score, error_key, graded_by, model_score, updated_at").in("item_id", items.map((i) => i.id)),
       supabase.from("students").select("id, first_name, last_initial").eq("section_id", session.section.id),
       supabase.from("session_absences").select("student_id").eq("session_id", session.id),
       supabase.from("submissions").select("student_id").eq("session_id", session.id),
@@ -197,6 +197,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         practice={Object.fromEntries(practiceOf)}
         review={reviewReport}
         feedback={feedback}
+        scoredAt={gen.finalize?.at ?? null}
         lang={lang}
       />
     );

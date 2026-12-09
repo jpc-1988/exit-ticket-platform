@@ -27,7 +27,7 @@ function gen(s, path = "") {
     if (key === "source_slides") return [1];
     if (key === "misconceptions" && s.items?.properties) return [0,1,2].map((i) => gen(s.items, path + `[${i}]`));
     if (key === "changes") return [gen(s.items, path + "[0]")];
-    const len = /options|option_feedback|recheck/.test(path) ? (path.endsWith("recheck") ? 3 : 4) : 2;
+    const len = /options|option_feedback|recheck/.test(path) ? (path.endsWith("recheck") ? 5 : 4) : 2;
     return Array.from({ length: len }, (_, i) => gen(s.items, path + `[${i}]`));
   }
   if (t === "integer" || t === "number") return 0;

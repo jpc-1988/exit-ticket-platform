@@ -16,7 +16,7 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
   const { classe } = await searchParams;
   const { supabase, t: all, lang, course, sections, chosen, sectionIds } = await loadReportScope(courseId, classe);
   const t = all.audit;
-  const { quizzes, sets } = await qualityAudit(supabase, sectionIds, lang);
+  const { quizzes, sets, grading } = await qualityAudit(supabase, sectionIds, lang);
   const locale = localeOf(lang);
   const day = (iso: string) => new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "America/New_York" });
   const pctText = (x: number) => `${Math.round(x * 100)}${lang === "en" ? "%" : " %"}`;
@@ -166,6 +166,34 @@ export default async function QualityPage({ params, searchParams }: { params: Pr
           </ul>
         ) : (
           <p className="mt-3 text-sm text-neutral-600">{t.itemsNone}</p>
+        )}
+      </Card>
+
+      <Card title={t.gradingTitle}>
+        <p className="text-sm text-neutral-500">{t.gradingHint}</p>
+        {grading.checked ? (
+          <div className="mt-3 text-sm">
+            <p className="text-neutral-700">{t.gradingLine(grading.checked, grading.modelGraded)}</p>
+            <dl className="mt-2 grid grid-cols-3 gap-x-4 gap-y-2">
+              {(
+                [
+                  [t.gradingSame, grading.same],
+                  [t.gradingHigher, grading.modelHigher],
+                  [t.gradingLower, grading.modelLower],
+                ] as const
+              ).map(([label, n]) => (
+                <div key={label}>
+                  <dt className="text-neutral-500">{label}</dt>
+                  <dd className="text-lg font-semibold tabular-nums">
+                    {n}
+                    {grading.checked >= 10 && <span className="ml-1.5 text-sm font-normal text-neutral-500">{pctText(n / grading.checked)}</span>}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-neutral-600">{t.gradingNone}</p>
         )}
       </Card>
 

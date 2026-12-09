@@ -79,7 +79,7 @@ begin
     ('00000000-0000-4000-8000-000000000035', sec, 'Emma', 'F', 'neige55'),
     ('00000000-0000-4000-8000-000000000036', sec, 'Farid', 'G', 'orage66');
 
-  -- Two quizzes on slides 1–3 with the same 4 questions: A ready (editor), B open (answered).
+  -- Two quizzes on slides 1–3 with the same 5 questions (4 MCQ, 1 open): A ready (editor), B open (answered).
   foreach s in array array[qa, qb] loop
     insert into public.sessions (id, section_id, unit_id, slide_from, slide_to, join_code, status, duration_seconds, objectives, errors, settings, generation, opened_at)
     values (s, sec, unit, 1, 3, case when s = qa then '910001' else '910002' end, case when s = qa then 'ready'::public.session_status else 'open'::public.session_status end, 300,
@@ -101,6 +101,11 @@ begin
        '["L''Irak","L''Égypte","La Grèce","L''Italie"]', 0,
        '[{"option":1,"misconception":"Confond avec l''Égypte","error_key":"e_nil"},{"option":2,"misconception":"Autre civilisation","error_key":""},{"option":3,"misconception":"Autre civilisation","error_key":""}]', '{1}', true,
        'La diapo 1 situe la Mésopotamie dans l''Irak actuel.');
+    -- One open question, graded by the model at close (the teacher can check the grades).
+    insert into public.items (session_id, position, objective_key, type, prompt, rubric, misconceptions, source_slides, checker_passed, explanation) values
+      (s, 5, 'o2', 'short', 'Pourquoi les premiers scribes ont-ils inventé l''écriture ?',
+       '{"expected":"Pour tenir des comptes : noter les grains, le bétail et les échanges.","full_credit":"Mentionne les comptes (grains, bétail, échanges ou impôts).","partial_credit":"Parle de garder une trace sans préciser les comptes."}', '[]', '{3}', true,
+       'Les premières tablettes d''Uruk sont des comptes (diapo 3).');
   end loop;
 
   -- Quiz B: every student submitted.
@@ -111,7 +116,18 @@ begin
     insert into public.responses (item_id, student_id, answer, score, graded_by)
     select it.id, ('00000000-0000-4000-8000-00000000003' || i)::uuid, jsonb_build_object('choice', answers[i][it.position]),
            (answers[i][it.position] = it.correct_option)::int, 'code'
-    from public.items it where it.session_id = qb;
+    from public.items it where it.session_id = qb and it.type = 'mcq';
+    -- Open answer, left ungraded (graded_by null) until the teacher closes the quiz.
+    insert into public.responses (item_id, student_id, answer)
+    select it.id, ('00000000-0000-4000-8000-00000000003' || i)::uuid,
+           jsonb_build_object('text', (array[
+             'Pour compter les grains et les animaux du temple.',
+             'Pour écrire des histoires sur les dieux.',
+             'Pour se souvenir de choses.',
+             'Pour noter les échanges et les impôts.',
+             'Je ne sais pas trop, pour écrire.',
+             'Pour compter le bétail.'])[i])
+    from public.items it where it.session_id = qb and it.type = 'short';
   end loop;
 
   insert into seed_out values ('test-teacher@example.invalid', pw, 'STG6A1');
