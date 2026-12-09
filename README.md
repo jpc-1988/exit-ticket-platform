@@ -25,7 +25,7 @@ Tutoring is one of the best-evidenced ways to help students learn, and AI promis
 - **Deterministic decisions.** Scoring, levels, groups and item analysis are plain code, not AI. The teacher can override any student's level, and the practice follows.
 - **Formative only.** Nothing feeds a gradebook. Students never see rankings, levels or comparisons. A wrong answer is shown in amber with "not yet" wording, never red.
 - **Grounded and checked, with no review step required.** Questions come from the teacher's slides. Each quiz has a catalogue of common errors, and every wrong option maps to one. A second model checks every question for accuracy, grounding, independence (no question gives away another) and answers guessable from their form. Refused questions are rewritten, and anything still failing is removed or flagged to the teacher.
-- **Calm interface.** One question per screen for students, a typeface designed for reading fluency (Lexend), and a teacher page ordered by what needs attention now.
+- **Calm interface.** One question per screen for students, a plain open typeface with aligned figures (Public Sans), and a teacher page ordered by what needs attention now.
 - **Languages.** Students work in their class's language (French, English, Spanish and others). The teacher interface and everything the AI writes for the teacher are in French, English or Spanish.
 
 ## How the AI is used

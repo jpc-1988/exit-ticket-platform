@@ -1,82 +1,101 @@
 @import "tailwindcss";
-@import "@fontsource-variable/lexend";
+@import "@fontsource-variable/public-sans";
 
 /*
- * Calm and focused: a soft grey-green paper (less glare on Chromebooks and
- * projectors), one deep blue-green for what can be clicked, amber (not red)
- * for "not yet" on student screens, red kept for teacher alerts. Lexend is a
- * typeface designed for reading fluency, with plain zeros for dates.
+ * Direction A, « Registre »: the look of a class register.
+ * White page, an ink header bar, sections divided by rules instead of cards,
+ * square corners (the radius scale below is flattened, so every rounded-xl /
+ * rounded-2xl is almost square), aligned figures (tabular-nums on body) and one
+ * accent colour.
  *
- * The Tailwind palettes the app already uses are re-tuned here, so every
- * screen follows the same system: neutral = tinted greys, blue = lagoon,
- * green = ok, amber = not yet, red = alert.
+ * Public Sans (US federal design system, SIL OFL). Five type sizes: page
+ * title text-5xl extrabold, section title text-xl bold, body 15 px (teacher) /
+ * 17 px (student), table head 13 px uppercase, footnote 13 px neutral-500.
+ *
+ * Rules: section = border-t-[3px] border-ink pt-3 (the Section primitive),
+ * row = border-b border-neutral-200, table head = border-b-2 border-neutral-300.
+ * 40–48 px between sections: whitespace replaces the panels.
+ *
+ * Colours keep the Tailwind names, re-tuned: blue = the one accent (links,
+ * primary buttons, grid cells; blue-700 #0a4f8a), neutral = cool greys,
+ * green = right / acquired, amber = "not yet" / fragile (never red on student
+ * screens), red = teacher alerts only. wash = the few blocks that need a
+ * background (selected row, code box). Body text is >= 4.5:1 on white,
+ * neutral-500 included.
  */
 @theme {
-  --font-sans: "Lexend Variable", "Lexend", system-ui, sans-serif;
+  --font-sans: "Public Sans Variable", "Public Sans", system-ui, sans-serif;
 
-  --color-paper: #f2f4f1;
+  --color-paper: #ffffff;
   --color-surface: #ffffff;
-  --color-ink: #1d2b2e;
+  --color-ink: #0b1f2a;
+  --color-wash: #f3f5f6;
 
-  --color-neutral-50: #f6f7f5;
-  --color-neutral-100: #eef1ee;
-  --color-neutral-200: #dce2dd;
-  --color-neutral-300: #c3ccc6;
-  --color-neutral-400: #95a29c;
-  --color-neutral-500: #6c7b77;
-  --color-neutral-600: #5a6a6d;
-  --color-neutral-700: #3f5054;
-  --color-neutral-800: #2b3b3f;
-  --color-neutral-900: #1d2b2e;
-  --color-neutral-950: #121c1e;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 3px;
+  --radius-2xl: 4px;
 
-  --color-blue-50: #eef5f6;
-  --color-blue-100: #e2eef0;
-  --color-blue-200: #c4dde2;
-  --color-blue-300: #97c1ca;
-  --color-blue-400: #5f9aa8;
-  --color-blue-500: #3a7d8e;
-  --color-blue-600: #2a6a7c;
-  --color-blue-700: #1f5f73;
-  --color-blue-800: #1a4f60;
-  --color-blue-900: #163f4c;
-  --color-blue-950: #0e2a33;
+  --color-neutral-50: #f3f5f6;
+  --color-neutral-100: #eaedef;
+  --color-neutral-200: #dfe3e6;
+  --color-neutral-300: #c9d0d5;
+  --color-neutral-400: #8a959c;
+  --color-neutral-500: #5f6b73;
+  --color-neutral-600: #4b565d;
+  --color-neutral-700: #36424a;
+  --color-neutral-800: #222f37;
+  --color-neutral-900: #0b1f2a;
+  --color-neutral-950: #06131a;
 
-  --color-green-50: #eef7f2;
-  --color-green-100: #e4f2ea;
-  --color-green-200: #c6e3d2;
-  --color-green-300: #9ccbb0;
-  --color-green-400: #6aae88;
-  --color-green-500: #45926a;
-  --color-green-600: #36825e;
-  --color-green-700: #2f7a57;
-  --color-green-800: #276348;
-  --color-green-900: #20513c;
-  --color-green-950: #12301f;
+  --color-blue-50: #eef4fa;
+  --color-blue-100: #dce8f4;
+  --color-blue-200: #b9d1e8;
+  --color-blue-300: #8db4d8;
+  --color-blue-400: #5b92c3;
+  --color-blue-500: #2f72ab;
+  --color-blue-600: #1a5f9b;
+  --color-blue-700: #0a4f8a;
+  --color-blue-800: #083f6e;
+  --color-blue-900: #062f53;
+  --color-blue-950: #041f37;
 
-  --color-amber-50: #fbf5ea;
-  --color-amber-100: #f6ecd9;
-  --color-amber-200: #ecd6ac;
-  --color-amber-300: #dfba78;
-  --color-amber-400: #cf9b48;
-  --color-amber-500: #b8802b;
-  --color-amber-600: #a06c1b;
-  --color-amber-700: #8f5e12;
-  --color-amber-800: #744c10;
-  --color-amber-900: #5f3f10;
-  --color-amber-950: #3a2507;
+  --color-green-50: #eef7f1;
+  --color-green-100: #dcefe3;
+  --color-green-200: #b8dfc8;
+  --color-green-300: #86c6a2;
+  --color-green-400: #4fa678;
+  --color-green-500: #2e8d5d;
+  --color-green-600: #238354;
+  --color-green-700: #1d7a4c;
+  --color-green-800: #17613d;
+  --color-green-900: #124b30;
+  --color-green-950: #0a2c1c;
 
-  --color-red-50: #fbf1f0;
-  --color-red-100: #f7e4e2;
-  --color-red-200: #eec5c1;
-  --color-red-300: #e09c95;
-  --color-red-400: #cc6f66;
-  --color-red-500: #b9524a;
-  --color-red-600: #a83f3d;
-  --color-red-700: #a33b3b;
-  --color-red-800: #872f30;
-  --color-red-900: #6f2829;
-  --color-red-950: #3f1314;
+  --color-amber-50: #fbf3e2;
+  --color-amber-100: #f6e6c2;
+  --color-amber-200: #edd08e;
+  --color-amber-300: #e0b55a;
+  --color-amber-400: #cf9a30;
+  --color-amber-500: #bf8818;
+  --color-amber-600: #b07812;
+  --color-amber-700: #7a5209;
+  --color-amber-800: #634207;
+  --color-amber-900: #4d3305;
+  --color-amber-950: #2e1f03;
+
+  --color-red-50: #fcf1f0;
+  --color-red-100: #f8e1df;
+  --color-red-200: #f0c0bb;
+  --color-red-300: #e3928a;
+  --color-red-400: #d0645a;
+  --color-red-500: #bd4236;
+  --color-red-600: #ad3226;
+  --color-red-700: #a3261b;
+  --color-red-800: #861f16;
+  --color-red-900: #6b1912;
+  --color-red-950: #3d0e0a;
 }
 
 /* Light theme only for the beta: classroom Chromebooks, projected screens. */
@@ -88,10 +107,11 @@ body {
   background: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-blue-700);
+  outline: 3px solid var(--color-blue-700);
   outline-offset: 2px;
 }
 

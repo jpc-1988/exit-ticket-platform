@@ -35,7 +35,7 @@ export function OpeningSlides({
       for (const s of slides) {
         const slide = pptx.addSlide();
         slide.background = { color: "FFFFFF" };
-        const base = { fontFace: "Lexend", rtlMode: rtl, lang, align: rtl ? ("right" as const) : ("left" as const) };
+        const base = { fontFace: "Public Sans", rtlMode: rtl, lang, align: rtl ? ("right" as const) : ("left" as const) };
         slide.addText(s.point, { ...base, x: 0.8, y: 0.5, w: 11.7, h: 0.8, fontSize: 20, bold: true, color: "1A4F60" });
         slide.addText(s.prompt, { ...base, x: 0.8, y: 1.6, w: 11.7, h: 4.6, fontSize: 36, bold: true, color: "1D2B2E", valign: "middle", fit: "shrink" });
         if (s.ref) slide.addText(s.ref, { ...base, x: 0.8, y: 6.5, w: 11.7, h: 0.5, fontSize: 14, color: "6C7B77" });
