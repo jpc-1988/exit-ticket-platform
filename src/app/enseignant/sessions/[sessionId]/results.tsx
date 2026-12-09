@@ -1,8 +1,10 @@
-import { Card } from "@/components/ui";
+import { Card, Section } from "@/components/ui";
+import { ErrorGrid } from "@/components/error-grid";
+import { buildErrorGrid } from "@/lib/error-grid";
 import { errorIndex } from "@/lib/errors";
 import type { PracticeStatus } from "@/lib/exercises/status";
 import type { Enums, Json, Tables } from "@/lib/supabase/database.types";
-import { teacherDict, type TeacherDict } from "@/lib/i18n/teacher";
+import { localeOf, teacherDict, type TeacherDict } from "@/lib/i18n/teacher";
 import { FeedbackControl } from "@/components/feedback-control";
 import { feedbackKey, type CurrentFeedback } from "@/lib/feedback";
 import { RemoveFromScore } from "./remove-from-score";
@@ -103,6 +105,14 @@ export function Results({
     practice: practice[r.student_id] ?? null,
   }));
 
+  const grid = buildErrorGrid({
+    students: students.map((s) => ({ id: s.id, name: name(s.id) })),
+    results: results.map((r) => ({ ...r, score_pct: Number(r.score_pct) })),
+    short: idx.short,
+    label: idx.label,
+    locale: localeOf(lang),
+  });
+
   // Grades the teacher checked after levels were computed: levels are stale until « Recalculer ».
   const regraded = scoredAt ? responses.filter((r) => r.graded_by === "teacher" && r.updated_at > scoredAt).length : 0;
 
@@ -114,6 +124,9 @@ export function Results({
           <RerunScoringButton sessionId={sessionId} label={t.recompute} lang={lang} />
         </Card>
       )}
+      <Section title={all.grid.title} aside={<span className="font-bold text-ink">{all.grid.present(grid.present, grid.enrolled)}</span>}>
+        <ErrorGrid grid={grid} sessionId={sessionId} caption={all.grid.title} t={all} />
+      </Section>
       <Card title={t.classResults}>
         <p className="text-sm text-neutral-600">
           {t.classLine(participantIds.length, absentIds.length, notJoined.map((s) => s.first_name), results.length ? Math.round(avg) : null)}

@@ -356,6 +356,17 @@ export const es: TeacherDict = {
     fragile: "Frágil",
     not_understood: "No adquirido",
   },
+  grid: {
+    title: "Errores por alumno",
+    caption: (date: string) => `Errores por alumno, quiz del ${date}`,
+    absent: "Ausente",
+    others: "Otros",
+    made: "error cometido",
+    notMade: "no cometido",
+    present: (p: number, n: number) => `${p}/${n} presentes`,
+    footnote: "Calculado por el código a partir de las respuestas. Ausente = no contado.",
+    noErrors: "Ningún error registrado en este quiz.",
+  },
   settings: {
     studentLanguage: "Idioma de trabajo de los alumnos",
     englishInterface: " (interfaz en inglés)",
