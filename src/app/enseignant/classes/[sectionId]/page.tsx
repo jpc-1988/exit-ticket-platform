@@ -305,7 +305,7 @@ export default async function SectionPage({
         </Section>
       )}
 
-      <div className="grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex min-w-0 flex-col gap-12">
           {hasFollowUp && (
             <Section
@@ -567,8 +567,8 @@ export default async function SectionPage({
 
 function FollowTable({ t, head = true, children }: { t: TeacherDict; head?: boolean; children: React.ReactNode }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[560px] table-fixed text-[15px]">
+    <div className="relative overflow-x-auto">
+      <table className="w-full min-w-[640px] table-fixed text-[15px]">
         <colgroup>
           <col className="w-32" />
           <col className="w-48" />

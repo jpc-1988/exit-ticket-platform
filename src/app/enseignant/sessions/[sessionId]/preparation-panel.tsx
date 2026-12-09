@@ -91,11 +91,11 @@ export function PreparationPanel({ sessionId, initial, lang }: { sessionId: stri
             ) : s.state === "active" ? (
               <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-700" aria-hidden="true" />
             ) : (
-              <span className="inline-block w-4 text-center text-neutral-400" aria-hidden="true">
+              <span className="inline-block w-4 text-center text-neutral-500" aria-hidden="true">
                 ·
               </span>
             )}
-            <span className={s.state === "todo" ? "text-neutral-400" : s.state === "active" ? "font-medium" : "text-neutral-700"}>{s.label}</span>
+            <span className={s.state === "todo" ? "text-neutral-500" : s.state === "active" ? "font-medium" : "text-neutral-700"}>{s.label}</span>
           </li>
         ))}
       </ol>

@@ -160,7 +160,7 @@ export function Results({
                         <span className="font-medium">{all.common.students(n)}</span>{" "}
                         : {idx.label(k)}
                         {obj && (
-                          <span className="ml-2 tabular-nums tracking-wide text-xs text-neutral-400" title={objectiveLabel(obj)}>
+                          <span className="ml-2 tabular-nums tracking-wide text-xs text-neutral-500" title={objectiveLabel(obj)}>
                             {obj}
                           </span>
                         )}
@@ -190,7 +190,7 @@ export function Results({
               return (
                 <div key={o.key}>
                   <p className="text-sm">
-                    <span className="mr-2 tabular-nums tracking-wide text-xs text-neutral-400">{o.key}</span>
+                    <span className="mr-2 tabular-nums tracking-wide text-xs text-neutral-500">{o.key}</span>
                     {o.label}
                   </p>
                   <div className="mt-1.5 flex items-center gap-3">
@@ -243,7 +243,7 @@ export function Results({
                 <div className="flex items-start justify-between gap-4">
                   <p className={it.excluded ? "text-neutral-500" : ""}>
                     <span className="font-medium">Q{it.position}.</span> {it.prompt}
-                    <span className="ml-2 tabular-nums tracking-wide text-xs text-neutral-400">{it.objective_key}</span>
+                    <span className="ml-2 tabular-nums tracking-wide text-xs text-neutral-500">{it.objective_key}</span>
                     {it.is_spaced_review && <span className="ml-2 bg-blue-50 px-1.5 py-0.5 text-xs text-blue-800">{all.editor.reviewBadge}</span>}
                   </p>
                   <span className={`shrink-0 font-medium ${rate >= 0.8 ? "text-green-700" : rate >= 0.5 ? "text-amber-700" : "text-red-700"}`}>

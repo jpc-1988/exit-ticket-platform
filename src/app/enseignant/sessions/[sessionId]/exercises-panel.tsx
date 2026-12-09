@@ -156,7 +156,7 @@ export function ExercisesPanel({
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="font-medium">
                 {s.objective_label && (
-                  <span className="mr-2 tabular-nums tracking-wide text-xs text-neutral-400" title={s.objective_label}>
+                  <span className="mr-2 tabular-nums tracking-wide text-xs text-neutral-500" title={s.objective_label}>
                     {s.objective_key}
                   </span>
                 )}

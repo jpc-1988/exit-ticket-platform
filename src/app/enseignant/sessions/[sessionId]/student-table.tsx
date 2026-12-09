@@ -74,7 +74,7 @@ export function StudentTable({ sessionId, rows, lang }: { sessionId: string; row
                   </Link>
                 </td>
                 <td className="py-2 pr-4 whitespace-nowrap text-neutral-700">
-                  {fmt(r.correct, lang)}/{r.total} <span className="text-neutral-400">({Math.round(r.pct)} %)</span>
+                  {fmt(r.correct, lang)}/{r.total} <span className="text-neutral-500">({Math.round(r.pct)} %)</span>
                 </td>
                 <td className="py-2 pr-4 whitespace-nowrap">
                   <TierPill sessionId={sessionId} studentId={r.id} value={r.tier} computed={r.computed} t={all} />
@@ -83,13 +83,13 @@ export function StudentTable({ sessionId, rows, lang }: { sessionId: string; row
                   {r.practice ? (
                     <span className={`${TAG_CLASS} ${TONE_CLASS[r.practice.tone]}`}>{r.practice.label}</span>
                   ) : (
-                    <span className="text-neutral-400">—</span>
+                    <span className="text-neutral-500">—</span>
                   )}
                 </td>
                 <td className="py-2 text-neutral-700" title={r.errors.map((e) => `• ${e.label}`).join("\n")}>
-                  {r.errors[0]?.short ?? <span className="text-neutral-400">—</span>}
+                  {r.errors[0]?.short ?? <span className="text-neutral-500">—</span>}
                   {r.errors.length > 1 && (
-                    <span className="ml-1 text-xs text-neutral-400">
+                    <span className="ml-1 text-xs text-neutral-500">
                       + {r.errors.slice(1).map((e) => e.short).join(", ")}
                     </span>
                   )}

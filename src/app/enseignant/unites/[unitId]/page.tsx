@@ -133,10 +133,10 @@ export default async function UnitPage({ params }: { params: Promise<{ unitId: s
             {slides.map((s) => (
               <li key={s.id} className="py-3">
                 <div className="flex gap-3">
-                  <span className="w-8 shrink-0 text-right tabular-nums tracking-wide text-sm text-neutral-400">{s.number}</span>
+                  <span className="w-8 shrink-0 text-right tabular-nums tracking-wide text-sm text-neutral-500">{s.number}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">
-                      {previewLine(s.text) || <em className="font-normal text-neutral-400">{t.noText}</em>}
+                      {previewLine(s.text) || <em className="font-normal text-neutral-500">{t.noText}</em>}
                     </p>
                     {s.notes && <p className="mt-0.5 truncate text-[13px] text-neutral-500">{t.notes} {s.notes}</p>}
                     {(meaningfulText(s.text) || s.notes) && (

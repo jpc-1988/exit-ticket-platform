@@ -46,7 +46,7 @@ export default async function ClassRosterPage({ params }: { params: Promise<{ se
         {students.length === 0 ? (
           <p className="text-neutral-600">{t.klass.noStudents}</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[520px] text-[15px]">
               <caption className="sr-only">{t.klass.allStudents}</caption>
               <thead>
