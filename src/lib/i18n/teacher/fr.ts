@@ -949,7 +949,7 @@ export const fr = {
     open: "Ouvrir la banque de l'unité",
     title: (unit: string) => `Banque de questions : ${unit}`,
     intro:
-      "Les questions de tous les quiz de cette unité, toutes classes et toutes années. À la préparation d'un quiz sur les mêmes diapositives, une question peut être reprise si elle a au moins 8 réponses, une bonne réponse non douteuse, n'est ni trop facile (95 % ou plus) ni trop difficile (20 % ou moins), n'a pas été retirée du score, a été validée par le vérificateur et n'a pas été signalée « Problème ». Rien à relire : masquez seulement ce que vous ne voulez plus revoir. Une question n'est reprise que dans un quiz de la même langue.",
+      "Les questions de tous les quiz de cette unité, toutes classes et toutes années. À la préparation d'un quiz sur les mêmes diapositives, une question peut être reprise si elle a au moins 8 réponses, une bonne réponse non douteuse (ou vérifiée par vous : « Traité » dans « À suivre »), n'est ni trop facile (95 % ou plus) ni trop difficile (20 % ou moins), n'a pas été retirée du score, a été validée par le vérificateur et n'a pas été signalée « Problème ». Rien à relire : masquez seulement ce que vous ne voulez plus revoir. Une question n'est reprise que dans un quiz de la même langue.",
     counts: (total: number, reusable: number, hidden: number) =>
       `${plural(total, "question", "questions")}, ${reusable} réutilisable${reusable > 1 ? "s" : ""}${hidden ? `, ${hidden} masquée${hidden > 1 ? "s" : ""}` : ""}`,
     empty: "Aucune question pour l'instant : la banque se remplit avec les quiz de cette unité.",
@@ -967,7 +967,7 @@ export const fr = {
       teacher_problem: "Signalée « Problème »",
       spaced_review: "Révision ciblée",
     },
-    success: (pct: number, n: number) => `${pct} % de réussite sur ${n} réponses`,
+    success: (pct: number, n: number) => `${pct} % de réussite sur ${plural(n, "réponse", "réponses")}`,
     uses: (n: number) => plural(n, "quiz", "quiz"),
     short: "Réponse courte",
     expected: "Attendu :",

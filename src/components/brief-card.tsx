@@ -72,7 +72,8 @@ export function BriefCard({
           )}
           <div>
             <p>
-              <span className="font-bold">{t.acquired}</span>
+              {/* The label promises something to skip: not shown when the sentence says nothing is solid yet. */}
+              {!brief.nothing_acquired && <span className="font-bold">{t.acquired}</span>}
               {brief.acquis}
             </p>
             {feedback && (

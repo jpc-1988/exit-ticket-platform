@@ -947,7 +947,7 @@ export const es: TeacherDict = {
     open: "Abrir el banco de la unidad",
     title: (unit: string) => `Banco de preguntas: ${unit}`,
     intro:
-      "Las preguntas de todos los cuestionarios de esta unidad, todas las clases y todos los años. Al preparar un cuestionario sobre las mismas diapositivas, una pregunta se puede reutilizar si tiene al menos 8 respuestas, una respuesta correcta no dudosa, no es ni demasiado fácil (95 % o más) ni demasiado difícil (20 % o menos), no se retiró de la puntuación, la aprobó el verificador y no se marcó « Problema ». Nada que revisar: solo oculte lo que no quiera volver a ver. Una pregunta solo se reutiliza en un cuestionario del mismo idioma.",
+      "Las preguntas de todos los cuestionarios de esta unidad, todas las clases y todos los años. Al preparar un cuestionario sobre las mismas diapositivas, una pregunta se puede reutilizar si tiene al menos 8 respuestas, una respuesta correcta no dudosa (o revisada por usted: «Resuelto» en «Seguimiento»), no es ni demasiado fácil (95 % o más) ni demasiado difícil (20 % o menos), no se retiró de la puntuación, la aprobó el verificador y no se marcó « Problema ». Nada que revisar: solo oculte lo que no quiera volver a ver. Una pregunta solo se reutiliza en un cuestionario del mismo idioma.",
     counts: (total: number, reusable: number, hidden: number) =>
       `${plural(total, "pregunta", "preguntas")}, ${reusable} reutilizable${reusable === 1 ? "" : "s"}${hidden ? `, ${hidden} oculta${hidden === 1 ? "" : "s"}` : ""}`,
     empty: "Todavía no hay preguntas: el banco se llena con los cuestionarios de esta unidad.",
@@ -965,7 +965,7 @@ export const es: TeacherDict = {
       teacher_problem: "Marcada « Problema »",
       spaced_review: "Repaso dirigido",
     },
-    success: (pct: number, n: number) => `${pct} % de aciertos en ${n} respuestas`,
+    success: (pct: number, n: number) => `${pct} % de aciertos en ${plural(n, "respuesta", "respuestas")}`,
     uses: (n: number) => plural(n, "cuestionario", "cuestionarios"),
     short: "Respuesta corta",
     expected: "Esperado:",

@@ -60,6 +60,8 @@ export async function loadBank(db: Client, unitId: string, teacherId?: string): 
   const items: BankItem[] = [];
   const stats = new Map<string, AnswerStats>();
   const badItems = new Set<string>();
+  const resolved = new Set<string>();
+  const keyChecked = new Set<string>();
   const wrongFeedback = new Set<string>();
   const closed = sessions.filter((s) => s.status === "closed" && !s.archived).map((s) => s.id);
 
@@ -79,8 +81,12 @@ export async function loadBank(db: Client, unitId: string, teacherId?: string): 
         misconceptions: normalizeMisconceptions(r.misconceptions),
       });
     }
-    const flags = await all((a, b) => db.from("flags").select("item_id").eq("kind", "bad_item").in("session_id", ids).order("id").range(a, b));
-    for (const f of flags) if (f.item_id) badItems.add(f.item_id);
+    const flags = await all((a, b) => db.from("flags").select("item_id, resolved_at").eq("kind", "bad_item").in("session_id", ids).order("id").range(a, b));
+    for (const f of flags) {
+      if (!f.item_id) continue;
+      if (f.resolved_at) resolved.add(f.item_id);
+      else badItems.add(f.item_id);
+    }
     const verdicts = await all((a, b) => {
       const q = db.from("ai_feedback").select("target_id").eq("target_kind", "item").eq("verdict", "wrong").in("session_id", ids);
       return (teacherId ? q.eq("teacher_id", teacherId) : q).order("id").range(a, b);
@@ -94,5 +100,7 @@ export async function loadBank(db: Client, unitId: string, teacherId?: string): 
     }
   }
 
-  return buildBank({ sessions, items, stats, badItems, wrongFeedback });
+  // « Traité » on every doubtful-key flag of a question: its key was checked by the teacher.
+  for (const id of resolved) if (!badItems.has(id)) keyChecked.add(id);
+  return buildBank({ sessions, items, stats, badItems, wrongFeedback, keyChecked });
 }
