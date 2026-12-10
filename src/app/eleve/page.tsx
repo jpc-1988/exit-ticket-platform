@@ -3,6 +3,7 @@ import Link from "next/link";
 import { SignOutButton } from "@/components/sign-out-button";
 import { isRtl } from "@/lib/i18n/languages";
 import { requireStudent } from "@/lib/student";
+import { practiceWait, WAIT_WINDOW_DAYS } from "@/lib/practice-wait";
 import { JoinForm } from "./join-form";
 import { StudentFrame } from "@/components/student-ui";
 
@@ -42,6 +43,26 @@ export default async function StudentHome() {
     .map((a) => ({ ...a, set: a.set ? { ...a.set, mandatory: a.set.mandatory && !a.optional, minutes: a.optional ? 8 : a.set.minutes } : null }))
     .filter((a) => a.set && (a.status !== "completed" || (a.completed_at && Date.parse(a.completed_at) > dayAgo)))
     .sort((a, b) => Number(a.status === "completed") - Number(b.status === "completed") || Number(b.set!.mandatory) - Number(a.set!.mandatory));
+  // Nothing to show: say whether something may still come (quiz not closed, practice being
+  // written or held for review) or not, so a student who checks and finds nothing keeps checking.
+  let wait: ReturnType<typeof practiceWait> | null = null;
+  if (practice.length === 0) {
+    const since = new Date(hoursAgo(WAIT_WINDOW_DAYS * 24)).toISOString();
+    const [{ data: handedIn }, { count: held }] = await Promise.all([
+      admin
+        .from("submissions")
+        .select("submitted_at, session:sessions(status, exercises_status, archive_stats)")
+        .eq("student_id", student.id)
+        .gt("submitted_at", since),
+      admin
+        .from("assignments")
+        .select("id", { count: "exact", head: true })
+        .eq("student_id", student.id)
+        .gt("release_at", new Date().toISOString())
+        .gt("created_at", since),
+    ]);
+    wait = practiceWait(handedIn ?? [], held ?? 0, hoursAgo(0));
+  }
   const fmt = new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" });
 
   return (
@@ -60,7 +81,14 @@ export default async function StudentHome() {
       <section className="mt-10 border-t-[3px] border-ink pt-3">
         <h2 className="text-xl font-bold">{t.myPractice}</h2>
         {practice.length === 0 ? (
-          <p className="mt-1 text-neutral-600">{t.nothingToDo}</p>
+          wait === "nothing" ? (
+            <div className="mt-3 bg-wash px-4 py-4">
+              <p className="font-bold">{t.nothingForYou}</p>
+              <p className="mt-1 text-neutral-600">{t.allCaughtUp}</p>
+            </div>
+          ) : (
+            <p className="mt-1 text-neutral-600">{wait === "quiz_open" ? t.waitQuizOpen : t.waitPreparing}</p>
+          )
         ) : (
           <ul className="mt-2 border-b border-neutral-200">
             {practice.map((a) => {
