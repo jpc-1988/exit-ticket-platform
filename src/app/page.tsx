@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/wordmark";
-import { HOME, homeHref } from "@/lib/i18n/home";
+import { cookies } from "next/headers";
+import { HOME, LANG_COOKIE, homeHref } from "@/lib/i18n/home";
 import { TEACHER_LANGUAGE_NAMES, TEACHER_LANGUAGES, type TeacherLang } from "@/lib/i18n/teacher";
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
   const { lang: asked } = await searchParams;
-  // English by default; the choice is passed on to the sign-in and transparency pages.
-  const lang: TeacherLang = (TEACHER_LANGUAGES as readonly string[]).includes(asked ?? "") ? (asked as TeacherLang) : "en";
+  // ?lang=, else the language last picked on this device, else English. Passed on to the sign-in and transparency pages.
+  const picked = asked ?? (await cookies()).get(LANG_COOKIE)?.value ?? "";
+  const lang: TeacherLang = (TEACHER_LANGUAGES as readonly string[]).includes(picked) ? (picked as TeacherLang) : "en";
   const t = HOME[lang];
 
   return (

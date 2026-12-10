@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Wordmark } from "@/components/wordmark";
 import Link from "next/link";
-import { homeHref } from "@/lib/i18n/home";
-import { headers } from "next/headers";
+import { LANG_COOKIE, homeHref } from "@/lib/i18n/home";
+import { cookies, headers } from "next/headers";
 import { ANTHROPIC_SOURCES, REPO_URL, TRANSPARENCY } from "@/lib/i18n/transparency";
 import { TEACHER_LANGUAGE_NAMES, TEACHER_LANGUAGES, type TeacherLang } from "@/lib/i18n/teacher";
 
@@ -10,7 +10,8 @@ export const metadata: Metadata = { title: "Transparence · Exit Ticket" };
 
 /** Public page for parents, colleagues and students: what the AI does and what happens to the data. */
 export default async function TransparencyPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
-  const { lang: asked } = await searchParams;
+  const { lang: fromUrl } = await searchParams;
+  const asked = fromUrl ?? (await cookies()).get(LANG_COOKIE)?.value;
   const accept = (await headers()).get("accept-language") ?? "";
   const lang: TeacherLang = (TEACHER_LANGUAGES as readonly string[]).includes(asked ?? "")
     ? (asked as TeacherLang)

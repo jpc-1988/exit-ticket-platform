@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
 import { Wordmark } from "@/components/wordmark";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
-import { homeHref } from "@/lib/i18n/home";
+import { LANG_COOKIE, homeHref } from "@/lib/i18n/home";
 import { TEACHER_LANGUAGE_NAMES, TEACHER_LANGUAGES, teacherDict, teacherLang } from "@/lib/i18n/teacher";
 import { TeacherAuthForm } from "./teacher-auth-form";
 
-/** Before sign-in: ?lang=, else the browser language. */
+/** Before sign-in: ?lang=, else the language picked earlier on this device, else the browser language. */
 async function pickLanguage(searchParams: Promise<{ lang?: string; invite?: string }>) {
   const { lang } = await searchParams;
   if (lang) return teacherLang(lang);
+  const remembered = (await cookies()).get(LANG_COOKIE)?.value;
+  if (remembered) return teacherLang(remembered);
   const accept = (await headers()).get("accept-language") ?? "";
   return teacherLang(accept.split(",")[0]);
 }

@@ -1,18 +1,20 @@
 import type { Metadata } from "next";
 import { Wordmark } from "@/components/wordmark";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
-import { homeHref } from "@/lib/i18n/home";
+import { LANG_COOKIE, homeHref } from "@/lib/i18n/home";
 import { UI_LANGUAGES, uiLanguage } from "@/lib/i18n/languages";
 import { studentDict } from "@/lib/i18n/student";
 import { StudentLoginForm } from "./student-login-form";
 
 const LABELS = { fr: "Français", en: "English", es: "Español" } as const;
 
-/** Before sign-in the class is unknown: use ?lang=, else the browser language. */
+/** Before sign-in the class is unknown: use ?lang=, else the language picked earlier on this device, else the browser language. */
 async function pickLanguage(searchParams: Promise<{ lang?: string }>) {
   const { lang } = await searchParams;
   if (lang) return uiLanguage(lang);
+  const remembered = (await cookies()).get(LANG_COOKIE)?.value;
+  if (remembered) return uiLanguage(remembered);
   const accept = (await headers()).get("accept-language") ?? "";
   return uiLanguage(accept.split(",")[0]);
 }

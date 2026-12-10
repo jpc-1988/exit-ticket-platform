@@ -24,5 +24,9 @@ export const HOME: Record<TeacherLang, { tagline: string; student: string; teach
 
 /** Link back to the home page in the same language. */
 export function homeHref(lang: string) {
-  return lang === "fr" || lang === "es" ? `/?lang=${lang}` : "/";
+  return `/?lang=${lang === "fr" || lang === "es" ? lang : "en"}`;
 }
+
+/** Cookie that remembers the language picked on the public pages (no personal data). */
+export const LANG_COOKIE = "et_lang";
+export const PUBLIC_LANG_PAGES = ["/", "/connexion", "/eleve/connexion", "/transparence"];
