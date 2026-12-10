@@ -72,6 +72,8 @@ export async function buildLessonContext(
     (c) => c.to >= from && c.from <= to,
   );
   const blocks: Anthropic.Messages.ContentBlockParam[] = [];
+  /** Slide number → page of the PDF sent, so the model cites the right slide for an image-only page. */
+  const pageOf = new Map<number, number>();
   if (chunks.length) {
     const out = await PDFDocument.create();
     for (const chunk of chunks.sort((a, b) => a.from - b.from)) {
@@ -79,7 +81,10 @@ export async function buildLessonContext(
       if (dlError || !blob) throw new Error("Impossible de lire le PDF du diaporama.");
       const doc = await PDFDocument.load(await blob.arrayBuffer(), { ignoreEncryption: true });
       const indexes: number[] = [];
-      for (let n = Math.max(from, chunk.from); n <= Math.min(to, chunk.to); n++) indexes.push(n - chunk.from);
+      for (let n = Math.max(from, chunk.from); n <= Math.min(to, chunk.to); n++) {
+        indexes.push(n - chunk.from);
+        pageOf.set(n, out.getPageCount() + indexes.length);
+      }
       (await out.copyPages(doc, indexes)).forEach((p) => out.addPage(p));
     }
     const bytes = await out.save({ useObjectStreams: true });
@@ -87,7 +92,7 @@ export async function buildLessonContext(
       type: "document",
       source: { type: "base64", media_type: "application/pdf", data: Buffer.from(bytes).toString("base64") },
       title: `Diapositives ${from} à ${to}`,
-      context: `Page 1 de ce PDF = diapositive ${from} du diaporama de l'unité.`,
+      context: `Page 1 de ce PDF = diapositive ${Math.min(...pageOf.keys())} du diaporama de l'unité ; le texte des diapositives indique la page de chacune.`,
     });
   }
 
@@ -109,7 +114,8 @@ export async function buildLessonContext(
 
   lines.push(`\n## Contenu des diapositives couvertes`);
   for (const s of covered) {
-    lines.push(`\n### Diapositive ${s.number}`);
+    const page = pageOf.get(s.number);
+    lines.push(`\n### Diapositive ${s.number}${page ? ` (page ${page} du PDF)` : ""}`);
     const text = meaningfulText(s.text);
     if (text) lines.push(text);
     else if (chunks.length) lines.push("(pas de texte : voir l'image)");

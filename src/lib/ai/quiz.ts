@@ -2,6 +2,7 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { languageForPrompt } from "@/lib/i18n/languages";
+import { citedSlides, slideRefExample, slidesOutOfRange } from "@/lib/slide-refs";
 import { generateObject, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
@@ -121,6 +122,8 @@ Multiple choice rules:
 - each item stands alone: its wording gives no fact another item asks about (e.g. one prompt saying there was no market when another asks what replaced the market);
 - in a scenario, say « un élève », « une élève », « un camarade »: never a first name (it may be a classmate's).
 
+Slide references: when an item refers to a particular document of the lesson (a map, chart, table, picture, photo, video, text extract, timeline), name its slide in the student-facing text (prompt, and explanation if it mentions the document), so students can find it again: ${slideRefExample(opts.language)}. Use the slide numbers of the lesson material, and only a slide that shows that document. Keep it short: the document's name plus the number, once per item. An item about an idea not tied to one document needs no slide number.
+
 Short-answer rules: the rubric says what full credit and half credit look like, so another grader would agree.
 
 Options of a multiple-choice question are similar in length and detail: the right answer must never be the longest or the most precise one (wrong options are just as specific).
@@ -137,7 +140,7 @@ function checkerSystem(language: string, teacherLanguage = "fr") {
   return `You are a strict reviewer of exit-ticket items for middle-school Humanities. Student-facing text must be in ${lang}.
 You receive the lesson material (slides as PDF pages and text) and a numbered list of items with their answer keys.
 For EACH item decide ok = true only if ALL of these hold:
-1. Grounded: answerable from the provided material (no outside knowledge required beyond common sense).
+1. Grounded: answerable from the provided material (no outside knowledge required beyond common sense). A slide number the item cites shows the document it describes (the lesson material says which PDF page is which slide).
 2. MCQ: exactly one defensible correct answer; the keyed answer is that one; every wrong option is clearly wrong given the material (not arguable).
 3. Short answer: the rubric makes grading unambiguous.
 4. Clear, correct, age-appropriate ${lang}; no trick wording; no negative question.
@@ -219,6 +222,16 @@ export async function check(
       problem: "Not reviewed.",
       missing: true,
     };
+    // Spaced review may point to earlier slides of the unit; today's items only to today's.
+    const wrongSlides = slidesOutOfRange(citedSlides(it.prompt, it.explanation, ...(it.options ?? [])), it.is_spaced_review ? 1 : ctx.from, ctx.to);
+    if (wrongSlides.length && v.ok) {
+      return {
+        index: i,
+        ok: false,
+        problem: `The item cites slide ${wrongSlides.join(", ")}, which is not in the lesson material (slides ${it.is_spaced_review ? 1 : ctx.from}–${ctx.to}). Cite the slide that shows the document, or none.`,
+        rule: 1,
+      };
+    }
     const cue = lengthCue(it.options ?? [], it.correct_option ?? null);
     return cue && v.ok ? { index: i, ok: false, problem: cue, rule: 7 } : v;
   });

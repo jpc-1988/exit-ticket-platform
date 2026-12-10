@@ -9,6 +9,7 @@ import { cacheable, generateObject, TruncatedError, type Usage } from "./client"
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
 import { flagsTeacher, withCopies, type Verdict } from "@/lib/exercises/verdict";
+import { citedSlides, slideRefExample, slidesOutOfRange } from "@/lib/slide-refs";
 
 // ---------------------------------------------------------------- content schema
 
@@ -54,7 +55,14 @@ const LENGTH_NOTE =
 
 // ---------------------------------------------------------------- prompt
 
-export type MissedItem = { prompt: string; correct: string; explanation: string; frequentWrong?: string };
+export type MissedItem = {
+  prompt: string;
+  correct: string;
+  explanation: string;
+  frequentWrong?: string;
+  /** Slides the quiz question was grounded in (unit deck numbers). */
+  slides?: number[];
+};
 
 function system(gradeLevel: number | null, language: string) {
   const grade = gradeLevel ? `grade ${gradeLevel} (age ${gradeLevel + 5}–${gradeLevel + 6})` : "middle school";
@@ -68,6 +76,7 @@ Pedagogical brief — every exercise must:
 4. Fit the time budget.
 5. End with something checkable.
 6. Include all feedback now: per-option feedback for every multiple-choice step, a model answer for every short answer.
+7. Send the student back to the slides that matter. Students may have the lesson's slides open beside the practice. Whenever a step, a re-check question or a feedback refers to a document of the lesson (a map, chart, table, picture, photo, video, text extract, timeline), name its slide: ${slideRefExample(language)}. When the questions the group missed rest on a document, round 1 says early (in the intro or the first step) which slide to reopen and what to look at there. Use the slide numbers of the lesson material, and only a slide that shows that document.
 
 Step types: "explain" (a short text to read: worked example or key idea), "mcq" (4 options, one correct, per-option feedback), "short" (1–2 sentence answer, compared with a model answer), "order" (put 3–6 events or steps in order; give them in the correct order). Start with the intro, then 3–6 steps that go from guided to independent.
 
@@ -101,7 +110,7 @@ Group: ${entry.studentIds.length} student(s), level ${mandatory ? "NOT UNDERSTOO
 ${who}
 
 Quiz questions this group got wrong (what was asked, the right answer, the group's most common wrong answer):
-${missed.length ? missed.map((m, i) => `${i + 1}. ${m.prompt}\n   Right answer: ${m.correct}${m.frequentWrong ? `\n   Most common wrong answer: ${m.frequentWrong}` : ""}`).join("\n") : "(none specific)"}
+${missed.length ? missed.map((m, i) => `${i + 1}. ${m.prompt}${m.slides?.length ? `\n   Slides: ${m.slides.join(", ")}` : ""}\n   Right answer: ${m.correct}${m.frequentWrong ? `\n   Most common wrong answer: ${m.frequentWrong}` : ""}`).join("\n") : "(none specific)"}
 ${mandatory && quizPrompts.length ? `\n${quizList(quizPrompts)}\n` : ""}
 Write ${
     mandatory
@@ -252,7 +261,7 @@ export async function generateExerciseSet(
     reviews: [],
     corrections: [],
   };
-  let verdict = await review(blocks, content, quiz, opts.language, usage, tl);
+  let verdict = await review(blocks, content, quiz, ctx, opts.language, usage, tl);
   log.reviews.push(verdict);
   // Targeted correction: the model returns only the passages to replace
   // (a few hundred tokens), instead of rewriting the whole set.
@@ -295,7 +304,7 @@ Fix ONLY these problems, staying faithful to the lesson material. Return the min
       break; // a correction that breaks the structure is discarded
     }
     content = patched;
-    verdict = await review(blocks, content, quiz, opts.language, usage, tl);
+    verdict = await review(blocks, content, quiz, ctx, opts.language, usage, tl);
     log.reviews.push(verdict);
   }
   return {
@@ -337,6 +346,16 @@ function applyPatches(content: ExerciseContent, patches: Patch[]): ExerciseConte
   return next;
 }
 
+/** Every student-facing text of a set, for the slide-number check. */
+function setTexts(content: ExerciseContent): string[] {
+  return content.rounds.flatMap((r) => [
+    r.title,
+    r.intro,
+    ...r.steps.flatMap((st) => [st.prompt, st.explanation, st.model_answer ?? "", ...(st.options ?? []), ...(st.option_feedback ?? []), ...(st.items ?? [])]),
+    ...(r.recheck ?? []).flatMap((q) => [q.prompt, q.explanation, ...q.options]),
+  ]);
+}
+
 /** What the reviewer compares the re-check with: every quiz question, those the group missed, and what the set targets. */
 type QuizForReview = { prompts: string[]; missed: MissedItem[]; targets: string[]; shared: boolean };
 
@@ -360,6 +379,7 @@ async function review(
   blocks: ReturnType<typeof cacheable>,
   content: ExerciseContent,
   quiz: QuizForReview,
+  range: { from: number; to: number },
   language: string,
   usage: Usage[],
   teacherLanguage = "fr",
@@ -367,7 +387,12 @@ async function review(
   const model = await reviewByModel(blocks, content, quiz, language, usage, teacherLanguage);
   const copies = recheckCopies(content.rounds, quiz.prompts);
   const t = teacherDict(teacherLanguage).ai;
-  return withCopies(model, copies.map((c) => t.recheckCopy(c.round, c.question, c.quizIndex + 1)));
+  const wrongSlides = slidesOutOfRange(citedSlides(...setTexts(content)), range.from, range.to);
+  return withCopies(
+    model,
+    copies.map((c) => t.recheckCopy(c.round, c.question, c.quizIndex + 1)),
+    wrongSlides.length ? [t.slideOutOfRange(wrongSlides, range.from, range.to)] : [],
+  );
 }
 
 
@@ -381,7 +406,7 @@ async function reviewByModel(
 ) {
   const ask = (maxTokens: number) => generateObject({
     model: MODELS.fast,
-    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; no right answer stands out by being longer or more detailed than the wrong ones; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate; each re-check question is on the idea(s) this practice targets (listed with the exercises) or on the lesson's core idea, is a new question (not one of the quiz questions reworded) and is not harder than the quiz questions the group missed (no extra reasoning step, no rarer vocabulary, no detail the lesson did not stress). The practice targets one error on purpose: a re-check that leaves out other quiz questions the group missed is NOT a problem, and never ask for a re-check question on each missed quiz question. Be strict on answer keys and facts. Write each problem in ${languageForPrompt(teacherLanguage)}, for the teacher, in one or two sentences: where (round number and step number, counted from 1; never the JSON field or step type names), what is wrong, what would be right. Judge the exercises only: the course or level name in the material is not part of them. At most 6 problems, the most serious first. Always set serious: true only if a problem could teach something wrong (key, fact, feedback, order); false otherwise, and false when ok.`,
+    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; no right answer stands out by being longer or more detailed than the wrong ones; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate; a slide number cited shows the document the text describes (the lesson material says which PDF page is which slide); each re-check question is on the idea(s) this practice targets (listed with the exercises) or on the lesson's core idea, is a new question (not one of the quiz questions reworded) and is not harder than the quiz questions the group missed (no extra reasoning step, no rarer vocabulary, no detail the lesson did not stress). The practice targets one error on purpose: a re-check that leaves out other quiz questions the group missed is NOT a problem, and never ask for a re-check question on each missed quiz question. Be strict on answer keys and facts. Write each problem in ${languageForPrompt(teacherLanguage)}, for the teacher, in one or two sentences: where (round number and step number, counted from 1; never the JSON field or step type names), what is wrong, what would be right. Judge the exercises only: the course or level name in the material is not part of them. At most 6 problems, the most serious first. Always set serious: true only if a problem could teach something wrong (key, fact, feedback, order); false otherwise (a wrong slide number is not serious), and false when ok.`,
     content: [...blocks, { type: "text", text: `Exercises to review:\n${JSON.stringify(content)}\n\n${quizForReview(quiz)}` }],
     schema: verdictSchema,
     maxTokens,
