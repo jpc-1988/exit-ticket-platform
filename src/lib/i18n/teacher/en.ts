@@ -942,9 +942,11 @@ export const en: TeacherDict = {
     open: "Open the unit's bank",
     title: (unit: string) => `Question bank: ${unit}`,
     intro:
-      "The questions of every quiz of this unit, all classes and all years. When a quiz is prepared on the same slides, a question can be reused if it has at least 8 answers, a right answer that is not doubtful, is neither too easy (95% or more) nor too hard (20% or less), was not removed from the score, passed the checker and was not marked « Problem ». Nothing to review: just hide what you never want to see again.",
+      "The questions of every quiz of this unit, all classes and all years. When a quiz is prepared on the same slides, a question can be reused if it has at least 8 answers, a right answer that is not doubtful, is neither too easy (95% or more) nor too hard (20% or less), was not removed from the score, passed the checker and was not marked « Problem ». Nothing to review: just hide what you never want to see again. A question is only reused in a quiz of the same language.",
     counts: (total: number, reusable: number, hidden: number) => `${plural(total, "question", "questions")}, ${reusable} reusable${hidden ? `, ${hidden} hidden` : ""}`,
     empty: "No questions yet: the bank fills up with this unit's quizzes.",
+    languages: "Students' language:",
+    language: (name: string, n: number) => `${name} (${n})`,
     reusable: "Reusable",
     reasons: {
       hidden: "Hidden",

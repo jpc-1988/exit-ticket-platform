@@ -944,10 +944,12 @@ export const es: TeacherDict = {
     open: "Abrir el banco de la unidad",
     title: (unit: string) => `Banco de preguntas: ${unit}`,
     intro:
-      "Las preguntas de todos los cuestionarios de esta unidad, todas las clases y todos los años. Al preparar un cuestionario sobre las mismas diapositivas, una pregunta se puede reutilizar si tiene al menos 8 respuestas, una respuesta correcta no dudosa, no es ni demasiado fácil (95 % o más) ni demasiado difícil (20 % o menos), no se retiró de la puntuación, la aprobó el verificador y no se marcó « Problema ». Nada que revisar: solo oculte lo que no quiera volver a ver.",
+      "Las preguntas de todos los cuestionarios de esta unidad, todas las clases y todos los años. Al preparar un cuestionario sobre las mismas diapositivas, una pregunta se puede reutilizar si tiene al menos 8 respuestas, una respuesta correcta no dudosa, no es ni demasiado fácil (95 % o más) ni demasiado difícil (20 % o menos), no se retiró de la puntuación, la aprobó el verificador y no se marcó « Problema ». Nada que revisar: solo oculte lo que no quiera volver a ver. Una pregunta solo se reutiliza en un cuestionario del mismo idioma.",
     counts: (total: number, reusable: number, hidden: number) =>
       `${plural(total, "pregunta", "preguntas")}, ${reusable} reutilizable${reusable === 1 ? "" : "s"}${hidden ? `, ${hidden} oculta${hidden === 1 ? "" : "s"}` : ""}`,
     empty: "Todavía no hay preguntas: el banco se llena con los cuestionarios de esta unidad.",
+    languages: "Idioma de los alumnos:",
+    language: (name: string, n: number) => `${name} (${n})`,
     reusable: "Reutilizable",
     reasons: {
       hidden: "Oculta",

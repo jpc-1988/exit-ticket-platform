@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   adoptBankItem,
   applyReuse,
+  bankLanguages,
   buildBank,
   eligibility,
   groupKey,
   isEarlierYear,
   normalizeMisconceptions,
+  pickBankLanguage,
   schoolYearStart,
   selectCandidates,
   type AnswerStats,
@@ -332,5 +334,36 @@ describe("adoptBankItem", () => {
     const { item: it } = adoptBankItem(s, { objective_key: "o1", type: "short", error_keys: [] }, [], "B1");
     expect(it.rubric).toEqual(rubric);
     expect(it.options).toBeUndefined();
+  });
+});
+
+describe("bank languages", () => {
+  const groups = bank({
+    sessions: [session("fr1"), session("es1", { language: "es" }), session("fr2")],
+    items: [
+      item("a", "fr1", { prompt: "Question A" }),
+      item("b", "fr2", { prompt: "Question B" }),
+      item("c", "es1", { prompt: "¿Pregunta C?" }),
+    ],
+  });
+
+  it("counts the bank's questions per students' language, most first", () => {
+    expect(bankLanguages(groups)).toEqual([
+      { code: "fr", count: 2 },
+      { code: "es", count: 1 },
+    ]);
+  });
+
+  it("lists the language asked for, else the classes' language, else the largest", () => {
+    const langs = bankLanguages(groups);
+    expect(pickBankLanguage(langs, "es", ["fr"])).toBe("es");
+    expect(pickBankLanguage(langs, "de", ["es", "es", "fr"])).toBe("es");
+    expect(pickBankLanguage(langs, null, ["en"])).toBe("fr");
+    expect(pickBankLanguage([], null, ["fr"])).toBeNull();
+  });
+
+  it("never offers a question of another language to a quiz", () => {
+    const es = groups.find((g) => g.item.id === "c")!;
+    expect(eligibility(es, target())).toContain("language");
   });
 });
