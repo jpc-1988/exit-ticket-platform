@@ -3,7 +3,7 @@ import { Wordmark } from "@/components/wordmark";
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-col gap-10 px-5 py-10 sm:ml-[max(1.25rem,calc((100vw-64rem)/2))] sm:py-14">
+    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-10 px-5 py-10 text-center sm:py-14">
       <div>
         <h1>
           <Wordmark />
