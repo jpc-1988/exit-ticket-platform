@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { LANG_COOKIE, PUBLIC_LANG_PAGES } from "@/lib/i18n/home";
 
 /**
  * Refreshes the Supabase session on every request and keeps each role in its
@@ -59,6 +60,12 @@ export async function proxy(request: NextRequest) {
   }
   if (path === "/eleve/connexion" && role === "student") {
     return redirect("/eleve");
+  }
+
+  // Remember the language picked on the public pages, for the next visit on this device.
+  const lang = request.nextUrl.searchParams.get("lang");
+  if (PUBLIC_LANG_PAGES.includes(path) && (lang === "fr" || lang === "en" || lang === "es")) {
+    response.cookies.set(LANG_COOKIE, lang, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
   }
 
   return response;

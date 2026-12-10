@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Wordmark } from "@/components/wordmark";
 import Link from "next/link";
-import { headers } from "next/headers";
+import { LANG_COOKIE, homeHref } from "@/lib/i18n/home";
+import { cookies, headers } from "next/headers";
 import { ANTHROPIC_SOURCES, REPO_URL, TRANSPARENCY } from "@/lib/i18n/transparency";
 import { TEACHER_LANGUAGE_NAMES, TEACHER_LANGUAGES, type TeacherLang } from "@/lib/i18n/teacher";
 
@@ -9,7 +10,8 @@ export const metadata: Metadata = { title: "Transparence · Exit Ticket" };
 
 /** Public page for parents, colleagues and students: what the AI does and what happens to the data. */
 export default async function TransparencyPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
-  const { lang: asked } = await searchParams;
+  const { lang: fromUrl } = await searchParams;
+  const asked = fromUrl ?? (await cookies()).get(LANG_COOKIE)?.value;
   const accept = (await headers()).get("accept-language") ?? "";
   const lang: TeacherLang = (TEACHER_LANGUAGES as readonly string[]).includes(asked ?? "")
     ? (asked as TeacherLang)
@@ -19,7 +21,7 @@ export default async function TransparencyPage({ searchParams }: { searchParams:
   return (
     <main lang={lang} className="mx-auto w-full max-w-2xl px-5 py-10 sm:py-14">
       <div className="flex flex-wrap items-center justify-between gap-4 text-sm">
-        <Wordmark href="/" />
+        <Wordmark href={homeHref(lang)} />
         <nav className="flex border-2 border-ink" aria-label="Langue / Language">
           {TEACHER_LANGUAGES.map((l) => (
             <Link
@@ -74,7 +76,7 @@ export default async function TransparencyPage({ searchParams }: { searchParams:
           </a>
         </p>
         <p>
-          <Link href="/" className="text-blue-700 underline underline-offset-2">
+          <Link href={homeHref(lang)} className="text-blue-700 underline underline-offset-2">
             {t.back}
           </Link>
         </p>
