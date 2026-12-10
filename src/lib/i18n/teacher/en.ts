@@ -320,6 +320,8 @@ export const en: TeacherDict = {
     optional: "optional",
     seen: "seen with you",
     toSee: "to see with you",
+    passedRecheck: (round: number, s: { correct: number; of: number } | null) =>
+      `${round === 2 ? "passed in round 2" : "passed"}${s ? `, re-check ${s.correct}/${s.of}` : ""}`,
     done: "done",
     lateStarted: "late, started",
     late: "late",

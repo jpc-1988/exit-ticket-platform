@@ -125,7 +125,7 @@ export function Results({
         </Section>
       )}
       <Section title={all.grid.title} aside={<span className="font-bold text-ink">{all.grid.present(grid.present, grid.enrolled)}</span>}>
-        <ErrorGrid grid={grid} sessionId={sessionId} caption={all.grid.title} t={all} />
+        <ErrorGrid grid={grid} sessionId={sessionId} caption={all.grid.title} t={all} practice={practice} />
       </Section>
       <Section title={t.classResults}>
         <p className="text-sm text-neutral-600">

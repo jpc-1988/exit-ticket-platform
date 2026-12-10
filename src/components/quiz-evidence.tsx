@@ -46,11 +46,20 @@ export async function QuizEvidence({ sessionId, studentId }: { sessionId: string
   // Written in after() right after the second failed re-check: wait for it rather than offer a button.
   const flagIsRecent = Boolean(flag && Date.parse(flag.created_at) > requestTime() - 90_000);
   const tier = result ? (result.tier_override ?? result.tier) : null;
+  // A passed re-check is named with its round and score, not just "done".
+  const passedRound = evidence.rounds.find((r) => r.recheck?.passed);
   const status = evidence.assignment
     ? flag
       ? f.failedTwice
       : evidence.assignment.status === "completed"
-        ? f.practiceDone
+        ? passedRound?.recheck
+          ? t.status.passedRecheck(
+              passedRound.round,
+              passedRound.recheck.questions.length
+                ? { correct: passedRound.recheck.questions.filter((q) => q.choice === q.correct_option).length, of: passedRound.recheck.questions.length }
+                : null,
+            )
+          : f.practiceDone
         : evidence.assignment.status === "in_progress"
           ? f.practiceInProgress
           : f.practiceNotStarted

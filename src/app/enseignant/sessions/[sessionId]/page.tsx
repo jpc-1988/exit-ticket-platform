@@ -14,7 +14,7 @@ import { DuplicateForm } from "./duplicate-form";
 import { ExercisesPanel, type PanelSet } from "./exercises-panel";
 import { QuizEditor } from "./quiz-editor";
 import { Results } from "./results";
-import { practiceStatus } from "@/lib/exercises/status";
+import { practiceByStudent, practiceStatus } from "@/lib/exercises/status";
 import { errorIndex } from "@/lib/errors";
 import { reviewOf } from "@/lib/review";
 import { after } from "next/server";
@@ -90,7 +90,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
     ]);
     const { data: sets } = await supabase
       .from("exercise_sets")
-      .select("id, objective_key, tier, group_key, misconceptions, minutes, checker_passed, checker_note, content, held, withheld, assignments(student_id, status, round, optional, due_at, release_at, rechecks(round, passed))")
+      .select("id, objective_key, tier, group_key, misconceptions, minutes, checker_passed, checker_note, content, held, withheld, assignments(student_id, status, round, optional, due_at, release_at, rechecks(round, passed, score_pct, answers))")
       .eq("session_id", session.id)
       .order("objective_key");
     const nameOf = (id: string) => {
@@ -134,12 +134,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
       .not("resolved_at", "is", null);
     const seen = new Set((seenFlags ?? []).map((f) => f.student_id));
     // Each student's practice for this quiz (mandatory first), for the "Par élève" table.
-    const practiceOf = new Map<string, ReturnType<typeof practiceStatus>>();
-    for (const set of sets ?? []) {
-      for (const a of [...set.assignments].sort((x, y) => Number(x.optional) - Number(y.optional))) {
-        if (!practiceOf.has(a.student_id)) practiceOf.set(a.student_id, practiceStatus(a, nowMs, seen.has(a.student_id), lang));
-      }
-    }
+    const practiceOf = practiceByStudent((sets ?? []).flatMap((x) => x.assignments), nowMs, seen, lang);
     const panelSets: PanelSet[] = (sets ?? []).map((x) => ({
       id: x.id,
       objective_key: x.objective_key,
@@ -197,7 +192,7 @@ export default async function SessionPage({ params }: { params: Promise<{ sessio
         absentIds={(absences ?? []).map((a) => a.student_id)}
         participantIds={(subs ?? []).map((s) => s.student_id)}
         error={session.error}
-        practice={Object.fromEntries(practiceOf)}
+        practice={practiceOf}
         review={reviewReport}
         feedback={feedback}
         scoredAt={gen.finalize?.at ?? null}

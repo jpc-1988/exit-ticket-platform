@@ -162,7 +162,7 @@ export async function classHistory(db: Client, sectionId: string, nowMs: number,
   const { data: sessions } = await db
     .from("sessions")
     .select(
-      "id, created_at, slide_from, slide_to, errors, unit:units(title), items(id, type, correct_option, misconceptions, objective_key, is_spaced_review, excluded, review_of), quiz_results(student_id, score_pct, tier, tier_override, errors), session_absences(student_id), exercise_sets(assignments(student_id, status, round, optional, due_at, rechecks(round, passed)))",
+      "id, created_at, slide_from, slide_to, errors, unit:units(title), items(id, type, correct_option, misconceptions, objective_key, is_spaced_review, excluded, review_of), quiz_results(student_id, score_pct, tier, tier_override, errors), session_absences(student_id), exercise_sets(assignments(student_id, status, round, optional, due_at, release_at, rechecks(round, passed, score_pct, answers)))",
     )
     .eq("section_id", sectionId)
     .eq("status", "closed")
