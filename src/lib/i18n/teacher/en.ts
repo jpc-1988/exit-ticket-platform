@@ -909,6 +909,7 @@ export const en: TeacherDict = {
     exerciseIncomplete: "Incomplete practice.",
     mandatoryIncomplete: "Incomplete mandatory practice (two rounds and five re-check questions expected).",
     recheckCopy: (round: number, question: number, quiz: number) => `Round ${round}, re-check ${question}: almost word for word quiz question ${quiz}. Ask a new question on the same idea.`,
+    slideOutOfRange: (slides: number[], from: number, to: number) => `Cites slide ${slides.join(", ")}, outside the lesson (slides ${from} to ${to}). Cite the slide that shows the document, or none.`,
     badExercise: (title: string, note: string | null) => `“${title || "Practice"}”: ${note ?? "problem flagged by the checker"}`,
     failed: "failed",
     ambiguous: (d: string) => `The strongest students did worse than the others (discrimination ${d}): the question is probably ambiguous.`,

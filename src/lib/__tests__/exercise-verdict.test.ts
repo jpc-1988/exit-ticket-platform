@@ -22,4 +22,9 @@ describe("withCopies", () => {
     expect(flagsTeacher(v)).toBe(false);
   });
   it("still flags a serious problem found next to a copy", () => expect(flagsTeacher(withCopies({ ok: false, serious: true, problem: "key" }, ["copy"]))).toBe(true));
+  it("adds a slide-number note without counting it as a copy or making it serious", () => {
+    const v = withCopies({ ok: true, serious: false }, [], ["slide"]);
+    expect(v).toMatchObject({ ok: false, modelOk: true, serious: false, copies: 0, problem: "slide" });
+    expect(flagsTeacher(v)).toBe(false);
+  });
 });

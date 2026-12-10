@@ -911,6 +911,7 @@ export const es: TeacherDict = {
     exerciseIncomplete: "Ejercicio incompleto.",
     mandatoryIncomplete: "Ejercicio obligatorio incompleto (se esperan dos rondas y cinco preguntas de verificación).",
     recheckCopy: (round: number, question: number, quiz: number) => `Ronda ${round}, verificación ${question}: retoma casi palabra por palabra la pregunta ${quiz} del quiz. Hacer una pregunta nueva sobre la misma idea.`,
+    slideOutOfRange: (slides: number[], from: number, to: number) => `Cita la diapositiva ${slides.join(", ")}, fuera de la lección (diapositivas ${from} a ${to}). Citar la diapositiva que muestra el documento, o ninguna.`,
     badExercise: (title: string, note: string | null) => `«${title || "Ejercicio"}»: ${note ?? "problema señalado por el verificador"}`,
     failed: "error",
     ambiguous: (d: string) => `Los alumnos más sólidos acertaron menos que los demás (discriminación ${d}): pregunta probablemente ambigua.`,

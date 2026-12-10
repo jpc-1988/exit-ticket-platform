@@ -913,6 +913,7 @@ export const fr = {
     exerciseIncomplete: "Exercice incomplet.",
     mandatoryIncomplete: "Exercice obligatoire incomplet (deux tours et cinq questions de vérification attendus).",
     recheckCopy: (round: number, question: number, quiz: number) => `Tour ${round}, vérification ${question} : reprend presque mot pour mot la question ${quiz} du quiz. Poser une question nouvelle sur la même idée.`,
+    slideOutOfRange: (slides: number[], from: number, to: number) => `Cite la diapositive ${slides.join(", ")}, hors de la leçon (diapositives ${from} à ${to}). Citer la diapositive qui montre le document, ou aucune.`,
     badExercise: (title: string, note: string | null) => `« ${title || "Exercice"} » : ${note ?? "problème signalé par le vérificateur"}`,
     failed: "échec",
     ambiguous: (d: string) => `Les élèves les plus à l'aise ont moins bien réussi que les autres (discrimination ${d}) : question probablement ambiguë.`,

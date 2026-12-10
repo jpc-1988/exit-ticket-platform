@@ -253,7 +253,7 @@ async function syncAssignments(
  * wrong answer.
  */
 function missedItems(
-  items: { id: string; objective_key: string; type: string; prompt: string; options: Json; correct_option: number | null; rubric: Json; misconceptions: Json; explanation: string | null; excluded: boolean; is_spaced_review: boolean }[],
+  items: { id: string; objective_key: string; type: string; prompt: string; source_slides: number[]; options: Json; correct_option: number | null; rubric: Json; misconceptions: Json; explanation: string | null; excluded: boolean; is_spaced_review: boolean }[],
   responses: { item_id: string; student_id: string; answer: Json; score: number | null }[],
   entry: PlanEntry,
   errorsIdx: ErrorIndex,
@@ -278,6 +278,7 @@ function missedItems(
           correct: i.type === "mcq" ? (options[i.correct_option ?? 0] ?? "") : ((i.rubric as { expected?: string } | null)?.expected ?? ""),
           explanation: i.explanation ?? "",
           frequentWrong: top ? options[top[0]] : undefined,
+          slides: i.source_slides.length ? i.source_slides : undefined,
         },
         failure,
         linked,

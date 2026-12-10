@@ -26,15 +26,16 @@ export function flagsTeacher(v: Verdict): boolean {
 }
 
 /**
- * The model's verdict plus the copies found in code. The model's severity is kept:
+ * The model's verdict plus what the code found: copies of quiz questions, and
+ * other form problems (a cited slide outside the lesson), never serious. The model's severity is kept:
  * dropping it made every set with a copy look serious ("unknown counts as serious"),
  * so a set whose only leftovers were closeness to the quiz reached the teacher's list.
  */
-export function withCopies(model: Verdict, copyNotes: string[]): Verdict {
-  if (!copyNotes.length) return { ...model, copies: 0 };
+export function withCopies(model: Verdict, copyNotes: string[], otherNotes: string[] = []): Verdict {
+  if (!copyNotes.length && !otherNotes.length) return { ...model, copies: 0 };
   return {
     ok: false,
-    problem: [model.ok ? null : model.problem, ...copyNotes].filter(Boolean).join("\n"),
+    problem: [model.ok ? null : model.problem, ...copyNotes, ...otherNotes].filter(Boolean).join("\n"),
     serious: model.ok ? false : model.serious,
     modelOk: model.ok,
     copies: copyNotes.length,
