@@ -90,6 +90,11 @@ const fr = {
   practiceDone: "Exercice terminé. Merci !",
   answerAllRecheck: "Réponds à toutes les questions.",
   nothingToDo: "Rien à faire pour le moment.",
+  comeBackLater: "Reconnecte-toi plus tard dans la journée : un petit exercice t'attendra peut-être.",
+  waitQuizOpen: "Ton professeur n'a pas encore fermé le quiz. Reviens plus tard dans la journée : un exercice t'attendra peut-être.",
+  waitPreparing: "Les exercices sont en préparation. Reviens plus tard dans la journée.",
+  nothingForYou: "Rien pour toi aujourd'hui.",
+  allCaughtUp: "Tu es à jour. Reviens après le prochain quiz.",
 };
 
 type Dict = typeof fr;
@@ -182,6 +187,11 @@ const en: Dict = {
   practiceDone: "Practice finished. Thank you!",
   answerAllRecheck: "Answer all the questions.",
   nothingToDo: "Nothing to do for now.",
+  comeBackLater: "Sign in again later today: you may have a short exercise waiting.",
+  waitQuizOpen: "Your teacher hasn't closed the quiz yet. Come back later today: you may have an exercise waiting.",
+  waitPreparing: "Exercises are being prepared. Come back later today.",
+  nothingForYou: "Nothing for you today.",
+  allCaughtUp: "You're all caught up. Check again after the next quiz.",
 };
 
 const es: Dict = {
@@ -272,6 +282,11 @@ const es: Dict = {
   practiceDone: "Ejercicio terminado. ¡Gracias!",
   answerAllRecheck: "Responde a todas las preguntas.",
   nothingToDo: "Nada que hacer por ahora.",
+  comeBackLater: "Vuelve a entrar más tarde hoy: puede que tengas un ejercicio corto esperándote.",
+  waitQuizOpen: "Tu profesor todavía no ha cerrado el cuestionario. Vuelve más tarde hoy: puede que tengas un ejercicio esperándote.",
+  waitPreparing: "Los ejercicios se están preparando. Vuelve más tarde hoy.",
+  nothingForYou: "Nada para ti hoy.",
+  allCaughtUp: "Estás al día. Vuelve a mirar después del próximo cuestionario.",
 };
 
 const DICTS: Record<UiLanguage, Dict> = { fr, en, es };

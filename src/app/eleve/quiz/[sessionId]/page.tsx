@@ -48,6 +48,8 @@ export default async function StudentQuizPage({ params }: { params: Promise<{ se
           <span aria-hidden className="grid h-14 w-14 place-items-center bg-green-700 text-2xl text-white">✓</span>
           <p className="text-2xl font-bold">{t.doneToday}</p>
           <p className="text-neutral-600">{sub ? t.answersSaved : t.quizClosed}</p>
+          {/* Practice is written only when the teacher closes the quiz: the same « may » for everyone. */}
+          {sub && <p className="mt-3 max-w-sm border-t border-neutral-200 pt-4 font-medium">{t.comeBackLater}</p>}
           <Link href="/eleve" className="mt-4 font-medium text-blue-700 underline underline-offset-2">
             {t.backHome}
           </Link>
