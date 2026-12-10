@@ -13,6 +13,7 @@ import { buildErrorGrid } from "@/lib/error-grid";
 import { errorIndex } from "@/lib/errors";
 import { briefDue, writeBrief, type Brief } from "@/lib/brief";
 import { runPractice } from "@/lib/exercises/publish";
+import { practiceByStudent } from "@/lib/exercises/status";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { studentsToSee } from "@/lib/to-see";
 import { currentFeedback } from "@/lib/feedback";
@@ -157,12 +158,24 @@ export default async function SectionPage({
 
   // Students × errors of the latest closed quiz (not once the year is closed: the students are gone).
   const gridSession = lastClosed && !lastClosed.archive_stats ? lastClosed : null;
-  const [{ data: gridResults }, { data: gridItems }] = gridSession
+  const [{ data: gridResults }, { data: gridItems }, { data: gridSets }, { data: gridSeen }] = gridSession
     ? await Promise.all([
         supabase.from("quiz_results").select("student_id, score_pct, tier, tier_override, errors").eq("session_id", gridSession.id),
         supabase.from("items").select("objective_key, misconceptions").eq("session_id", gridSession.id),
+        // Practice after this quiz: a « Non acquis » next to a passed re-check must not read as still failing.
+        supabase
+          .from("exercise_sets")
+          .select("assignments(student_id, status, round, optional, due_at, release_at, rechecks(round, passed, score_pct, answers))")
+          .eq("session_id", gridSession.id),
+        supabase.from("flags").select("student_id").eq("kind", "recheck_failed").eq("session_id", gridSession.id).not("resolved_at", "is", null),
       ])
-    : [{ data: null }, { data: null }];
+    : [{ data: null }, { data: null }, { data: null }, { data: null }];
+  const gridPractice = practiceByStudent(
+    (gridSets ?? []).flatMap((x) => x.assignments),
+    nowMs,
+    new Set((gridSeen ?? []).flatMap((f) => (f.student_id ? [f.student_id] : []))),
+    lang,
+  );
   const gridIdx = gridSession ? errorIndex(gridSession.errors, gridItems ?? []) : null;
   const grid =
     gridSession && gridIdx
@@ -424,7 +437,7 @@ export default async function SectionPage({
                 </span>
               }
             >
-              <ErrorGrid grid={grid} sessionId={gridSession.id} caption={t.grid.caption(lastDate ?? "")} t={t} />
+              <ErrorGrid grid={grid} sessionId={gridSession.id} caption={t.grid.caption(lastDate ?? "")} t={t} practice={gridPractice} />
             </Section>
           )}
 

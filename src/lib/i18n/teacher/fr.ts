@@ -321,6 +321,8 @@ export const fr = {
     optional: "facultatif",
     seen: "vu avec vous",
     toSee: "à revoir avec vous",
+    passedRecheck: (round: number, s: { correct: number; of: number } | null): string =>
+      `${round === 2 ? "réussi au tour 2" : "réussi"}${s ? `, vérification ${s.correct}/${s.of}` : ""}`,
     done: "terminé",
     lateStarted: "en retard, commencé",
     late: "en retard",
