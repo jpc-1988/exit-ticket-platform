@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumb, Section, TAG_CLASS, TAG_TONE } from "@/components/ui";
 import { loadBank } from "@/lib/bank";
-import { MIN_ANSWERS, type BankGroup } from "@/lib/bank-core";
+import { bankLanguages, MIN_ANSWERS, pickBankLanguage, type BankGroup } from "@/lib/bank-core";
+import { languageName } from "@/lib/i18n/languages";
 import type { TeacherDict } from "@/lib/i18n/teacher";
 import { requireTeacher } from "@/lib/teacher";
 import { HideButton } from "./hide-button";
@@ -13,16 +15,29 @@ export const dynamic = "force-dynamic";
  * years), with its answers and why it can or cannot be reused. Rules in code
  * (lib/bank-core.ts); the teacher reviews nothing, and can hide a question.
  */
-export default async function BankPage({ params }: { params: Promise<{ unitId: string }> }) {
+export default async function BankPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ unitId: string }>;
+  searchParams: Promise<{ langue?: string }>;
+}) {
   const { unitId } = await params;
+  const { langue } = await searchParams;
   const { supabase, user, t: all, lang } = await requireTeacher();
   const t = all.bank;
   const { data: unit } = await supabase.from("units").select("id, title, course:courses(id, name)").eq("id", unitId).maybeSingle();
   if (!unit || !unit.course) notFound();
 
-  const groups = (await loadBank(supabase, unitId, user.id)).sort(
-    (a, b) => firstSlide(a) - firstSlide(b) || a.item.prompt.localeCompare(b.item.prompt),
-  );
+  const { data: classes } = await supabase.from("sections").select("language").eq("course_id", unit.course.id);
+
+  const bank = await loadBank(supabase, unitId, user.id);
+  // One language at a time: a question is only reused in a quiz of its own language.
+  const languages = bankLanguages(bank);
+  const shown = pickBankLanguage(languages, langue, (classes ?? []).map((c) => c.language));
+  const groups = bank
+    .filter((g) => g.session.language === shown)
+    .sort((a, b) => firstSlide(a) - firstSlide(b) || a.item.prompt.localeCompare(b.item.prompt));
   const visible = groups.filter((g) => !g.quality.includes("hidden"));
   const hidden = groups.filter((g) => g.quality.includes("hidden"));
   const reusable = visible.filter((g) => !g.quality.length).length;
@@ -43,6 +58,23 @@ export default async function BankPage({ params }: { params: Promise<{ unitId: s
       </div>
 
       <Section title={groups.length ? t.counts(groups.length, reusable, hidden.length) : undefined}>
+        {languages.length > 1 && (
+          <p className="-mt-2 mb-4 text-sm text-neutral-600">
+            {t.languages}{" "}
+            {languages.map((l, k) => (
+              <span key={l.code}>
+                {k > 0 && " · "}
+                {l.code === shown ? (
+                  <strong className="text-neutral-900">{t.language(languageName(l.code), l.count)}</strong>
+                ) : (
+                  <Link href={`/enseignant/unites/${unit.id}/banque?langue=${l.code}`} className="text-blue-700 underline underline-offset-2 hover:text-blue-900">
+                    {t.language(languageName(l.code), l.count)}
+                  </Link>
+                )}
+              </span>
+            ))}
+          </p>
+        )}
         {visible.length ? (
           <ul className="flex flex-col divide-y divide-neutral-200">
             {visible.map((g) => (

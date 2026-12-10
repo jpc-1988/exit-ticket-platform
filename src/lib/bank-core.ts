@@ -172,6 +172,28 @@ export function buildBank(input: BankInput): BankGroup[] {
   });
 }
 
+/** The students' languages the bank's questions are in, most questions first (ties: code order). */
+export function bankLanguages(groups: BankGroup[]): { code: string; count: number }[] {
+  const n = new Map<string, number>();
+  for (const g of groups) n.set(g.session.language, (n.get(g.session.language) ?? 0) + 1);
+  return [...n.entries()].map(([code, count]) => ({ code, count })).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+}
+
+/**
+ * The language the bank page lists (one at a time: a question is only ever
+ * reused in a quiz of its own language). The one asked for if the bank has
+ * it, else the language most of the level's classes work in, else the
+ * bank's largest; null for an empty bank.
+ */
+export function pickBankLanguage(langs: { code: string }[], asked: string | null | undefined, classLanguages: string[]): string | null {
+  const has = (c: string | null | undefined) => !!c && langs.some((l) => l.code === c);
+  if (has(asked)) return asked as string;
+  const byClasses = new Map<string, number>();
+  for (const c of classLanguages) byClasses.set(c, (byClasses.get(c) ?? 0) + 1);
+  const fromClasses = [...byClasses.entries()].filter(([c]) => has(c)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  return fromClasses?.[0] ?? langs[0]?.code ?? null;
+}
+
 export type BankTarget = {
   sectionId: string;
   language: string;
