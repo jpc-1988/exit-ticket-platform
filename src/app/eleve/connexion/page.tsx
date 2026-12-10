@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Wordmark } from "@/components/wordmark";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { homeHref } from "@/lib/i18n/home";
 import { UI_LANGUAGES, uiLanguage } from "@/lib/i18n/languages";
 import { studentDict } from "@/lib/i18n/student";
 import { StudentLoginForm } from "./student-login-form";
@@ -28,12 +29,12 @@ export default async function StudentLoginPage({ searchParams }: { searchParams:
     <main lang={lang} className="mx-auto flex w-full max-w-sm flex-col gap-8 px-5 py-10 sm:ml-[max(1.25rem,calc((100vw-64rem)/2))] sm:py-14">
       <div>
         <p className="mb-12">
-          <Wordmark href="/" />
+          <Wordmark href={homeHref(lang)} />
         </p>
         <h1 className="text-4xl font-extrabold tracking-tight">{t.studentSpace}</h1>
         <p className="mt-1 text-sm text-neutral-600">
           {t.teacherQuestion}{" "}
-          <Link href="/connexion" className="text-blue-700 underline underline-offset-2">
+          <Link href={`/connexion?lang=${lang}`} className="text-blue-700 underline underline-offset-2">
             {t.teacherLogin}
           </Link>
         </p>

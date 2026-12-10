@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Wordmark } from "@/components/wordmark";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { homeHref } from "@/lib/i18n/home";
 import { TEACHER_LANGUAGE_NAMES, TEACHER_LANGUAGES, teacherDict, teacherLang } from "@/lib/i18n/teacher";
 import { TeacherAuthForm } from "./teacher-auth-form";
 
@@ -26,7 +27,7 @@ export default async function TeacherLoginPage({ searchParams }: { searchParams:
     <main lang={lang} className="mx-auto flex w-full max-w-sm flex-col gap-8 px-5 py-10 sm:ml-[max(1.25rem,calc((100vw-64rem)/2))] sm:py-14">
       <div>
         <p className="mb-12">
-          <Wordmark href="/" />
+          <Wordmark href={homeHref(lang)} />
         </p>
         <h1 className="text-4xl font-extrabold tracking-tight">{t.auth.teacherSpace}</h1>
         <p className="mt-1 text-sm text-neutral-600">
