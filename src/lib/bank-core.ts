@@ -64,6 +64,13 @@ export type BankInput = {
   stats: Map<string, AnswerStats>;
   /** Items with a doubtful-key flag raised at close (kept after year end). */
   badItems: Set<string>;
+  /**
+   * Items whose doubtful-key flags the teacher all marked « Traité »: the key
+   * was checked. The rule cannot tell a wrong key from a wrong idea most of
+   * the class shares, and the question that exposes such an idea is one worth
+   * asking again.
+   */
+  keyChecked?: Set<string>;
   /** Items the teacher marked « Problème ». */
   wrongFeedback: Set<string>;
 };
@@ -152,6 +159,9 @@ export function buildBank(input: BankInput): BankGroup[] {
       const n = kept ? kept.answered : (live?.answered ?? 0);
       answered += n;
       scoreSum += kept ? kept.score_sum : (live?.score_sum ?? 0);
+      // A copy the teacher checked no longer counts against the key, by its flag or by its answers;
+      // a later copy that trips the rule again raises a new flag, to check again.
+      if (input.keyChecked?.has(c.item.id)) continue;
       if (input.badItems.has(c.item.id)) keyDoubt = true;
       if (!kept && live?.choices && c.item.type === "mcq" && doubtfulKey(live.choices, c.item.correct_option, n)) keyDoubt = true;
     }

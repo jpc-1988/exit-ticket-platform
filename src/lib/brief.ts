@@ -32,6 +32,10 @@ const briefSchema = z.object({
     .describe(
       "One short sentence in the teacher's language naming only what is solidly acquired (objectives at 80 % or more measured by at least 2 questions, errors made by almost no one), so the teacher can skip it. An objective measured by a single question is never « solid »: say it is probably acquired (single question) if it is at 80 % or more. If nothing is, say that nothing is solid yet. No advice here: advice goes in reprendre.",
     ),
+  nothing_acquired: z
+    .boolean()
+    .optional()
+    .describe("true when acquis says that nothing is solid yet; false or left out when it names something acquired."),
 });
 
 export type Brief = z.infer<typeof briefSchema> & {

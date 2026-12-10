@@ -146,6 +146,21 @@ describe("buildBank quality", () => {
     expect(b.quality).toEqual(["doubtful_key"]);
   });
 
+  it("trusts a key the teacher checked (« Traité »), until a later copy trips the rule again", () => {
+    const doubt = stats(10, 4, [4, 5, 1, 0]);
+    const one = { sessions: [session("s1")], items: [item("i1", "s1")], stats: new Map([["i1", doubt]]) };
+    expect(bank(one)[0].quality).toContain("doubtful_key");
+    expect(bank({ ...one, keyChecked: new Set(["i1"]) })[0].quality).toEqual([]);
+    // Same question in a later quiz, same pattern, flag not handled yet: doubtful again.
+    const two = {
+      sessions: [session("s1"), session("s2", { created_at: "2026-12-01T00:00:00Z" })],
+      items: [item("i1", "s1"), item("i2", "s2")],
+      stats: new Map([["i1", doubt], ["i2", doubt]]),
+      keyChecked: new Set(["i1"]),
+    };
+    expect(bank({ ...two, badItems: new Set(["i2"]) })[0].quality).toContain("doubtful_key");
+  });
+
   it("refuses too easy and too hard questions", () => {
     const easy = bank({ sessions: [session("s1")], items: [item("i1", "s1")], stats: new Map([["i1", stats(20, 19)]]) });
     const hard = bank({ sessions: [session("s1")], items: [item("i1", "s1")], stats: new Map([["i1", stats(20, 4)]]) });
