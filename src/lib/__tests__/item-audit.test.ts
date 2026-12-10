@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { auditItems } from "@/lib/item-audit";
+import { auditItems, keySuspectNote } from "@/lib/item-audit";
+import { teacherDict } from "@/lib/i18n/teacher";
 
 const item = {
   id: "q1",
@@ -41,4 +42,14 @@ describe("auditItems", () => {
     expect(a.unusedOptions).toBe(2);
     expect(a.flags).toEqual([]);
   });
+});
+
+describe("keySuspectNote", () => {
+  const t = teacherDict("fr").ai;
+  it("names the widespread error when the option carries one", () => {
+    const note = keySuspectNote(t, 2, "Aux paysans", 60, "Terre appartient aux paysans");
+    expect(note).toContain("Terre appartient aux paysans");
+    expect(note).toContain("60 %");
+  });
+  it("keeps the plain note otherwise", () => expect(keySuspectNote(t, 2, "Aux paysans", 60, null)).toBe(t.keySuspect(2, "Aux paysans", 60)));
 });

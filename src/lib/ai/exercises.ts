@@ -8,7 +8,7 @@ import { recheckCopies } from "@/lib/exercises/overlap";
 import { cacheable, generateObject, TruncatedError, type Usage } from "./client";
 import type { LessonContext } from "./lesson-context";
 import { MODELS } from "./models";
-import { flagsTeacher, withCopies, type Verdict } from "@/lib/exercises/verdict";
+import { flagsTeacher, mergeRefs, recheckToRewrite, withCopies, type RecheckRef, type Verdict } from "@/lib/exercises/verdict";
 import { citedSlides, slideRefExample, slidesOutOfRange } from "@/lib/slide-refs";
 
 // ---------------------------------------------------------------- content schema
@@ -138,6 +138,12 @@ const verdictSchema = z.object({
     .describe(
       "Always present; false when ok. If not ok: true when at least one problem could teach something wrong (a wrong or arguable answer key, a factual error, feedback that contradicts its option, a wrong order); false when every problem is about form (a right answer longer than the others), closeness to a quiz question, difficulty or wording.",
     ),
+  reworded: z
+    .array(z.object({ round: z.number().int(), question: z.number().int() }))
+    .optional()
+    .describe(
+      "Re-check questions (1-based round and question number) that ask one of today's quiz questions again: reworded, or the same question moved to another setting. Empty or left out when there is none.",
+    ),
 });
 
 const patchItemSchema = z.object({
@@ -187,6 +193,8 @@ export type GenerationLog = {
   draft: ExerciseContent;
   reviews: Verdict[];
   corrections: Patch[][];
+  /** The extra pass on re-check questions that repeat the quiz, when it ran: kept, or reverted because the new questions had a serious problem. */
+  recheck_rewrite?: "kept" | "reverted";
   /** Token counts of every call, in order (cache reads and writes included), to check the prompt cache. */
   calls?: Usage[];
 };
@@ -275,49 +283,74 @@ export async function generateExerciseSet(
   log.reviews.push(verdict);
   // Targeted correction: the model returns only the passages to replace
   // (a few hundred tokens), instead of rewriting the whole set.
-  for (let i = 0; i < PATCH_ROUNDS && !verdict.ok; i++) {
+  const correct = async (instruction: string, keep: (p: Patch) => boolean = () => true): Promise<boolean> => {
     let patch;
     try {
       patch = await generateObject({
-      model: MODELS.design,
-      system: sys,
-      content: [
-        ...blocks,
-        {
-          type: "text",
-          text: `${req}
+        model: MODELS.design,
+        system: sys,
+        content: [
+          ...blocks,
+          {
+            type: "text",
+            text: `${req}
 
 You already wrote this practice:
 ${JSON.stringify(content)}
 
-A reviewer found these problems:
-${verdict.problem ?? "(unspecified)"}
-
-Fix ONLY these problems, staying faithful to the lesson material. Return the minimal list of replacements in \`patches\` (leave \`rounds\` out); leave everything else untouched. If an answer key changes, also fix the feedback and explanation that depend on it. A re-check question you rewrite stays on the idea(s) this practice targets and is a new question: never a quiz question reworded.`,
-        },
-      ],
-      schema: setOrPatchSchema,
-      maxTokens: 8_000,
-    });
+${instruction}`,
+          },
+        ],
+        schema: setOrPatchSchema,
+        maxTokens: 8_000,
+      });
     } catch (e) {
       // A correction cut off is dropped: the set stays as it is, flagged for the teacher.
       if (!(e instanceof TruncatedError)) throw e;
       usage.push(e.usage);
-      break;
+      return false;
     }
     usage.push(patch.usage);
-    const patches = patch.data.patches;
-    if (!patches?.length) break; // no replacement given: the set stays as it is
+    const patches = (patch.data.patches ?? []).filter(keep);
+    if (!patches.length) return false; // no replacement given: the set stays as it is
     log.corrections.push(patches);
     let patched: ExerciseContent;
     try {
       patched = normalize(applyPatches(content, patches), mandatory, tl);
     } catch {
-      break; // a correction that breaks the structure is discarded
+      return false; // a correction that breaks the structure is discarded
     }
     content = patched;
     verdict = await review(blocks, content, quiz, ctx, opts.language, usage, tl);
     log.reviews.push(verdict);
+    return true;
+  };
+  for (let i = 0; i < PATCH_ROUNDS && !verdict.ok; i++) {
+    const done = await correct(`A reviewer found these problems:
+${verdict.problem ?? "(unspecified)"}
+
+Fix ONLY these problems, staying faithful to the lesson material. Return the minimal list of replacements in \`patches\` (leave \`rounds\` out); leave everything else untouched. If an answer key changes, also fix the feedback and explanation that depend on it. A re-check question you rewrite stays on the idea(s) this practice targets and is a new question: never a quiz question reworded.`);
+    if (!done) break;
+  }
+  // One more call, only when what is left is re-check questions that ask the
+  // quiz again and nothing that could teach something wrong: those questions
+  // alone are rewritten, from another angle than the fact the quiz asked.
+  const again = mandatory ? recheckToRewrite(verdict) : [];
+  if (again.length) {
+    const before = { content, verdict };
+    const done = await correct(
+      `${rewriteRecheckNote(again, verdict.problem)}
+
+Return the replacements in \`patches\` (leave \`rounds\` out) and touch nothing else.`,
+      (p) => p.target === "recheck" && again.some((r) => r.round === p.round && r.question === p.index),
+    );
+    // Never trade a repeated question for a wrong one: if the new questions
+    // bring a problem that could teach something wrong, the set from before
+    // this pass is the one published (its review stays the verdict).
+    if (done && flagsTeacher(verdict)) {
+      ({ content, verdict } = before);
+      log.recheck_rewrite = "reverted";
+    } else if (done) log.recheck_rewrite = "kept";
   }
   return {
     content,
@@ -327,6 +360,21 @@ Fix ONLY these problems, staying faithful to the lesson material. Return the min
     usage,
     log: { ...log, calls: usage },
   };
+}
+
+/**
+ * The instruction for the extra pass on re-check questions that repeat the
+ * quiz: asking the same fact in new words is what failed, so the question
+ * must come at the idea another way.
+ */
+function rewriteRecheckNote(refs: RecheckRef[], problem: string | undefined) {
+  return `A reviewer found that these re-check questions ask one of today's quiz questions again (a student who has just read the quiz's answers would pass them from memory):
+${refs.map((r) => `- round ${r.round}, re-check question ${r.question}`).join("\n")}
+
+The reviewer's notes:
+${problem ?? "(unspecified)"}
+
+Rewrite ONLY these re-check questions, each as a question no quiz question asks. Stay on the idea(s) this practice targets, but do not ask the same fact again in other words or in another setting: ask why it is so, what follows from it, which statement about a new case is right, or which sentence shows the wrong idea. For each one give the new prompt, all four options (similar in length, exactly one defensible answer), the correct_option if it changes, and the explanation. Use only what the lesson material states: no new fact, right or consequence the slides do not give (nothing about selling, inheriting or leaving the land unless a slide says it). If the material is too thin for a 'why' question, ask which sentence of a slide proves the idea, or which statement shows the wrong idea. Not harder than the quiz questions the group missed, and different from the other re-check questions of its round.`;
 }
 
 function applyPatches(content: ExerciseContent, patches: Patch[]): ExerciseContent {
@@ -400,11 +448,15 @@ async function review(
   const copies = recheckCopies(content.rounds, quiz.prompts);
   const t = teacherDict(teacherLanguage).ai;
   const wrongSlides = slidesOutOfRange(citedSlides(...setTexts(content)), range.from, range.to);
-  return withCopies(
+  const verdict = withCopies(
     model,
     copies.map((c) => t.recheckCopy(c.round, c.question, c.quizIndex + 1)),
     wrongSlides.length ? [t.slideOutOfRange(wrongSlides, range.from, range.to)] : [],
   );
+  // Only questions that exist: the reviewer's numbers are not trusted blindly.
+  const exists = (r: RecheckRef) => Boolean(content.rounds[r.round - 1]?.recheck?.[r.question - 1]);
+  const reworded = mergeRefs(model.ok ? [] : model.reworded, copies).filter(exists);
+  return { ...verdict, reworded };
 }
 
 
@@ -418,7 +470,7 @@ async function reviewByModel(
 ) {
   const ask = (maxTokens: number) => generateObject({
     model: MODELS.fast,
-    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; no right answer stands out by being longer or more detailed than the wrong ones; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate; a slide number cited shows the document the text describes (the lesson material says which PDF page is which slide); each re-check question is on the idea(s) this practice targets (listed with the exercises) or on the lesson's core idea, is a new question (not one of the quiz questions reworded) and is not harder than the quiz questions the group missed (no extra reasoning step, no rarer vocabulary, no detail the lesson did not stress). The practice targets one error on purpose: a re-check that leaves out other quiz questions the group missed is NOT a problem, and never ask for a re-check question on each missed quiz question. Be strict on answer keys and facts. Write each problem in ${languageForPrompt(teacherLanguage)}, for the teacher, in one or two sentences: where (round number and step number, counted from 1; never the JSON field or step type names), what is wrong, what would be right. Judge the exercises only: the course or level name in the material is not part of them. At most 6 problems, the most serious first. Always set serious: true only if a problem could teach something wrong (key, fact, feedback, order); false otherwise (a wrong slide number is not serious), and false when ok.`,
+    system: `You review practice exercises for middle-school Humanities, written in ${languageForPrompt(language)}. ok = true only if: every MCQ (steps and re-check) has exactly one defensible correct answer and the key is right; per-option feedback matches each option; no right answer stands out by being longer or more detailed than the wrong ones; "order" items are given in a correct order; facts, dates and figures are correct and supported by the lesson material (check every computed duration); no absolute claim the material does not support; language is clear and age-appropriate; a slide number cited shows the document the text describes (the lesson material says which PDF page is which slide); each re-check question is on the idea(s) this practice targets (listed with the exercises) or on the lesson's core idea, is a new question (not one of the quiz questions reworded, nor the same question moved to another setting: list every such re-check question in "reworded") and is not harder than the quiz questions the group missed (no extra reasoning step, no rarer vocabulary, no detail the lesson did not stress). The practice targets one error on purpose: a re-check that leaves out other quiz questions the group missed is NOT a problem, and never ask for a re-check question on each missed quiz question. Be strict on answer keys and facts. Write each problem in ${languageForPrompt(teacherLanguage)}, for the teacher, in one or two sentences: where (round number and step number, counted from 1; never the JSON field or step type names), what is wrong, what would be right. Judge the exercises only: the course or level name in the material is not part of them. At most 6 problems, the most serious first. Always set serious: true only if a problem could teach something wrong (key, fact, feedback, order); false otherwise (a wrong slide number is not serious), and false when ok.`,
     content: [...blocks, { type: "text", text: `Exercises to review:\n${JSON.stringify(content)}\n\n${quizForReview(quiz)}` }],
     schema: verdictSchema,
     maxTokens,
