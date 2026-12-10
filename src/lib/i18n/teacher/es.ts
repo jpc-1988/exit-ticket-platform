@@ -919,6 +919,7 @@ export const es: TeacherDict = {
     ambiguous: (d: string) => `Los alumnos más sólidos acertaron menos que los demás (discriminación ${d}): pregunta probablemente ambigua.`,
     tooHard: (pct: number) => `Casi nadie acertó, incluidos los alumnos más sólidos (${pct} % de aciertos): pregunta probablemente mal planteada o contenido no visto.`,
     keySuspect: (q: number, option: string, pct: number) => `Pregunta ${q}: la respuesta «${option}» la eligió el ${pct} % de los alumnos, más que la respuesta correcta. Revise la clave.`,
+    keySuspectOrError: (q: number, option: string, pct: number, error: string) => `Pregunta ${q}: la respuesta «${option}» la eligió el ${pct} % de los alumnos, más que la respuesta correcta. O la clave es incorrecta, o es un error extendido en la clase («${error}»): revise la clave.`,
   },
   understanding: {
     maxRange: (n: number) => `${n} diapositivas como máximo (o verifique toda la unidad).`,

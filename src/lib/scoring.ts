@@ -6,7 +6,7 @@ import { matchGrades } from "@/lib/grading-check";
 import { estimateCostUsd } from "@/lib/ai/cost";
 import { MODELS } from "@/lib/ai/models";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { auditItems } from "@/lib/item-audit";
+import { auditItems, keySuspectNote } from "@/lib/item-audit";
 import { errorIndex, type CatalogueError } from "@/lib/errors";
 import { itemsToExclude, scoreLookup, scoreQuiz } from "@/lib/scoring-core";
 import type { Json, TablesInsert } from "@/lib/supabase/database.types";
@@ -136,12 +136,17 @@ export async function finalizeSession(admin: Admin, sessionId: string): Promise<
   for (const a of auditItems(todays.filter((i) => i.type === "mcq" && !i.excluded), responses)) {
     if (!a.flags.includes("key") || (known ?? []).some((k) => k.item_id === a.item_id)) continue;
     const top = a.options.filter((o) => !o.correct).sort((x, y) => y.count - x.count)[0];
+    // The rule cannot tell a wrong key from a wrong idea most of the class shares:
+    // when that option carries a catalogue error, the note names it.
+    const item = todays.find((i) => i.id === a.item_id);
+    const key = item ? errorsIdx.keyOf(item, a.options.indexOf(top)) : null;
+    const commonError = key && errorsIdx.isKnown(key) ? errorsIdx.short(key) : null;
     await admin.from("flags").insert({
       teacher_id: course.teacher_id,
       kind: "bad_item",
       session_id: sessionId,
       item_id: a.item_id,
-      note: tAi.keySuspect(a.position, top.text, Math.round((top.count / a.n) * 100)),
+      note: keySuspectNote(tAi, a.position, top.text, Math.round((top.count / a.n) * 100), commonError),
     });
   }
 

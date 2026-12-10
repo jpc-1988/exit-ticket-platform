@@ -917,6 +917,7 @@ export const en: TeacherDict = {
     ambiguous: (d: string) => `The strongest students did worse than the others (discrimination ${d}): the question is probably ambiguous.`,
     tooHard: (pct: number) => `Almost nobody succeeded, the strongest students included (${pct} % success): the question is probably badly worded or the content was not covered.`,
     keySuspect: (q: number, option: string, pct: number) => `Question ${q}: the answer “${option}” was chosen by ${pct}% of students, more than the right answer. Check the answer key.`,
+    keySuspectOrError: (q: number, option: string, pct: number, error: string) => `Question ${q}: the answer “${option}” was chosen by ${pct}% of students, more than the right answer. Either the answer key is wrong, or this is an error much of the class shares (“${error}”): check the answer key.`,
   },
   understanding: {
     maxRange: (n: number) => `${n} slides at most (or check the whole unit).`,

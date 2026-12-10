@@ -921,6 +921,7 @@ export const fr = {
     ambiguous: (d: string) => `Les élèves les plus à l'aise ont moins bien réussi que les autres (discrimination ${d}) : question probablement ambiguë.`,
     tooHard: (pct: number) => `Presque personne n'a réussi, y compris les élèves les plus à l'aise (réussite ${pct} %) : question probablement mal posée ou non traitée.`,
     keySuspect: (q: number, option: string, pct: number) => `Question ${q} : la réponse « ${option} » a été choisie par ${pct} % des élèves, plus que la bonne réponse. Vérifiez le corrigé.`,
+    keySuspectOrError: (q: number, option: string, pct: number, error: string) => `Question ${q} : la réponse « ${option} » a été choisie par ${pct} % des élèves, plus que la bonne réponse. Soit le corrigé est faux, soit c'est une erreur répandue dans la classe (« ${error} ») : vérifiez le corrigé.`,
   },
   understanding: {
     maxRange: (n: number) => `${n} diapositives maximum (ou vérifiez toute l'unité).`,

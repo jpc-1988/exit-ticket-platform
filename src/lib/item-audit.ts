@@ -76,3 +76,18 @@ export function auditItems(
   });
 }
 
+
+type KeyNotes = {
+  keySuspect: (q: number, option: string, pct: number) => string;
+  keySuspectOrError: (q: number, option: string, pct: number, error: string) => string;
+};
+
+/**
+ * The teacher's note on a doubtful key. A wrong option chosen more than the
+ * key is either a wrong key or a wrong idea much of the class shares; when the
+ * option carries an error of the quiz's catalogue, the note says so, so a
+ * correct question does not read as an accusation.
+ */
+export function keySuspectNote(t: KeyNotes, position: number, option: string, pct: number, commonError: string | null): string {
+  return commonError ? t.keySuspectOrError(position, option, pct, commonError) : t.keySuspect(position, option, pct);
+}
