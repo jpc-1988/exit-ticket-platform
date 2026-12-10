@@ -140,22 +140,29 @@ const verdictSchema = z.object({
     ),
 });
 
-const patchSchema = z.object({
-  patches: z.array(
-    z.object({
-      round: z.number().int().describe("1-based round number."),
-      target: z.enum(["title", "intro", "step", "recheck"]),
-      index: z.number().int().describe("step / recheck: 1-based number of the step or re-check question; 0 for title and intro."),
-      field: z
-        .enum(["text", "prompt", "explanation", "model_answer", "option", "option_feedback", "order_item", "correct_option"])
-        .describe('"text" for title and intro. "option", "option_feedback", "order_item" use `option`. "correct_option": put the new 0-based index in `text`.'),
-      option: z.number().int().describe("0-based option / order item index; -1 when not used."),
-      text: z.string().describe("The complete replacement text, in the students' language."),
-    }),
-  ),
+const patchItemSchema = z.object({
+  round: z.number().int().describe("1-based round number."),
+  target: z.enum(["title", "intro", "step", "recheck"]),
+  index: z.number().int().describe("step / recheck: 1-based number of the step or re-check question; 0 for title and intro."),
+  field: z
+    .enum(["text", "prompt", "explanation", "model_answer", "option", "option_feedback", "order_item", "correct_option"])
+    .describe('"text" for title and intro. "option", "option_feedback", "order_item" use `option`. "correct_option": put the new 0-based index in `text`.'),
+  option: z.number().int().describe("0-based option / order item index; -1 when not used."),
+  text: z.string().describe("The complete replacement text, in the students' language."),
 });
 
-type Patch = z.infer<typeof patchSchema>["patches"][number];
+/**
+ * One output schema for writing a set and for correcting it. The API's prompt
+ * cache does not survive a change of output format, so with two schemas the
+ * correction paid the whole lesson context again (plus the cache write).
+ * Same trick as quiz preparation's `stepSchema`.
+ */
+const setOrPatchSchema = z.object({
+  rounds: z.array(roundSchema).optional().describe("Writing a practice: the rounds. Leave out when correcting."),
+  patches: z.array(patchItemSchema).optional().describe("Correcting a practice: the minimal list of replacements. Leave out when writing."),
+});
+
+type Patch = z.infer<typeof patchItemSchema>;
 
 /**
  * Kept with each set (`exercise_sets.generation`) to audit it afterwards: the
@@ -180,6 +187,8 @@ export type GenerationLog = {
   draft: ExerciseContent;
   reviews: Verdict[];
   corrections: Patch[][];
+  /** Token counts of every call, in order (cache reads and writes included), to check the prompt cache. */
+  calls?: Usage[];
 };
 
 /** Patch rounds after a failed review: only the faulty passages are rewritten. One round:
@@ -218,8 +227,8 @@ export async function generateExerciseSet(
       generateObject({
         model: MODELS.design,
         system: sys,
-        content: [...blocks, { type: "text", text: [req, extra, note].filter(Boolean).join("\n\n") }],
-        schema: exerciseSetSchema,
+        content: [...blocks, { type: "text", text: [req, extra, note, "Answer with `rounds` (leave `patches` out)."].filter(Boolean).join("\n\n") }],
+        schema: setOrPatchSchema,
         maxTokens,
       });
     let res;
@@ -232,7 +241,8 @@ export async function generateExerciseSet(
       res = await call(LENGTH_NOTE, mandatory ? 24_000 : 12_000);
     }
     usage.push(res.usage);
-    return normalize(res.data, mandatory, tl);
+    if (!res.data.rounds?.length) throw new Error(teacherDict(tl).ai.exerciseIncomplete);
+    return normalize({ rounds: res.data.rounds }, mandatory, tl);
   };
 
   const quiz: QuizForReview = {
@@ -283,10 +293,10 @@ ${JSON.stringify(content)}
 A reviewer found these problems:
 ${verdict.problem ?? "(unspecified)"}
 
-Fix ONLY these problems, staying faithful to the lesson material. Return the minimal list of replacements; leave everything else untouched. If an answer key changes, also fix the feedback and explanation that depend on it. A re-check question you rewrite stays on the idea(s) this practice targets and is a new question: never a quiz question reworded.`,
+Fix ONLY these problems, staying faithful to the lesson material. Return the minimal list of replacements in \`patches\` (leave \`rounds\` out); leave everything else untouched. If an answer key changes, also fix the feedback and explanation that depend on it. A re-check question you rewrite stays on the idea(s) this practice targets and is a new question: never a quiz question reworded.`,
         },
       ],
-      schema: patchSchema,
+      schema: setOrPatchSchema,
       maxTokens: 8_000,
     });
     } catch (e) {
@@ -296,10 +306,12 @@ Fix ONLY these problems, staying faithful to the lesson material. Return the min
       break;
     }
     usage.push(patch.usage);
-    log.corrections.push(patch.data.patches);
+    const patches = patch.data.patches;
+    if (!patches?.length) break; // no replacement given: the set stays as it is
+    log.corrections.push(patches);
     let patched: ExerciseContent;
     try {
-      patched = normalize(applyPatches(content, patch.data.patches), mandatory, tl);
+      patched = normalize(applyPatches(content, patches), mandatory, tl);
     } catch {
       break; // a correction that breaks the structure is discarded
     }
@@ -313,7 +325,7 @@ Fix ONLY these problems, staying faithful to the lesson material. Return the min
     checkerNote: verdict.ok ? undefined : verdict.problem,
     flagTeacher: flagsTeacher(verdict),
     usage,
-    log,
+    log: { ...log, calls: usage },
   };
 }
 
