@@ -4,6 +4,8 @@ An AI tool for middle-school teachers that works for the teacher, never in place
 
 At the end of a lesson, students take a short quiz written from the teacher's own slides. The platform finds who has understood and which misconceptions remain, gives struggling students practice aimed at their specific error, and gives the teacher a brief on what to re-teach next lesson. Students never talk to an AI.
 
+Demo video (4 min, captions, no sound; invented class and students): [docs/demo/exit-ticket-demo-en.mp4](docs/demo/exit-ticket-demo-en.mp4).
+
 Designed and built by Jean-Philippe Chemineau, Humanities teacher (grades 6–8) at Washington International School, Washington, DC. Not yet used with students: a classroom pilot is planned for January 2027.
 
 ## Why
