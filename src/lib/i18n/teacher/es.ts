@@ -53,6 +53,10 @@ export const es: TeacherDict = {
     inviteHint: "Las cuentas se crean por invitación de un colega ya registrado.",
     inviteInvalid: "Código de invitación desconocido, caducado o ya utilizado.",
   },
+  demo: {
+    banner: (limit: string) => `Cuenta de demostración compartida con otros visitantes: los alumnos son inventados y todo lo que cambies se restablece cada noche (08:00 UTC). La generación con IA tiene un límite de ${limit} al mes para esta cuenta.`,
+    noInvites: "Las invitaciones están desactivadas en la cuenta de demostración.",
+  },
   team: {
     title: "Equipo",
     specialists: "Especialista de aprendizaje",

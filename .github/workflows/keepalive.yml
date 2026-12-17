@@ -1,0 +1,12 @@
+# Keeps the production Supabase project (free plan) from pausing after a week
+# without traffic, e.g. over school breaks, so the demo link stays up.
+name: keepalive
+on:
+  schedule:
+    - cron: "17 9 */3 * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl --fail --silent --show-error --retry 3 --retry-delay 20 https://exit-ticket-platform-two.vercel.app/api/keepalive

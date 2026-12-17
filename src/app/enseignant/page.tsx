@@ -13,7 +13,7 @@ export async function generateMetadata() {
 }
 
 export default async function TeacherHome() {
-  const { supabase, user, t, lang } = await requireTeacher();
+  const { supabase, user, t, lang, demo } = await requireTeacher();
   const [{ data: teacher }, { data: courses }, { data: invites }, { data: team }, budget] = await Promise.all([
     supabase.from("teachers").select("display_name").eq("id", user.id).single(),
     supabase
@@ -81,52 +81,58 @@ export default async function TeacherHome() {
                 ))}
               </ul>
             ) : (
-              <p className="mt-1 text-neutral-600">{t.team.noSpecialist}</p>
+              !demo && <p className="mt-1 text-neutral-600">{t.team.noSpecialist}</p>
             )}
             {specialists.length > 0 && <p className="mt-1 text-[13px] text-neutral-500">{t.team.shareHint}</p>}
           </div>
 
-          {pending.length > 0 && (
-            <div>
-              <p className="font-medium">{t.team.pending}</p>
-              <ul className="mt-1">
-                {pending.map((i) => (
-                  <li key={i.code} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-neutral-200 py-2 first:border-t-0">
-                    <span>
-                      <span className="font-medium tracking-wider tabular-nums">{i.code}</span>{" "}
-                      <span className="text-neutral-600">
-                        {i.role === "specialist" ? t.team.roleSpecialist : t.team.roleTeacher}
-                        {i.note && `, ${i.note}`}, {t.team.until(day(i.expires_at))}
-                      </span>
-                      <span className="block text-xs break-all text-neutral-500 select-all">
-                        {origin}/connexion?invite={i.code}
-                      </span>
-                    </span>
-                    <form action={deleteInvite.bind(null, i.code)}>
-                      <Button variant="link" type="submit">
-                        {t.common.delete}
-                      </Button>
-                    </form>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {demo ? (
+            <p className="text-neutral-600">{t.demo.noInvites}</p>
+          ) : (
+            <>
+              {pending.length > 0 && (
+                <div>
+                  <p className="font-medium">{t.team.pending}</p>
+                  <ul className="mt-1">
+                    {pending.map((i) => (
+                      <li key={i.code} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-neutral-200 py-2 first:border-t-0">
+                        <span>
+                          <span className="font-medium tracking-wider tabular-nums">{i.code}</span>{" "}
+                          <span className="text-neutral-600">
+                            {i.role === "specialist" ? t.team.roleSpecialist : t.team.roleTeacher}
+                            {i.note && `, ${i.note}`}, {t.team.until(day(i.expires_at))}
+                          </span>
+                          <span className="block text-xs break-all text-neutral-500 select-all">
+                            {origin}/connexion?invite={i.code}
+                          </span>
+                        </span>
+                        <form action={deleteInvite.bind(null, i.code)}>
+                          <Button variant="link" type="submit">
+                            {t.common.delete}
+                          </Button>
+                        </form>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
-          <form action={createInvite} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <label className="flex flex-col gap-1 font-medium text-neutral-800">
-              {t.team.inviteWho}
-              <select name="role" className="border-2 border-neutral-300 bg-white px-3 py-2 font-normal">
-                <option value="specialist">{t.team.roleSpecialist}</option>
-                <option value="teacher">{t.team.roleTeacher}</option>
-              </select>
-            </label>
-            <div className="flex-1">
-              <Field label={t.team.note} name="note" placeholder={t.team.notePlaceholder} maxLength={120} />
-            </div>
-            <Button type="submit">{t.team.create}</Button>
-          </form>
-          <p className="text-[13px] text-neutral-500">{t.team.inviteHint}</p>
+              <form action={createInvite} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <label className="flex flex-col gap-1 font-medium text-neutral-800">
+                  {t.team.inviteWho}
+                  <select name="role" className="border-2 border-neutral-300 bg-white px-3 py-2 font-normal">
+                    <option value="specialist">{t.team.roleSpecialist}</option>
+                    <option value="teacher">{t.team.roleTeacher}</option>
+                  </select>
+                </label>
+                <div className="flex-1">
+                  <Field label={t.team.note} name="note" placeholder={t.team.notePlaceholder} maxLength={120} />
+                </div>
+                <Button type="submit">{t.team.create}</Button>
+              </form>
+              <p className="text-[13px] text-neutral-500">{t.team.inviteHint}</p>
+            </>
+          )}
         </div>
       </Section>
 
