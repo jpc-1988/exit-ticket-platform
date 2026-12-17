@@ -53,6 +53,10 @@ export const en: TeacherDict = {
     inviteHint: "Accounts are created on invitation from a colleague who already has one.",
     inviteInvalid: "Unknown, expired or already used invitation code.",
   },
+  demo: {
+    banner: (limit: string) => `Demo account shared with other visitors: the students are invented and everything you change is reset every night (08:00 UTC). AI generation is capped at ${limit} a month for this account.`,
+    noInvites: "Invitations are turned off on the demo account.",
+  },
   team: {
     title: "Team",
     specialists: "Learning specialist",

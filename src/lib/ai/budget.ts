@@ -18,17 +18,19 @@ export function sessionCostUsd(generation: Json | null, brief?: Json | null) {
 
 /**
  * This month's AI spending for the signed-in teacher (quizzes created this
- * month, read through RLS) against their monthly budget.
+ * month, read through RLS, plus what deleted quizzes of this month had cost,
+ * kept in ai_spend_carry) against their monthly budget.
  */
 export async function monthlyBudget(db: Client, teacherId: string) {
   const start = new Date();
   start.setUTCDate(1);
   start.setUTCHours(0, 0, 0, 0);
-  const [{ data: sessions }, { data: teacher }] = await Promise.all([
+  const [{ data: sessions }, { data: teacher }, { data: carry }] = await Promise.all([
     db.from("sessions").select("generation, brief").gte("created_at", start.toISOString()),
     db.from("teachers").select("monthly_ai_budget_usd").eq("id", teacherId).maybeSingle(),
+    db.from("ai_spend_carry").select("usd").eq("teacher_id", teacherId).eq("month", start.toISOString().slice(0, 10)).maybeSingle(),
   ]);
-  const spent = (sessions ?? []).reduce((s, x) => s + sessionCostUsd(x.generation, x.brief), 0);
+  const spent = (sessions ?? []).reduce((s, x) => s + sessionCostUsd(x.generation, x.brief), 0) + Number(carry?.usd ?? 0);
   const limit = Number(teacher?.monthly_ai_budget_usd ?? 30);
   return { spent, limit, left: limit - spent, exhausted: spent >= limit };
 }

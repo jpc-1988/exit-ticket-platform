@@ -53,6 +53,10 @@ export const fr = {
     inviteHint: "Les comptes se créent sur invitation d'un collègue déjà inscrit.",
     inviteInvalid: "Code d'invitation inconnu, expiré ou déjà utilisé.",
   },
+  demo: {
+    banner: (limit: string) => `Compte de démonstration partagé avec d'autres visiteurs : les élèves sont inventés et tout ce que vous changez est remis à zéro chaque nuit (08:00 UTC). Génération IA plafonnée à ${limit} par mois pour ce compte.`,
+    noInvites: "Les invitations sont désactivées sur le compte de démonstration.",
+  },
   team: {
     title: "Équipe",
     specialists: "Spécialiste de l'apprentissage",

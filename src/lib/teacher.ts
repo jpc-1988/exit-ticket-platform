@@ -9,11 +9,13 @@ export type StaffRole = "teacher" | "specialist";
 /** The staff member's language and role, read once per request. */
 const profileOf = cache(async (userId: string) => {
   const supabase = await createClient();
-  const { data } = await supabase.from("teachers").select("language, role, display_name").eq("id", userId).maybeSingle();
+  const { data } = await supabase.from("teachers").select("language, role, display_name, is_demo").eq("id", userId).maybeSingle();
   return {
     lang: teacherLang(data?.language),
     role: (data?.role === "specialist" ? "specialist" : "teacher") as StaffRole,
     name: data?.display_name ?? "",
+    /** Shared demo login for outside visitors (no invites, nightly reset, low AI cap). */
+    demo: data?.is_demo === true,
   };
 });
 

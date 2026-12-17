@@ -95,6 +95,12 @@ Full design: `docs/Exit_Ticket_Platform_MVP_Spec.docx`. Read it before changing 
 - Accommodations in effect: extra time (`deadlineFor(..., extraPct)`, quiz page and `canAnswer`) and a read-aloud button (`ReadAloud`, browser speech synthesis) on quiz and practice screens. `plain_language` exists in the table but is not offered yet.
 - Each teacher has a monthly AI cap (`teachers.monthly_ai_budget_usd`, `src/lib/ai/budget.ts`), checked before every AI action.
 
+## Demo account for outside reviewers (`docs/demo-account.md`)
+- One shared teacher login on production (`teachers.is_demo`), English class 7B of invented students. It cannot create invites (policy), its password and email cannot be changed through the auth API (trigger on `auth.users`), and its AI cap is `monthly_ai_budget_usd` = $5 + the pre-built quizzes' cost. A banner on every teacher page says it is shared and reset nightly.
+- Content is a snapshot (`private.demo_snapshot`), restored by `private.demo_reset_all()` every night at 08:00 UTC (pg_cron), timestamps moved forward. Re-capture with `private.demo_capture` after changing the class, or after a migration that adds a NOT NULL column without default to one of its tables.
+- A deleted quiz's AI cost moves to `ai_spend_carry` (every teacher), so deleting never gives budget back.
+- `scripts/demo-isolation-check.mjs` (read-only, safe on production) checks the demo login sees only its own rows; run it after any RLS change. `/api/keepalive` + `.github/workflows/keepalive.yml` keep the free Supabase project from pausing over breaks.
+
 ## Transparency and end of year
 - `/transparence` is public (fr/en/es, `src/lib/i18n/transparency.ts`): what the AI does and never does, data kept, who sees what, where it goes, retention. Keep it true to the code when behaviour changes.
 - « Clôturer l'année » (`/enseignant/fin-annee`, reminder banner on the home page June–August): `public.close_year(sections)` in one transaction stores anonymous per-quiz statistics in `sessions.archive_stats` (`private.quiz_stats`: counts, averages, tiers, error frequencies, per-item and practice totals incl. re-check attempts, on-time counts and per-set round-1 figures, no student id), closes open quizzes, deletes the classes' students (everything about them cascades) and logs `year_closures`. Quizzes, units and classes stay.

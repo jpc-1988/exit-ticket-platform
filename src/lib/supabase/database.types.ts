@@ -158,6 +158,33 @@ export type Database = {
           },
         ]
       }
+      ai_spend_carry: {
+        Row: {
+          month: string
+          teacher_id: string
+          usd: number
+        }
+        ComputedFields: never
+        Insert: {
+          month: string
+          teacher_id: string
+          usd?: number
+        }
+        Update: {
+          month?: string
+          teacher_id?: string
+          usd?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_spend_carry_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "teachers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assignments: {
         Row: {
           answers: Json | null
@@ -1320,6 +1347,7 @@ export type Database = {
           created_at: string
           display_name: string
           id: string
+          is_demo: boolean
           language: string
           monthly_ai_budget_usd: number
           role: string
@@ -1329,6 +1357,7 @@ export type Database = {
           created_at?: string
           display_name?: string
           id: string
+          is_demo?: boolean
           language?: string
           monthly_ai_budget_usd?: number
           role?: string
@@ -1337,6 +1366,7 @@ export type Database = {
           created_at?: string
           display_name?: string
           id?: string
+          is_demo?: boolean
           language?: string
           monthly_ai_budget_usd?: number
           role?: string
